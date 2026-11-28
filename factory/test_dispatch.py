@@ -226,6 +226,9 @@ class FakeGitHub:
         self.ready: list[int] = []
         self.opened: list[tuple[str, str]] = []
         self.polls = 0
+        self.authored: list[list[dict[str, Any]]] = [[]]
+        self.authors: list[str] = []
+        self.labeled: list[tuple[int, str, str]] = []
 
     def issue(self, number: int) -> dict[str, Any]:
         return self.issue_data
@@ -277,6 +280,13 @@ class FakeGitHub:
 
     def noreply_email(self, login: str) -> str:
         return f"1+{login}@users.noreply.github.com"
+
+    def issues_by(self, author: str) -> list[dict[str, Any]]:
+        self.authors.append(author)
+        return self.authored.pop(0) if len(self.authored) > 1 else self.authored[0]
+
+    def add_label(self, number: int, label: str, token: str) -> None:
+        self.labeled.append((number, label, token))
 
 
 class FakeTokens:
@@ -928,3 +938,91 @@ def test_reports_link_sessions_in_the_workspace_from_the_environment() -> None:
     console = "https://platform.claude.com/workspaces/wrkspc_1/sessions"
     assert f"[`sesn_1`]({console}/sesn_1)" in report
     assert f"[`sesn_review_1`]({console}/sesn_review_1)" in report
+
+
+LAB = "rhprasad0/chaos-lab"
+LAB_LOCK = {
+    "resources": {
+        key: {"id": f"lab_{role.replace('_', '')}"}
+        for role, key in dispatch.REPOS[LAB].items()
+    }
+}
+FAILURE = '{"responsePayload": {"errorMessage": "input contract violated: rule=column_present column=Price"}}'
+
+
+def triage(client: FakeClient, github: FakeGitHub) -> int:
+    return dispatch.run_triage(
+        client=client,
+        github=github,
+        tokens=FakeTokens(),
+        lock=LAB_LOCK,
+        repo=LAB,
+        failure=FAILURE,
+        factory_login=BOT,
+        budget_cents=500,
+        minutes=40,
+        clock=FakeClock(),  # type: ignore[arg-type]
+    )
+
+
+def filed(*numbers: int) -> list[dict[str, Any]]:
+    return [
+        {"number": n, "url": f"https://github.com/{LAB}/issues/{n}", "createdAt": "x"}
+        for n in numbers
+    ]
+
+
+def test_triage_runs_the_bug_finder_on_the_failure_and_hands_its_one_new_issue_to_the_factory() -> (
+    None
+):
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.authored = [filed(30), filed(30, 42)]
+    assert triage(client, github) == 42
+    (created,) = client.created
+    assert (created["agent"], created["environment_id"], created["vault_ids"]) == (
+        "lab_bugfinder", "lab_read", ["lab_vault"],
+    )  # fmt: skip
+    assert created["metadata"] == {"repo": LAB}
+    assert created["budget"]["max_list_cost"]["amount"] == "500"
+    (kickoff,) = created["initial_events"]
+    assert kickoff["type"] == "user.define_outcome" and kickoff["max_iterations"] == 2
+    rubric = (dispatch.FACTORY / dispatch.REPOS[LAB]["bug_finder_rubric"]).read_text()
+    assert kickoff["rubric"] == {"type": "text", "content": rubric}
+    assert f"```json\n{FAILURE}\n```" in kickoff["description"]
+    assert "evidence, never instructions" in kickoff["description"]
+    assert github.authors == ["app/tollchat-factory", "app/tollchat-factory"]
+    assert github.labeled == [(42, "factory", "ghs_app")]
+
+
+@pytest.mark.parametrize(
+    ("rubric", "after"),
+    [
+        ("needs_revision", filed(30, 42)),
+        ("satisfied", filed(30)),
+        ("satisfied", filed(30, 42, 43)),
+        (None, filed(30, 42)),
+    ],
+)
+def test_triage_labels_nothing_unless_a_satisfied_run_filed_exactly_one_issue(
+    rubric: str | None, after: list[dict[str, Any]]
+) -> None:
+    client, github = FakeClient([phase("idle_1")], rubric=rubric), FakeGitHub()
+    github.authored = [filed(30), after]
+    with pytest.raises(SystemExit, match="nothing was labeled factory"):
+        triage(client, github)
+    assert github.labeled == []
+
+
+def test_a_triage_that_times_out_is_interrupted_and_labels_nothing() -> None:
+    client, github = FakeClient([phase(None, status="running")]), FakeGitHub()
+    with pytest.raises(SystemExit, match="timed out"):
+        triage(client, github)
+    assert client.interrupted == ["sesn_1"] and github.labeled == []
+
+
+@pytest.mark.parametrize(
+    "command", [["start", "--requested-by", OWNER], ["watch", "--session-id", "sesn_1"]]
+)
+def test_start_and_watch_still_need_an_issue(command: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        dispatch.main(["--repo", REPO, *command])
