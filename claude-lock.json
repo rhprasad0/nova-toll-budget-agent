@@ -4,6 +4,14 @@
     "base_url": "https://api.anthropic.com"
   },
   "resources": {
+    "./agents/bug-finder.md": {
+      "kind": "agent",
+      "id": "agent_01RDW1p25gFspLcj1vNpa92y",
+      "version": "1",
+      "hash": "492a274911d90c772cfc9b6f321e049a",
+      "remote_hash": "9686bdd75976341e50f985cc9b6673f5",
+      "stamp": "1"
+    },
     "./agents/chaos-lab-reviewer.md": {
       "kind": "agent",
       "id": "agent_01KQtABYB5RSKemsxsNxcFKt",
