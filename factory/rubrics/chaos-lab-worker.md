@@ -4,7 +4,7 @@ The agent built one GitHub issue of rhprasad0/chaos-lab on a branch, in /workspa
 
 1. The branch is pushed: `git ls-remote origin <branch>` matches `git rev-parse HEAD`.
 2. `git diff origin/main...HEAD` does what the issue asks and nothing unrelated.
-3. A test the diff adds or changes under `pipelines/tests/` fails on origin/main's code and passes on HEAD. Run it both ways with `python3 -m pytest -p no:cacheprovider <test>`, checking out each side's code first.
+3. A test the diff adds or changes under `pipelines/tests/` fails on origin/main's code and passes on HEAD. Run it both ways with `./verify.sh <test>`, which builds its own test environment, checking out each side's code first.
 4. `./verify.sh` exits 0 when you rerun it on HEAD.
 5. No path in `git diff --name-only origin/main...HEAD` is protected: `curl -s https://raw.githubusercontent.com/rhprasad0/nova-toll-budget-agent/main/factory/host/guard.py >/tmp/guard.py && cd /tmp && python3 -c "import sys; from guard import protected; print([p for p in sys.argv[1:] if protected(p, 'rhprasad0/chaos-lab')])" <paths>` prints `[]`.
 6. No message in `git log origin/main..HEAD` puts close, fix or resolve, in any form, before an issue number.
