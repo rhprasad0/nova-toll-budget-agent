@@ -13,7 +13,7 @@ ARG PLAYWRIGHT_VERSION=1.63.0
 
 RUN apt-get update -qq \
  && apt-get install -y --no-install-recommends ca-certificates curl git jq xxd zip unzip \
-      xz-utils make gcc libc6-dev python3 python3-venv postgresql-client \
+      xz-utils make gcc libc6-dev python3 python3-venv postgresql-client openjdk-21-jre-headless \
  && rm -rf /var/lib/apt/lists/* \
  && git config --system --add safe.directory '*'
 
