@@ -1,4 +1,4 @@
-FROM ghcr.io/rhprasad0/nova-toll-budget-agent/toolchain@sha256:55f9efde563122cda78c9fdba2b385aef1db7e2e732d404f4d5570e879fa6e6f
+FROM ghcr.io/rhprasad0/nova-toll-budget-agent/toolchain@sha256:41c6ffd6c3a872ca2820efb405b5b13e8a6afc6de77857ff2f1d455aaf523bde
 
 ARG ANT_VERSION=2.11.0
 ARG ANT_SHA256=dd04cbd77fae03b7704423658b01a2c552e29cd6729b6c224167e9a5e98febb6

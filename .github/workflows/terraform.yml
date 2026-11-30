@@ -17,7 +17,7 @@ jobs:
   fmt-validate:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/rhprasad0/nova-toll-budget-agent/toolchain@sha256:55f9efde563122cda78c9fdba2b385aef1db7e2e732d404f4d5570e879fa6e6f
+      image: ghcr.io/rhprasad0/nova-toll-budget-agent/toolchain@sha256:41c6ffd6c3a872ca2820efb405b5b13e8a6afc6de77857ff2f1d455aaf523bde
       options: --user root
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
