@@ -402,7 +402,7 @@ jobs:
           run_private_stage "oidc-claims" "$RUNNER_TEMP/development-oidc-validation.log" "$RUNNER_TEMP/development-oidc-validation.log" \
             validate_oidc_proof
 
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: arn:aws:iam::903859731897:role/nova-toll-v2-development-delivery
           aws-region: us-east-1
@@ -512,7 +512,7 @@ jobs:
           oauth-secret: ${{ secrets.TS_DEVELOPMENT_OAUTH_SECRET }}
           tags: tag:ci-development
 
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: arn:aws:iam::903859731897:role/nova-toll-v2-development-migrations-dev
           aws-region: us-east-1
@@ -561,7 +561,7 @@ jobs:
           run_private_stage "migration-evidence" "$RUNNER_TEMP/development-migration-schema.log" "$RUNNER_TEMP/development-migration-schema.log" \
             extract_schema_versions
 
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: arn:aws:iam::903859731897:role/nova-toll-v2-development-delivery
           aws-region: us-east-1

@@ -194,7 +194,7 @@ jobs:
         with:
           terraform_wrapper: false
           terraform_version: 1.15.8
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
         if: inputs.phase == 'prepare-production'
         with:
           role-to-assume: arn:aws:iam::920534282028:role/nova-toll-production-deploy
@@ -279,7 +279,7 @@ jobs:
             jq -e 'type == "object" and .chatEnabled == true' "$RUNNER_TEMP/production-api-config.json" >/dev/null
           }
           run_private_stage release-verification "$RUNNER_TEMP/production-api.out" "$RUNNER_TEMP/production-api.err" check_private_api
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
         if: inputs.phase == 'prepare-production'
         with:
           role-to-assume: arn:aws:iam::920534282028:role/nova-toll-v2-production-migrations
@@ -320,7 +320,7 @@ jobs:
           PRODUCTION_MIGRATION_CANDIDATE: ${{ steps.admission.outputs.candidate }}
           PRODUCTION_MIGRATION_ADMISSION: ${{ inputs.admission }}
         run: bash v2/scripts/run_production_migrations_workflow.sh
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
         with:
           role-to-assume: arn:aws:iam::920534282028:role/nova-toll-production-deploy
           aws-region: us-east-1
