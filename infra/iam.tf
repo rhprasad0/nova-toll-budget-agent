@@ -1449,6 +1449,91 @@ resource "aws_iam_role_policy_attachment" "development_plan" {
   policy_arn = aws_iam_policy.development_plan[each.key].arn
 }
 
+data "aws_iam_policy_document" "factory_sync_assume" {
+  count = var.environment == "development" ? 1 : 0
+
+  statement {
+    sid     = "GitHubFactorySyncWorkflow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:job_workflow_ref"
+      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-sync.yml@refs/heads/main"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "factory_sync" {
+  statement {
+    sid       = "ListFactoryState"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.tfstate.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = ["nova-toll/factory/terraform.tfstate"]
+    }
+  }
+
+  statement {
+    sid       = "ManageFactoryState"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.tfstate.arn}/nova-toll/factory/terraform.tfstate"]
+  }
+
+  statement {
+    sid       = "ManageFactoryLock"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.tfstate.arn}/nova-toll/factory/terraform.tfstate.tflock"]
+  }
+
+  statement {
+    sid       = "EncryptFactoryState"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [aws_kms_key.tfstate.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:aws:s3:arn"
+      values = [
+        "${aws_s3_bucket.tfstate.arn}/nova-toll/factory/terraform.tfstate",
+        "${aws_s3_bucket.tfstate.arn}/nova-toll/factory/terraform.tfstate.tflock",
+      ]
+    }
+  }
+}
+
+resource "aws_iam_role" "factory_sync" {
+  count                = var.environment == "development" ? 1 : 0
+  name                 = "nova-toll-factory-sync"
+  assume_role_policy   = data.aws_iam_policy_document.factory_sync_assume[0].json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy" "factory_sync" {
+  count  = var.environment == "development" ? 1 : 0
+  name   = "factory-state"
+  role   = aws_iam_role.factory_sync[0].id
+  policy = data.aws_iam_policy_document.factory_sync.json
+}
+
 # The DNS cutover is deliberately separate from both application delivery
 # roles. It is the only foundation identity that can read the handoff token.
 locals {

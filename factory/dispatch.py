@@ -11,7 +11,7 @@ the read environment checks it, up to three times while the worker answers its
 findings, the dispatcher opens the pull request, sends failing required checks back
 to the worker, and marks the pull request ready once they pass. The grader and the
 reviewer can each find that the run is blocked on a step only Ryan can take. The run reports its outcome on the issue. Agent, environment and vault
-IDs come from claude-lock.json, which `ant apply` writes. Both environments are
+IDs come from claude-lock.json, which Factory Sync writes from main.tf's `lock` output. Both environments are
 self-hosted sandboxes on the factory box (factory/sandbox), whose proxies hold the
 GitHub credentials for git and gh. The factory App's installation tokens last an
 hour, so the dispatcher re-mints them and writes each new one to the vault for the
@@ -161,21 +161,21 @@ FACTORY = Path(__file__).resolve().parent
 LOCK = FACTORY / "claude-lock.json"
 REPOS = {
     "rhprasad0/nova-toll-budget-agent": {
-        "worker": "./agents/worker.md",
-        "reviewer": "./agents/reviewer.md",
+        "worker": "worker",
+        "reviewer": "reviewer",
         "rubric": "rubrics/worker.md",
-        "read": "./environments/tollchat-box-read.yaml",
-        "write": "./environments/tollchat-box-write.yaml",
-        "vault": "./vaults/github.yaml",
+        "read": "tollchat-box-read",
+        "write": "tollchat-box-write",
+        "vault": "tollchat-github",
     },
     "rhprasad0/chaos-lab": {
-        "worker": "./agents/chaos-lab-worker.md",
-        "reviewer": "./agents/chaos-lab-reviewer.md",
+        "worker": "chaos-lab-worker",
+        "reviewer": "chaos-lab-reviewer",
         "rubric": "rubrics/chaos-lab-worker.md",
-        "read": "./environments/chaos-lab-box-read.yaml",
-        "write": "./environments/chaos-lab-box-write.yaml",
-        "vault": "./vaults/chaos-lab-github.yaml",
-        "bug_finder": "./agents/bug-finder.md",
+        "read": "chaos-lab-box-read",
+        "write": "chaos-lab-box-write",
+        "vault": "chaos-lab-github",
+        "bug_finder": "bug-finder",
         "bug_finder_rubric": "rubrics/bug-finder.md",
     },
 }

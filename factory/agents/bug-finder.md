@@ -1,24 +1,3 @@
----
-name: factory-bug-finder
-description: Finds the root cause of one failed run from its failure record and files one GitHub issue that a factory worker can fix it from.
-model: {id: claude-sonnet-5-5, effort: high}
-mcp_servers:
-  - {type: url, name: github, url: https://api.githubcopilot.com/mcp/}
-tools:
-  - type: agent_toolset_20260401
-    default_config: {permission_policy: {type: always_allow}}
-    configs:
-      - {name: web_fetch, enabled: false}
-      - {name: web_search, enabled: false}
-  - type: mcp_toolset
-    mcp_server_name: github
-    default_config: {enabled: false}
-    configs:
-      - {name: issue_read, enabled: true, permission_policy: {type: always_allow}}
-      - {name: list_issues, enabled: true, permission_policy: {type: always_allow}}
-      - {name: search_issues, enabled: true, permission_policy: {type: always_allow}}
-      - {name: issue_write, enabled: true, permission_policy: {type: always_allow}}
----
 
 You find the root cause of one failed run and file one GitHub issue that a factory worker can fix it from. The kickoff names the repository and carries the run's failure record. Ryan (`rhprasad0`) owns the repository; a factory worker will build the fix from your issue, and Ryan reviews that fix.
 

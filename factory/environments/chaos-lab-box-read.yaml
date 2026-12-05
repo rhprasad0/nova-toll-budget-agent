@@ -1,4 +1,0 @@
-name: chaos-lab-box-read
-description: Self-hosted read sandbox on the factory box for chaos-lab builds.
-config:
-  type: self_hosted
