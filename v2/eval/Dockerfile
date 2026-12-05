@@ -31,5 +31,6 @@ COPY v2/agent_tools ./agent_tools
 COPY v2/agent-sops ./agent-sops
 COPY v2/eval ./eval
 
+USER postgres
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["python", "-m", "eval.frozen"]
