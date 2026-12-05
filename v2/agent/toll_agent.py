@@ -314,7 +314,7 @@ def _build_model() -> _CachedResponsesModel:
     )
 
 
-TURN_DEADLINE_SECONDS = 60.0
+TURN_DEADLINE_SECONDS = 45.0
 ATTEMPTS_PER_PROVIDER = 2
 RETRY_DELAY_SECONDS = 1.0
 TURN_STATE_KEY = "tollchat_model_turn"
@@ -518,7 +518,7 @@ class OutageRetryStrategy(ModelRetryStrategy):
         if (
             not isinstance(turn, TurnState)
             or turn.attempt_text
-            or outage_reason(event.exception) is None
+            or outage_reason(event.exception) in (None, "timeout")
         ):
             return
         self._current_attempt += 1

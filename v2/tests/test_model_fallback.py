@@ -370,7 +370,7 @@ def test_luna_outage_is_served_by_haiku(
     events = _turn(_runtime(world))
 
     assert HAIKU_ANSWER in _answer(events)
-    assert len(world.luna.requests) == 2
+    assert len(world.luna.requests) == (1 if failure is _slow else 2)
     assert len(world.haiku.requests) == 1
     request = world.haiku.requests[0]
     assert request["model"] == "claude-haiku-5-5"
@@ -406,16 +406,14 @@ def test_a_transient_failure_is_retried_on_the_same_provider(world: World) -> No
 
 
 def test_the_turn_stops_attempting_at_the_deadline(world: World) -> None:
-    world.luna.script = [
-        raises(httpx.ReadTimeout("slow"), 30, world.clock),
-        raises(httpx.ReadTimeout("slow"), 30, world.clock),
-    ]
+    world.luna.script = [raises(httpx.ReadTimeout("slow"), 30, world.clock)]
+    world.haiku.script = [raises(httpx.ReadTimeout("slow"), 30, world.clock)]
 
     events = _turn(_runtime(world))
 
     _unavailable(events)
-    assert len(world.luna.requests) == 2
-    assert world.haiku.requests == []
+    assert len(world.luna.requests) == 1
+    assert len(world.haiku.requests) == 1
     deadline = 1000 + toll_agent.TURN_DEADLINE_SECONDS
     assert all(start < deadline for start in world.luna.starts + world.haiku.starts)
 

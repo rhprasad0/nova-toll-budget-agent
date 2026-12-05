@@ -83,7 +83,7 @@
     "v2/agent/robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
     "v2/agent/telemetry.py": "e2cc17f8aa3a7febf8379067a2e4d7f4cf2408ab2ccb30cc83ffcf7c01acc3ad",
     "v2/agent/terms.txt": "8fe686b47200732c6d823a43ae214d9113849f53f2dd9f84e65a82c62f4f46af",
-    "v2/agent/toll_agent.py": "5e7d6fba5c136cd552ee1bf6deedbadbb1e95bf7996f9f223f7ce8e01d435774",
+    "v2/agent/toll_agent.py": "2fb5fd122ad309e522978117266879f4394c580437707b7d01945db9de9475a8",
     "v2/agent_tools/contract-manifest.json": "b606b2d33c6f89887b561e7d0d6855d0ae964ac7185a52055645bcdafb8f194f",
     "v2/agent_tools/currency.py": "09a6325499e46ef0eca57ac3dd2cebedd460cf6937ceb48860c58eb1ea238710",
     "v2/agent_tools/current_price_domain.py": "c65202bb984299f793617416b5d3f6a5611a39512013cb4f0545c45e41c53cc7",
@@ -138,7 +138,7 @@
     "v2/db/schema.sql": "e6efe171a8257a6ce69667ab97a451772435e768101b2d3d13dc7a88beb4c7cb",
     "v2/infra/.terraform.lock.hcl": "c5658fbd891e76dd24f8e8916b9a88024133ed27371ff21402e2649291615e4b",
     "v2/infra/agent_measurement.tf": "f2d3095935f7371c99ba8e922ff171a1e77e79d24aca8b9c7fb1af299ab58d70",
-    "v2/infra/agentcore.tf": "20c460d3d56fe297e26f2cdb9f9a198c4417f1db49b4b8e3c242b1084065e14f",
+    "v2/infra/agentcore.tf": "57efe54c157f1e45779174a5bb6f416b7ab9b0ab2ef276ba23e8bb6a34b2e747",
     "v2/infra/backend.development.hcl": "e9140a8f8120f479e04d22def7149d32e63fd34d5e82d04db9bda51e4ccbf313",
     "v2/infra/costs.tf": "cdef22b9490b7e59bf77f6b09e4f18d747fa89f9dadb14a1ff963e5073f99c67",
     "v2/infra/data.tf": "6288fa2b14e10e503499a59a8cca7a763d4f23ea9d27f167d922ae41cd24569b",
@@ -164,7 +164,7 @@
     "v2/lambdas/publisher/costs.py": "61b82090f88090b0f5742dee2674c8ebc3ce2c38712f9e7dce0b8f2765783abf",
     "v2/pyproject.toml": "01f8e4b47a24a5504056b05a8b09efc036efa8227659cdb0b51932590e84bcda",
     "v2/scripts/adopt_production_baseline.py": "77d574fc0bab36483224a5f8187cb80f107509e80290ab3cac9a2990f52c6737",
-    "v2/scripts/blue_green.py": "99fcb31cd5af1c78c21e4aa6317a01c83f3e28caed37472312938736e61122cf",
+    "v2/scripts/blue_green.py": "0e0bf77e64152097fa99f0e027cdf50455dc9c76df64b3a67bd39e16918e9182",
     "v2/scripts/build_agentcore_zips.sh": "9c76ef918f4d7c21b2d7eb6f51f2db6d3103810c2c618c1b73b2ab41c77684c4",
     "v2/scripts/build_loader_zip.sh": "b37e082fc5afd07b508512014b7d9bef52e3ff52077acdc87e8826e811bcb6bd",
     "v2/scripts/build_publisher_zip.sh": "75edf16d5e681622dffd9a7a6d86b6bd62e89474948daecf8dd99d5539b44184",
@@ -189,7 +189,7 @@
     "v2/uv.lock": "f1b8c6b004072fc7abcc2babee74a767758d35c49d062a3c63191fa8eae6905b"
   },
   "packages": {
-    "agentcore.zip": "ba7a70532557d052214c09f469b25f5f2a919bc28f11df91245946eb9ac7bca1",
+    "agentcore.zip": "0e65273601d1aeaa2a22a2ec3b7c8fb720d222ece77560cf14c78de643bd9dba",
     "chat-proxy.zip": "66150b47286b9ee0d8a8d1257c00aa589f26be41ce81c6cd10a1da2b9bd65332",
     "loader.zip": "8cc20381b24f19011e33c13aa037450e93eb3c20a1feadbbf2d88749bb17aaf6",
     "publisher.zip": "acd0e46af7b877b8451a7bca1301ac0e5dc2f19bdde4350c86a884a0b67e98da"
