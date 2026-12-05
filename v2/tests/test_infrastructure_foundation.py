@@ -140,17 +140,14 @@ def test_tfstate_bucket_is_hardened_and_denies_foreign_accounts() -> None:
     for resource in (
         'resource "aws_s3_bucket_versioning" "hardened"',
         'resource "aws_s3_bucket_ownership_controls" "hardened"',
-        'resource "aws_s3_bucket_public_access_block" "hardened"',
-        'resource "aws_s3_bucket_server_side_encryption_configuration" "hardened"',
+        'resource "aws_s3_bucket_public_access_block" "tfstate"',
+        'resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate"',
         'resource "aws_s3_bucket_lifecycle_configuration" "hardened"',
     ):
         assert resource in s3
-    assert (
-        "tfstate = { id = aws_s3_bucket.tfstate.id, kms_key_arn = aws_kms_key.tfstate.arn }"
-        in s3
-    )
+    assert "tfstate = { id = aws_s3_bucket.tfstate.id }" in s3
     assert 'sse_algorithm     = "aws:kms"' in s3
-    assert "kms_master_key_id = each.value.kms_key_arn" in s3
+    assert "kms_master_key_id = aws_kms_key.tfstate.arn" in s3
     assert 'object_ownership = "BucketOwnerEnforced"' in s3
     assert "block_public_acls       = true" in s3
     assert "block_public_policy     = true" in s3

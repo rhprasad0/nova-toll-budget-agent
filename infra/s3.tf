@@ -1,8 +1,9 @@
 # --- shared bucket hardening ------------------------------------------
-# raw, audit and tfstate each get the identical five-resource treatment;
-# only the KMS key differs, so they're driven from one map rather than
-# written out three times. The bucket *policies* genuinely differ per
-# bucket, so those stay written out individually below (and in audit.tf).
+# raw, audit and tfstate get identical versioning, ownership and lifecycle
+# from one map. Their public access blocks and encryption reference each
+# bucket directly because Trivy cannot link controls through for_each.
+# The bucket *policies* differ per bucket, so they're written out below
+# (and in audit.tf).
 #
 # The site bucket (site.tf) is deliberately not in here: it's a public
 # CDN origin with no versioning, no lifecycle rule and AES256 rather than
@@ -12,9 +13,9 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
 
   hardened_buckets = {
-    raw     = { id = aws_s3_bucket.raw.id, kms_key_arn = aws_kms_key.raw.arn }
-    audit   = { id = aws_s3_bucket.audit.id, kms_key_arn = aws_kms_key.audit.arn }
-    tfstate = { id = aws_s3_bucket.tfstate.id, kms_key_arn = aws_kms_key.tfstate.arn }
+    raw     = { id = aws_s3_bucket.raw.id }
+    audit   = { id = aws_s3_bucket.audit.id }
+    tfstate = { id = aws_s3_bucket.tfstate.id }
   }
 }
 
@@ -34,22 +35,56 @@ resource "aws_s3_bucket_ownership_controls" "hardened" {
   }
 }
 
-resource "aws_s3_bucket_public_access_block" "hardened" {
-  for_each                = local.hardened_buckets
-  bucket                  = each.value.id
+resource "aws_s3_bucket_public_access_block" "raw" {
+  bucket                  = aws_s3_bucket.raw.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_server_side_encryption_configuration" "hardened" {
-  for_each = local.hardened_buckets
-  bucket   = each.value.id
+resource "aws_s3_bucket_public_access_block" "audit" {
+  bucket                  = aws_s3_bucket.audit.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_public_access_block" "tfstate" {
+  bucket                  = aws_s3_bucket.tfstate.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "raw" {
+  bucket = aws_s3_bucket.raw.id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm     = "aws:kms"
-      kms_master_key_id = each.value.kms_key_arn
+      kms_master_key_id = aws_kms_key.raw.arn
+    }
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "audit" {
+  bucket = aws_s3_bucket.audit.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.audit.arn
+    }
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
+  bucket = aws_s3_bucket.tfstate.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.tfstate.arn
     }
   }
 }
@@ -127,28 +162,28 @@ moved {
   to   = aws_s3_bucket_ownership_controls.hardened["tfstate"]
 }
 moved {
-  from = aws_s3_bucket_public_access_block.raw
-  to   = aws_s3_bucket_public_access_block.hardened["raw"]
+  from = aws_s3_bucket_public_access_block.hardened["raw"]
+  to   = aws_s3_bucket_public_access_block.raw
 }
 moved {
-  from = aws_s3_bucket_public_access_block.audit
-  to   = aws_s3_bucket_public_access_block.hardened["audit"]
+  from = aws_s3_bucket_public_access_block.hardened["audit"]
+  to   = aws_s3_bucket_public_access_block.audit
 }
 moved {
-  from = aws_s3_bucket_public_access_block.tfstate
-  to   = aws_s3_bucket_public_access_block.hardened["tfstate"]
+  from = aws_s3_bucket_public_access_block.hardened["tfstate"]
+  to   = aws_s3_bucket_public_access_block.tfstate
 }
 moved {
-  from = aws_s3_bucket_server_side_encryption_configuration.raw
-  to   = aws_s3_bucket_server_side_encryption_configuration.hardened["raw"]
+  from = aws_s3_bucket_server_side_encryption_configuration.hardened["raw"]
+  to   = aws_s3_bucket_server_side_encryption_configuration.raw
 }
 moved {
-  from = aws_s3_bucket_server_side_encryption_configuration.audit
-  to   = aws_s3_bucket_server_side_encryption_configuration.hardened["audit"]
+  from = aws_s3_bucket_server_side_encryption_configuration.hardened["audit"]
+  to   = aws_s3_bucket_server_side_encryption_configuration.audit
 }
 moved {
-  from = aws_s3_bucket_server_side_encryption_configuration.tfstate
-  to   = aws_s3_bucket_server_side_encryption_configuration.hardened["tfstate"]
+  from = aws_s3_bucket_server_side_encryption_configuration.hardened["tfstate"]
+  to   = aws_s3_bucket_server_side_encryption_configuration.tfstate
 }
 moved {
   from = aws_s3_bucket_lifecycle_configuration.raw
