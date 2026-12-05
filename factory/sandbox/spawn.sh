@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ANTHROPIC_WORK_SECRET="$(jq -r '.secret // empty')"
-export ANTHROPIC_WORK_SECRET
 name="work-$ANTHROPIC_WORK_ID"
 workdir="$HOME/sessions/$ANTHROPIC_SESSION_ID"
 socket="${DOCKER_HOST#unix://}"
@@ -50,7 +48,7 @@ docker run --rm --init --name "$name" --network "$name" \
   --cap-drop ALL --security-opt no-new-privileges \
   --volume "$workdir:/workspace" --volume "$socket:/var/run/docker.sock" \
   --env ANTHROPIC_SESSION_ID --env ANTHROPIC_WORK_ID --env ANTHROPIC_ENVIRONMENT_ID \
-  --env ANTHROPIC_ENVIRONMENT_KEY --env ANTHROPIC_WORK_SECRET --env ANTHROPIC_BASE_URL \
+  --env ANTHROPIC_ENVIRONMENT_KEY --env ANTHROPIC_BASE_URL \
   "${proxy[@]}" \
   --env GH_TOKEN=replaced-by-the-proxy \
   --env PGHOST=postgres --env PGPORT=5432 --env PGUSER=postgres \

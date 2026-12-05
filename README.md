@@ -14,7 +14,7 @@
 4. **Pull request and CI.** The [dispatcher](factory/dispatch.py) opens the pull request. Required CI, run through one entry point ([`verify.sh`](.github/scripts/verify.sh)), decides whether it can merge. Failing logs go back to the worker as evidence.
 5. **Merge.** I review and merge. The factory never merges, pushes to `main`, or moves tags.
 
-The factory's own nightly [documentation agent](factory/agents/docs.md) fixes Markdown statements the code proves false. [The factory's README](factory/README.md) explains each piece and run with diagrams. Design history is in the [factory plan](v2/plans/FACTORY-PLAN.md) and the earlier [local-runner spec](v2/plans/FACTORY-SPEC.md), which it replaced.
+[The factory's README](factory/README.md) explains each piece and run with diagrams. Design history is in the [factory plan](v2/plans/FACTORY-PLAN.md) and the earlier [local-runner spec](v2/plans/FACTORY-SPEC.md), which it replaced.
 
 ## Factory controls
 
@@ -25,7 +25,7 @@ Each row links a claim to its implementation and a way to inspect it. These cont
 | The factory cannot change the files that govern it or production | [Guard](factory/host/guard.py) rejects pull requests touching protected paths such as infrastructure, workflows, `factory/`, and `CLAUDE.md` | [Guard tests](factory/host/test_guard.py) and the [guard workflow](.github/workflows/factory-guard.yml) | Changes to those paths need a human-authored pull request. |
 | Closing keywords, secrets, and manifest edits are screened | [Guard](factory/host/guard.py) checks commit messages, scans for secrets, and limits release-manifest edits | [Guard tests](factory/host/test_guard.py) | Pattern-based; it catches known shapes only. |
 | Agent sandboxes reach only an allowlist of hosts | [Egress rules](factory/sandbox/egress.nft) and the [proxy allowlist](factory/proxy/allowlist.py) | [Proxy tests](factory/host/test_proxy.py) and [sandbox spawn tests](factory/host/test_sandbox_spawn.py) | The sandbox is isolated from production credentials; the host holds the GitHub login. |
-| Each role has its own narrow definition | [Worker, reviewer, and docs agents](factory/agents/) | Each definition's `tools` list, applied by [Factory Sync](.github/workflows/factory-sync.yml) | The reviewer reports and cannot push. |
+| Each role has its own narrow definition | [Worker and reviewer agents](factory/agents/) | Each definition's `tools` list, applied by [Factory Sync](.github/workflows/factory-sync.yml) | The reviewer reports and cannot push. |
 | One dispatcher admits and sequences work | [Dispatcher](factory/dispatch.py) admits only issues I wrote and labelled, then runs the build, the review, the pull request and the CI rounds | [Dispatcher tests](factory/test_dispatch.py) | One run per issue at a time; a rerun waits until the last run's pull request is closed and its branch deleted. |
 | Every run is visible | The [dispatcher](factory/dispatch.py) reports how each run ended on its issue, linking the worker's and reviewer's sessions and, for a finished run, its cost | [Dispatcher tests](factory/test_dispatch.py) | Each run's rubric result is on the issue; the grader sees the sandbox, not the transcript. |
 | Rules are enforced by checks, not prose | [`CLAUDE.md`](CLAUDE.md) lists each rule beside the check that enforces it; [`verify.sh`](.github/scripts/verify.sh) runs them | [Documentation tests](v2/tests/test_documentation.py) | Judgment calls that no check covers go to me. |

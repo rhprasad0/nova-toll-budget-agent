@@ -55,7 +55,8 @@ def test_spawn_runs_one_session_with_its_databases_and_only_work_credentials(
     assert "/var/run/docker.sock:/var/run/docker.sock" not in sandbox
     assert "--privileged" not in sandbox
     passed = {sandbox[i + 1] for i, arg in enumerate(sandbox) if arg == "--env"}
-    assert "ANTHROPIC_WORK_SECRET" in passed
+    assert "ANTHROPIC_ENVIRONMENT_KEY" in passed
+    assert "ANTHROPIC_WORK_SECRET" not in passed
     assert "ANTHROPIC_API_KEY" not in " ".join(passed)
     assert "HTTPS_PROXY=http://10.249.0.1:18081" in passed
     assert "GH_TOKEN=replaced-by-the-proxy" in passed

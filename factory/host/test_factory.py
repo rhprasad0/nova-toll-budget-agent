@@ -54,7 +54,6 @@ def test_sandbox_allowlist_reaches_the_worker_api_but_not_inference() -> None:
             hosts.setdefault(host, []).append(path)
     assert sorted(hosts["api.anthropic.com"]) == [
         "v1/environments/",
-        "v1/memory_stores/",
         "v1/sessions/",
         "v1/skills/",
     ]

@@ -12,7 +12,7 @@ flowchart TB
   actions -- "creates and watches sessions" --> api[Claude Managed Agents]
   subgraph box [Factory box]
     poll["ant beta:worker poll<br/>one per slot"] -- spawn.sh --> write["write sandbox<br/>worker and grader"]
-    poll -- spawn.sh --> read["read sandbox<br/>reviewer and docs agent"]
+    poll -- spawn.sh --> read["read sandbox<br/>reviewer"]
     write --> pw["proxy-write<br/>adds the push credential"]
     read --> pr["proxy-read<br/>read-only"]
   end
@@ -29,13 +29,12 @@ flowchart TB
 | Worker | [`agents/worker.md`](agents/worker.md) | Writes a failing end-to-end test, makes the change, runs what the sandbox can of CI, pushes a branch, and returns the pull request body. chaos-lab's is [`agents/chaos-lab-worker.md`](agents/chaos-lab-worker.md). |
 | Rubric | [`rubrics/worker.md`](rubrics/worker.md) | What the grader checks before review; chaos-lab's is [`rubrics/chaos-lab-worker.md`](rubrics/chaos-lab-worker.md). |
 | Reviewer | [`agents/reviewer.md`](agents/reviewer.md) | Checks the branch against the issue and `CLAUDE.md` from a session that has not seen the worker's reasoning; reports `APPROVE`, `CHANGES REQUESTED` or `BLOCKED` and changes nothing. chaos-lab's is [`agents/chaos-lab-reviewer.md`](agents/chaos-lab-reviewer.md). |
-| Docs agent | [`agents/docs.md`](agents/docs.md), scheduled by [`deployments/docs.yaml`](deployments/docs.yaml) | Runs nightly on `main` and opens one pull request when the code proves a Markdown statement false. Keeps notes between nights in [a memory store](memory_stores/docs.yaml). |
-| Environments | [`environments/`](environments/) | Self-hosted sandboxes, a write one for the worker and a read one for the reviewer: `tollchat-box-*` for this repository (the read one also serves the docs agent) and `chaos-lab-box-*` for chaos-lab. |
+| Environments | [`environments/`](environments/) | Self-hosted sandboxes, a write one for the worker and a read one for the reviewer: `tollchat-box-*` for this repository and `chaos-lab-box-*` for chaos-lab. |
 | Sandbox | [`sandbox/`](sandbox/) | On the factory box, a poller per slot takes work from Managed Agents and [`spawn.sh`](sandbox/spawn.sh) starts one container per session from the [toolchain image](sandbox/Dockerfile), with a fresh clone and two disposable PostGIS databases. |
 | Egress | [`sandbox/egress.nft`](sandbox/egress.nft), [`proxy/allowlist.py`](proxy/allowlist.py) | Sandbox users can reach only their proxy. The sandbox proxies allow any HTTPS host but keep GitHub and Anthropic to listed paths, where they add the GitHub credentials themselves, so no sandbox holds a token. Only `proxy-write` can push. |
 | Guard | [`host/guard.py`](host/guard.py), run by [`factory-guard.yml`](../.github/workflows/factory-guard.yml) | Fails a factory pull request that touches a protected path, puts a closing keyword in a commit message, or adds a secret. Protected paths include `factory/`, `.github/`, infrastructure and every `CLAUDE.md`, so the factory cannot change the rules it runs under. |
 | Bootstrap | [`bootstrap.sh`](bootstrap.sh) | Each session's first step: runs `v2/scripts/setup.sh` and reports which [`verify.sh`](../.github/scripts/verify.sh) jobs the sandbox can trust. |
-| Sync | [`factory-sync.yml`](../.github/workflows/factory-sync.yml) | On a push to `main` that changes an agent, environment, vault, memory store or deployment, runs `ant apply` and stores the resulting IDs in `claude-lock.json` on the `factory-state` branch, where the dispatcher reads them. |
+| Sync | [`factory-sync.yml`](../.github/workflows/factory-sync.yml) | On a push to `main` that changes an agent, environment or vault, runs `ant apply` and stores the resulting IDs in `claude-lock.json` on the `factory-state` branch, where the dispatcher reads them. |
 
 ## One run
 
@@ -91,7 +90,7 @@ sequenceDiagram
 5. **Pull request and CI.** The dispatcher opens a draft pull request from the worker's final message, adding `Closes #<n>`. While required checks fail, it sends the failing logs to the worker, up to `FEEDBACK_ROUNDS` times. When they pass it marks the pull request ready.
 6. **Report.** The dispatcher posts the outcome as a new comment, deletes its "started" comment, removes the label, and Ryan reviews.
 
-Budgets and time limits are the defaults in [`main`](dispatch.py) and the deployment file; the workflow does not override them.
+Budgets and time limits are the defaults in [`main`](dispatch.py); the workflow does not override them.
 
 ## Outcomes
 
@@ -136,6 +135,6 @@ Delete the `factory/issue-<n>` branch, close any open pull request for the issue
 
 ## Changing the factory
 
-The guard protects all of `factory/`, so changes here go through an ordinary pull request, never the factory itself. When one merges, Factory Sync updates the agents, environments, vaults, memory stores and deployments it changed; the dispatcher and rubric are read from `main` on each run.
+The guard protects all of `factory/`, so changes here go through an ordinary pull request, never the factory itself. When one merges, Factory Sync updates the agents, environments and vaults it changed; the dispatcher and rubric are read from `main` on each run.
 
 [`compose.yaml`](compose.yaml) runs the factory box's trace stack and database relays; [`guard.py`](host/guard.py) is the part every run depends on.
