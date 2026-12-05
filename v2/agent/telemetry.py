@@ -93,6 +93,14 @@ _STATIC_VALUES = {
     "openai",
     "aws.bedrock",
     "gpt-6-luna",
+    "anthropic",
+    "claude-haiku-5-5",
+    "none",
+    "rate_limited",
+    "timeout",
+    "connection_error",
+    "server_error",
+    "overloaded",
     "chat",
     "invoke_agent",
     "execute_tool",
@@ -242,6 +250,15 @@ class Redactor:
                 "tollchat.system_prompt_sha256",
             }:
                 # Contract hashes/versions are fixed application metadata.
+                result[key] = value
+            elif (
+                key.startswith("tollchat.model.")
+                and not isinstance(value, bool)
+                and (
+                    isinstance(value, int)
+                    or (isinstance(value, str) and value in _STATIC_VALUES)
+                )
+            ):
                 result[key] = value
             elif key == "system_prompt":
                 # The prompt hash above identifies this source-controlled content.

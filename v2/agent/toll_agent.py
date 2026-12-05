@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from copy import copy, deepcopy
+from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
 from itertools import pairwise
@@ -14,10 +17,16 @@ from threading import Lock
 from typing import Annotated, Any, Literal, cast, override
 from zoneinfo import ZoneInfo
 
+import anthropic
 import boto3
+import httpx
+import openai
+from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
-from strands import Agent
+from strands import Agent, ModelRetryStrategy
 from strands.hooks import (
+    AfterInvocationEvent,
+    AfterModelCallEvent,
     AfterToolCallEvent,
     BeforeInvocationEvent,
     BeforeToolCallEvent,
@@ -25,8 +34,12 @@ from strands.hooks import (
     HookProvider,
     HookRegistry,
 )
+from strands.models import Model
+from strands.models.anthropic import AnthropicModel
 from strands.models.openai_responses import OpenAIResponsesModel
+from strands.models.routing import ModelRouter, RoutingCandidate, RoutingContext
 from strands.types.content import Messages
+from strands.types.exceptions import ModelThrottledException
 from strands.types.streaming import StreamEvent
 from strands.types.tools import ToolChoice, ToolSpec
 
@@ -37,6 +50,11 @@ from agent_tools.get_current_toll_price import get_current_toll_price
 _AWS_REGION = "us-east-1"
 _OPENAI_API_KEY_PARAMETER = "/nova-toll/openai_api_key"
 _OPENAI_BASE_URL = "https://api.openai.com/v1"
+_ANTHROPIC_API_KEY_PARAMETER = "/nova-toll/anthropic-api"
+_LUNA_MODEL_ID = "gpt-6-luna"
+_HAIKU_MODEL_ID = "claude-haiku-5-5"
+_PRIMARY_PROVIDER = "luna"
+_PROVIDER_TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
 _PROMPT_POINTS_SQL = "SELECT oracle.get_toll_route_prompt_points() AS points"
 SYSTEM_PROMPT_VERSION = "2.3.17"
 SYSTEM_PROMPT_RENDERER_VERSION = "1.0.2"
@@ -217,7 +235,7 @@ class _CachedResponsesModel(OpenAIResponsesModel):
         return chunk
 
 
-def load_openai_api_key() -> str:
+def _load_secure_parameter(name: str) -> str:
     ssm = cast(
         Any,
         boto3.client(  # pyright: ignore[reportUnknownMemberType]
@@ -225,12 +243,56 @@ def load_openai_api_key() -> str:
         ),
     )
     value = ssm.get_parameter(
-        Name=_OPENAI_API_KEY_PARAMETER,
+        Name=name,
         WithDecryption=True,
     )["Parameter"]["Value"]
     if not isinstance(value, str) or not value:
-        raise ValueError(f"{_OPENAI_API_KEY_PARAMETER} is empty")
+        raise ValueError(f"{name} is empty")
     return value
+
+
+def load_openai_api_key() -> str:
+    return _load_secure_parameter(_OPENAI_API_KEY_PARAMETER)
+
+
+def load_anthropic_api_key() -> str:
+    return _load_secure_parameter(_ANTHROPIC_API_KEY_PARAMETER)
+
+
+class _CachedAnthropicModel(AnthropicModel):
+    """Cache the stable system prompt ahead of the variable conversation."""
+
+    @override
+    def format_request(
+        self,
+        messages: Messages,
+        tool_specs: list[ToolSpec] | None = None,
+        system_prompt: str | None = None,
+        tool_choice: ToolChoice | None = None,
+    ) -> dict[str, Any]:
+        request = super().format_request(messages, tool_specs, None, tool_choice)
+        if system_prompt:
+            request["system"] = [
+                {
+                    "type": "text",
+                    "text": system_prompt,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ]
+        return request
+
+
+def _build_haiku_model() -> _CachedAnthropicModel:
+    return _CachedAnthropicModel(
+        model_id=_HAIKU_MODEL_ID,
+        max_tokens=2048,
+        client_args={
+            "api_key": load_anthropic_api_key(),
+            "timeout": _PROVIDER_TIMEOUT,
+            "max_retries": 0,
+        },
+        params={"thinking": {"type": "disabled"}},
+    )
 
 
 def _build_model() -> _CachedResponsesModel:
@@ -239,6 +301,8 @@ def _build_model() -> _CachedResponsesModel:
         client_args={
             "api_key": load_openai_api_key(),
             "base_url": _OPENAI_BASE_URL,
+            "timeout": _PROVIDER_TIMEOUT,
+            "max_retries": 0,
         },
         params={
             "max_output_tokens": 2048,
@@ -248,6 +312,307 @@ def _build_model() -> _CachedResponsesModel:
         },
         stateful=False,
     )
+
+
+TURN_DEADLINE_SECONDS = 45.0
+ATTEMPTS_PER_PROVIDER = 2
+RETRY_DELAY_SECONDS = 1.0
+TURN_STATE_KEY = "tollchat_model_turn"
+NO_FALLBACK = "none"
+_OUTAGE_STATUS_REASONS = {408: "timeout", 429: "rate_limited", 529: "overloaded"}
+_OUTAGE_ERROR_CODES = {
+    "server_error": "server_error",
+    "service_unavailable": "server_error",
+    "overloaded_error": "overloaded",
+    "api_error": "server_error",
+    "rate_limit_exceeded": "rate_limited",
+}
+_MAX_CAUSE_DEPTH = 8
+
+_clock: Callable[[], float] = time.monotonic
+_sleep: Callable[[float], Any] = asyncio.sleep
+
+
+class TurnDeadlineExceeded(Exception):
+    """The turn used its whole deadline; nothing may start another attempt."""
+
+
+def _error_code(error: object) -> str | None:
+    code = getattr(error, "code", None)
+    if isinstance(code, str):
+        return code
+    body = getattr(error, "body", None)
+    if isinstance(body, Mapping):
+        fields = cast(Mapping[str, object], body)
+        nested = fields.get("error", fields)
+        if isinstance(nested, Mapping):
+            kind = cast(Mapping[str, object], nested).get("type")
+            if isinstance(kind, str):
+                return kind
+    return None
+
+
+def outage_reason(error: BaseException) -> str | None:
+    """Return a fixed label when the provider is down, else None."""
+    pending: BaseException | None = error
+    for _ in range(_MAX_CAUSE_DEPTH):
+        if pending is None or isinstance(pending, TurnDeadlineExceeded):
+            return None
+        if isinstance(pending, ModelThrottledException):
+            return "rate_limited"
+        if isinstance(
+            pending,
+            (
+                anthropic.APITimeoutError,
+                openai.APITimeoutError,
+                httpx.TimeoutException,
+                TimeoutError,
+            ),
+        ):
+            return "timeout"
+        if isinstance(
+            pending,
+            (
+                anthropic.APIConnectionError,
+                openai.APIConnectionError,
+                httpx.TransportError,
+                ConnectionError,
+            ),
+        ):
+            return "connection_error"
+        if isinstance(pending, (anthropic.APIStatusError, openai.APIStatusError)):
+            status = pending.status_code
+            if status in _OUTAGE_STATUS_REASONS:
+                return _OUTAGE_STATUS_REASONS[status]
+            if status >= 500:
+                return "server_error"
+        code = _error_code(pending)
+        if code in _OUTAGE_ERROR_CODES:
+            return _OUTAGE_ERROR_CODES[code]
+        pending = pending.__cause__ or pending.__context__
+    return None
+
+
+@dataclass
+class TurnState:
+    primary: str
+    started: float
+    deadline: float
+    attempts: int = 0
+    answered: str = "none"
+    fallback_reason: str = NO_FALLBACK
+    attempt_text: bool = False
+
+    def remaining(self) -> float:
+        return self.deadline - _clock()
+
+
+def turn_state(invocation_state: dict[str, Any] | None, primary: str) -> TurnState:
+    if invocation_state is None:
+        return TurnState(primary, _clock(), _clock() + TURN_DEADLINE_SECONDS)
+    state = invocation_state.get(TURN_STATE_KEY)
+    if not isinstance(state, TurnState):
+        started = _clock()
+        state = TurnState(primary, started, started + TURN_DEADLINE_SECONDS)
+        invocation_state[TURN_STATE_KEY] = state
+    return state
+
+
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    model_id: str
+    factory: Callable[[], Model]
+
+
+class RoutedModel(Model):
+    """Build one provider on first use and bound every attempt by the turn."""
+
+    def __init__(self, provider: Provider, primary: str) -> None:
+        self.provider = provider
+        self._primary = primary
+        self._model: Model | None = None
+
+    @property
+    def config(self) -> dict[str, Any]:
+        return {"model_id": self.provider.model_id}
+
+    @override
+    def update_config(self, **model_config: Any) -> None:
+        self._inner().update_config(**model_config)
+
+    @override
+    def get_config(self) -> Any:
+        return self.config
+
+    def _inner(self) -> Model:
+        if self._model is None:
+            self._model = self.provider.factory()
+        return self._model
+
+    @override
+    def structured_output(self, *args: Any, **kwargs: Any) -> Any:
+        return self._inner().structured_output(*args, **kwargs)
+
+    @override
+    async def stream(
+        self,
+        messages: Messages,
+        tool_specs: list[ToolSpec] | None = None,
+        system_prompt: str | None = None,
+        *,
+        tool_choice: ToolChoice | None = None,
+        invocation_state: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> AsyncGenerator[StreamEvent]:
+        turn = turn_state(invocation_state, self._primary)
+        turn.attempts += 1
+        turn.attempt_text = False
+        remaining = turn.remaining()
+        if remaining <= 0:
+            raise TurnDeadlineExceeded
+        budget = asyncio.timeout(remaining)
+        try:
+            async with budget:
+                events = self._inner().stream(
+                    messages,
+                    tool_specs,
+                    system_prompt,
+                    tool_choice=tool_choice,
+                    invocation_state=invocation_state,
+                    **kwargs,
+                )
+                async for event in events:
+                    delta = cast(Mapping[str, Any], event).get("contentBlockDelta")
+                    if isinstance(delta, Mapping) and "text" in cast(
+                        Mapping[str, Any], delta
+                    ).get("delta", {}):
+                        turn.attempt_text = True
+                    yield event
+        except TimeoutError as error:
+            if budget.expired():
+                raise TurnDeadlineExceeded from error
+            raise
+        turn.answered = self.provider.model_id
+
+
+class OutageRetryStrategy(ModelRetryStrategy):
+    """One short retry per provider, only for outages and never after text."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            max_attempts=ATTEMPTS_PER_PROVIDER,
+            initial_delay=int(RETRY_DELAY_SECONDS),
+            max_delay=int(RETRY_DELAY_SECONDS),
+        )
+
+    @override
+    async def _handle_after_model_call(self, event: AfterModelCallEvent) -> None:
+        self._backwards_compatible_event_to_yield = None
+        if event.retry:
+            return
+        if event.stop_response is not None or event.exception is None:
+            self._reset_retry_state()
+            return
+        turn = event.invocation_state.get(TURN_STATE_KEY)
+        if (
+            not isinstance(turn, TurnState)
+            or turn.attempt_text
+            or outage_reason(event.exception) in (None, "timeout")
+        ):
+            return
+        self._current_attempt += 1
+        if (
+            self._current_attempt >= self._max_attempts
+            or turn.remaining() <= RETRY_DELAY_SECONDS
+        ):
+            return
+        await _sleep(RETRY_DELAY_SECONDS)
+        event.retry = True
+
+
+class OutageFallbackStrategy:
+    """Primary first; the alternate only after an outage and before any text."""
+
+    async def select(
+        self, context: RoutingContext, **_kwargs: object
+    ) -> RoutingCandidate | None:
+        if not context.attempts:
+            return context.candidates[0]
+        failed = context.attempts[-1]
+        turn = context.invocation_state.get(TURN_STATE_KEY)
+        reason = None if failed.exception is None else outage_reason(failed.exception)
+        if (
+            reason is None
+            or not isinstance(turn, TurnState)
+            or turn.attempt_text
+            or turn.remaining() <= 0
+        ):
+            return None
+        alternates = [c for c in context.candidates if c is not failed.candidate]
+        if not alternates:
+            return None
+        turn.fallback_reason = reason
+        return alternates[0]
+
+
+class TurnRecorder(HookProvider):
+    """Start the turn deadline and record which model answered, without content."""
+
+    def __init__(self, primary: str) -> None:
+        self._primary = primary
+
+    @override
+    def register_hooks(self, registry: HookRegistry, **_kwargs: object) -> None:
+        registry.add_callback(
+            BeforeInvocationEvent, self.start, order=HookOrder.SDK_FIRST
+        )
+        registry.add_callback(
+            AfterInvocationEvent, self.finish, order=HookOrder.SDK_LAST
+        )
+
+    def start(self, event: BeforeInvocationEvent) -> None:
+        event.invocation_state.pop(TURN_STATE_KEY, None)
+        turn_state(event.invocation_state, self._primary)
+
+    def finish(self, event: AfterInvocationEvent) -> None:
+        turn = event.invocation_state.pop(TURN_STATE_KEY, None)
+        if isinstance(turn, TurnState):
+            trace.get_current_span().set_attributes(telemetry_attributes(turn))
+
+
+def telemetry_attributes(turn: TurnState) -> dict[str, str | int]:
+    return {
+        "tollchat.model.primary": turn.primary,
+        "tollchat.model.answered": turn.answered,
+        "tollchat.model.fallback_reason": turn.fallback_reason,
+        "tollchat.model.attempts": turn.attempts,
+        "tollchat.model.latency_ms": round((_clock() - turn.started) * 1000),
+    }
+
+
+def build_router(providers: Sequence[Provider]) -> ModelRouter:
+    """Route among providers; the first is primary and the only switch is to the other."""
+    primary = providers[0].model_id
+    return ModelRouter(
+        [
+            RoutingCandidate(RoutedModel(provider, primary), name=provider.name)
+            for provider in providers
+        ],
+        strategy=OutageFallbackStrategy(),
+        max_switches=1,
+    )
+
+
+def _provider_order() -> list[Provider]:
+    providers = {
+        "luna": Provider("luna", _LUNA_MODEL_ID, lambda: _build_model()),
+        "haiku": Provider("haiku", _HAIKU_MODEL_ID, lambda: _build_haiku_model()),
+    }
+    return [
+        providers[_PRIMARY_PROVIDER],
+        *(p for name, p in providers.items() if name != _PRIMARY_PROVIDER),
+    ]
 
 
 class _DuplicateToolUseState:
@@ -416,13 +781,21 @@ def build_agent(
         "tollchat.system_prompt_renderer_version": SYSTEM_PROMPT_RENDERER_VERSION,
         "tollchat.system_prompt_sha256": sha256(system_prompt.encode()).hexdigest(),
     }
+    extra_hooks: list[object] = []
+    routing: dict[str, Any] = {}
+    if model is None:
+        providers = _provider_order()
+        model = build_router(providers)
+        routing["retry_strategy"] = OutageRetryStrategy()
+        extra_hooks.append(TurnRecorder(providers[0].model_id))
     return Agent(
-        model=_build_model() if model is None else cast(Any, model),
+        model=cast(Any, model),
+        **routing,
         tools=_agent_tools() if tools is None else tools,
         system_prompt=system_prompt,
         callback_handler=None,
         trace_attributes=trace_attributes,
-        hooks=cast(Any, [DuplicateToolUseGuard(), *(hooks or [])]),
+        hooks=cast(Any, [DuplicateToolUseGuard(), *extra_hooks, *(hooks or [])]),
     )
 
 

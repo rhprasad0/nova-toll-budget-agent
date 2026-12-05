@@ -206,6 +206,12 @@ resource "aws_iam_role_policy" "tollchat_runtime" {
         Resource = "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/nova-toll/openai_api_key"
       },
       {
+        Sid      = "ReadAnthropicApiKey"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/nova-toll/anthropic-api"
+      },
+      {
         Sid    = "ConnectRdsIam"
         Effect = "Allow"
         Action = "rds-db:connect"

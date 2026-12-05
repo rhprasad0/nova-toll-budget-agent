@@ -175,3 +175,20 @@ def test_both_runtime_slots_run_on_platform_v2(development_plan: Plan) -> None:
         'aws_bedrockagentcore_agent_runtime.tollchat["blue"]': "V2",
         'aws_bedrockagentcore_agent_runtime.tollchat["green"]': "V2",
     }
+
+
+def test_the_turn_deadline_ends_before_the_chat_proxy_gives_up(
+    development_plan: Plan,
+) -> None:
+    from agent.toll_agent import TURN_DEADLINE_SECONDS
+
+    proxies = [
+        value["timeout"]
+        for address, value in development_plan.items()
+        if address.startswith("aws_lambda_function.tollchat_proxy")
+    ]
+    assert proxies
+    for timeout in proxies:
+        assert timeout >= TURN_DEADLINE_SECONDS + 5, (
+            "Lower TURN_DEADLINE_SECONDS in v2/agent/toll_agent.py below the chat proxy timeout"
+        )
