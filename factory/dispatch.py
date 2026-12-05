@@ -194,6 +194,7 @@ FEEDBACK_ROUNDS = 3
 TRIAGE_ROUNDS = 2
 REVIEW_ROUNDS = 3
 POLL_SECONDS = 60
+STALL_SECONDS = 15 * 60
 LOG_LINES = 120
 JOB_LOGS = 6
 JOB_LINK = re.compile(r"/actions/runs/(\d+)/job/\d+")
@@ -558,6 +559,8 @@ def wait_for_idle(
     deadline: float,
     clock: Clock,
 ) -> tuple[Sdk, Sdk]:
+    seen: str | None = None
+    quiet_since = clock.monotonic()
     while clock.monotonic() < deadline:
         tokens.refresh()
         session = client.beta.sessions.retrieve(session_id)
@@ -578,6 +581,18 @@ def wait_for_idle(
                 and idle.stop_reason.type != "requires_action"
             ):
                 return session, idle
+        latest = next(
+            iter(client.beta.sessions.events.list(session_id, order="desc", limit=1)),
+            None,
+        )
+        latest_id = latest.id if latest else None
+        if latest_id != seen:
+            seen, quiet_since = latest_id, clock.monotonic()
+        elif clock.monotonic() - quiet_since >= STALL_SECONDS:
+            print(
+                f"::warning::Session {session_id} sent no event for {STALL_SECONDS // 60} minutes"
+            )
+            return None, None
         clock.sleep(POLL_SECONDS)
     return None, None
 
@@ -785,12 +800,14 @@ def ci_rounds(
     return result, status, stop, rounds
 
 
-def watch(run: Run, minutes: int, review_budget_cents: int) -> str:
+def watch(run: Run, review_budget_cents: int) -> str:
     branch = branch_for(run.issue)
+    started = run.clock.monotonic()
     session, idle = run.wait(run.session_id, None)
     if session is None:
         interrupt(run.client, run.session_id)
-        return f"The factory interrupted session {session_link(run.session_id)} after {minutes} minutes.\n\nOutcome: **blocked**"
+        waited = round((run.clock.monotonic() - started) / 60)
+        return f"The factory interrupted session {session_link(run.session_id)} after {waited} minutes.\n\nOutcome: **blocked**"
     stop = idle.stop_reason.type if idle else "terminated"
     graded = grade(run.client, run.session_id)
     head = run.github.branch_head(branch)
@@ -1133,7 +1150,7 @@ def run_watch(
             deadline=clock.monotonic() + minutes * 60,
             clock=clock,
         )
-        report = watch(run, minutes, review_budget_cents)
+        report = watch(run, review_budget_cents)
     finally:
         token: str | None = None
         try:
