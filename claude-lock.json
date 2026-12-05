@@ -92,6 +92,39 @@
       "hash": "fa38a8645a0ea1c6e81bab3f10096457",
       "remote_hash": "fa38a8645a0ea1c6e81bab3f10096457",
       "stamp": "2026-11-16T21:10:45.397203Z"
+    },
+    "worker": {
+      "id": "agent_01Y8aT4NryjgTqtipBqBssyY"
+    },
+    "reviewer": {
+      "id": "agent_011ssC4G41v97wCzCAjg8iQU"
+    },
+    "chaos-lab-worker": {
+      "id": "agent_016wWemH675CebZiFiMKy3GA"
+    },
+    "chaos-lab-reviewer": {
+      "id": "agent_01KQtABYB5RSKemsxsNxcFKt"
+    },
+    "bug-finder": {
+      "id": "agent_01RDW1p25gFspLcj1vNpa92y"
+    },
+    "tollchat-box-read": {
+      "id": "env_01LmwXcuLPzGxoDS8LdVxCE7"
+    },
+    "tollchat-box-write": {
+      "id": "env_01Kn446Kycj5HTnkVFnaXriT"
+    },
+    "chaos-lab-box-read": {
+      "id": "env_01Vu6CXFxxaa3WqYFDHGwTjc"
+    },
+    "chaos-lab-box-write": {
+      "id": "env_01XfNfSzaYPFUu6oH6C2qusm"
+    },
+    "tollchat-github": {
+      "id": "vlt_011Ch7Hzd1ETjAF2Z5WqowC6"
+    },
+    "chaos-lab-github": {
+      "id": "vlt_011ChQEE141Cbf9bC7hoyLvA"
     }
   }
 }
