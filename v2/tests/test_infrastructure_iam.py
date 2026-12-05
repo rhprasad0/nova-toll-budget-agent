@@ -2110,12 +2110,12 @@ def _assert_agentcore_trace_resource_headers(source: str) -> None:
             )
         )
     )
-    assert len(headers) == 28
+    assert len(headers) == 30
     assert (
         hashlib.sha256(
             json.dumps(headers, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
-        == "a00621201c851c38b78ec4f9cb75cd723c8bcf06145f6b9092a48a97f2c59824"
+        == "77b29825b60526881b4d99105924325cb6972cb16440d9429478e14c8cf018cf"
     )
     trace_headers = {
         ("aws_iam_role", "development_agentcore_trace_logs"),
