@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -804,10 +805,20 @@ def test_tokens_are_minted_once_per_hour_and_reach_the_vault(
     assert [auth["token"] for _, auth in client.credential_updates] == ["ghs_4"]
 
 
-def test_lock_keys_name_the_factory_files() -> None:
+def test_lock_keys_name_terraform_resources_and_rubrics_name_files() -> None:
+    resources = set(
+        re.findall(
+            r"^    ([\w-]+) += ",
+            (dispatch.FACTORY / "main.tf").read_text(),
+            re.MULTILINE,
+        )
+    )
     for files in dispatch.REPOS.values():
-        for key in files.values():
-            assert (dispatch.FACTORY / key).is_file(), key
+        for role, key in files.items():
+            if "rubric" in role:
+                assert (dispatch.FACTORY / key).is_file(), key
+            else:
+                assert key in resources, key
 
 
 def test_watch_waits_until_every_required_check_reports() -> None:

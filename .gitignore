@@ -27,6 +27,7 @@ CLAUDE.local.md
 /v2/infra/*.tfstate
 /v2/infra/*.tfstate.*
 /org-circuit-breaker/.terraform/
+/factory/.terraform/
 /org-circuit-breaker/*.tfstate
 /org-circuit-breaker/*.tfstate.*
 /v2/infra/build/

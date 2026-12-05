@@ -112,7 +112,7 @@ loader() (
 
 terraform_checks() {
   local directory
-  for directory in infra v2/infra org-circuit-breaker; do
+  for directory in infra v2/infra org-circuit-breaker factory; do
     step terraform -chdir="$directory" fmt -check -recursive
     step terraform -chdir="$directory" init -backend=false -input=false
     step terraform -chdir="$directory" validate

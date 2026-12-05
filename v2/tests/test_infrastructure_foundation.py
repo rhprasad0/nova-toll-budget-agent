@@ -442,7 +442,7 @@ def test_foundation_has_no_site_and_terraform_ci_only_validates() -> None:
     assert workflow.count("run:") == 2  # the provider cache, then the checks
     assert "- run: .github/scripts/verify.sh terraform\n" in workflow
     checks = VERIFY_SCRIPT.split("\nterraform_checks() {\n", 1)[1].split("\n}\n", 1)[0]
-    assert "for directory in infra v2/infra org-circuit-breaker; do" in checks
+    assert "for directory in infra v2/infra org-circuit-breaker factory; do" in checks
     for command in (
         "fmt -check -recursive",
         "init -backend=false -input=false",
