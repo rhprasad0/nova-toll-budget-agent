@@ -28,14 +28,6 @@
       "remote_hash": "07981ebb26e61a9d62280e4b8475f4b7",
       "stamp": "5"
     },
-    "./agents/docs.md": {
-      "kind": "agent",
-      "id": "agent_01N8SxzRnREt1Rzsu6LCRzPD",
-      "version": "5",
-      "hash": "5613d14d50218218699b82ea058c8caa",
-      "remote_hash": "30a2d5677cb177f6a34524c3fdfd9653",
-      "stamp": "5"
-    },
     "./agents/reviewer.md": {
       "kind": "agent",
       "id": "agent_011ssC4G41v97wCzCAjg8iQU",
@@ -51,13 +43,6 @@
       "hash": "454abbbd6b69385ac34e3cee9dcd9c8c",
       "remote_hash": "fd328c6f9c2b9ba7dd6a3b35186807d5",
       "stamp": "11"
-    },
-    "./deployments/docs.yaml": {
-      "kind": "deployment",
-      "id": "depl_01K3PwTB9u29yFfz9tAJKPfp",
-      "hash": "9c2429db6bdd91016036c246e71a4e62",
-      "remote_hash": "9c2429db6bdd91016036c246e71a4e62",
-      "stamp": "2026-11-23T16:47:42.170057Z"
     },
     "./environments/chaos-lab-box-read.yaml": {
       "kind": "environment",
@@ -86,13 +71,6 @@
       "hash": "dfef0a6db6a50ae31e186e9208b52782",
       "remote_hash": "7f5bc28eae5ff8bf1243b23edabfaaa7",
       "stamp": "2026-11-18T18:35:51.951365Z"
-    },
-    "./memory_stores/docs.yaml": {
-      "kind": "memory_store",
-      "id": "memstore_01YFjrSSYZ3i4A3ThX7uexv9",
-      "hash": "882b89408a8118bc156e7b2c43de38a8",
-      "remote_hash": "882b89408a8118bc156e7b2c43de38a8",
-      "stamp": "2026-11-17T21:16:57.484066Z"
     },
     "./vaults/chaos-lab-github.yaml": {
       "kind": "vault",
