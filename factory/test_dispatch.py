@@ -91,8 +91,11 @@ class FakeClient:
         rubric: str | None = "satisfied",
         explanation: str | None = "Criterion 3 failed.",
         after_grading: str | None = None,
+        silent: bool = False,
     ) -> None:
         self.after_grading = after_grading
+        self.silent = silent
+        self.polls = 0
         self.phases = {"sesn_1": list(phases or [])}
         self.review = review or [reviewed()]
         self.verdicts = [verdict] if isinstance(verdict, str) else list(verdict)
@@ -141,6 +144,10 @@ class FakeClient:
         return self.current[session_id][0]
 
     def events(self, session_id: str, **kwargs: Sdk) -> list[Any]:
+        if "types" not in kwargs:
+            assert kwargs["order"] == "desc" and kwargs["limit"] == 1
+            self.polls += 1
+            return [ns(id="evt_last" if self.silent else f"evt_{self.polls}")]
         if "agent.message" in kwargs["types"]:
             assert kwargs["order"] == "desc"
             return self.message_events(session_id)[::-1][: kwargs["limit"]]
@@ -817,6 +824,13 @@ def test_a_feedback_round_that_stops_early_is_blocked() -> None:
         "Outcome: **blocked**" in report
         and "stop reason: `retries_exhausted`" in report
     )
+
+
+def test_a_session_that_goes_silent_is_interrupted_long_before_the_deadline() -> None:
+    client = FakeClient([phase(None, status="running")], silent=True)
+    report = watch(client, FakeGitHub())
+    assert client.interrupted == ["sesn_1"]
+    assert "after 15 minutes" in report and "Outcome: **blocked**" in report
 
 
 def test_a_timed_out_session_is_interrupted() -> None:
