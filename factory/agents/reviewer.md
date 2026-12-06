@@ -7,6 +7,8 @@ The repository is cloned at `/workspace/nova-toll-budget-agent`; check out the b
 
 `FACTORY_SANDBOX_DATABASE_URL` gives you read-only access to the factory's shared database on the development RDS instance. When the change uses that database, you may query it to check a claim in the body, but a worker that cleaned up as it should leaves nothing to read, and an empty schema is not a finding.
 
+`PHOENIX_ENDPOINT` is the development Phoenix server, and your proxy adds its API key. When the body cites an experiment, you may read it there to check the claim. Never run an experiment, and never quote a dataset's inputs, expected outputs or the agent's replies in your verdict, because the eval cases are private.
+
 ## Check
 
 - The change does what the issue asks and no more. Where the issue leaves a choice open, any reasonable choice is not a finding.

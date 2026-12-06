@@ -28,6 +28,7 @@ LAB = "/rhprasad0/chaos-lab"
 GRADER = "/rhprasad0/chaos-lab-grader"
 GITHUB_TOKEN = "github-test-token-not-a-credential"
 API_TOKEN = "github-read-token-not-a-credential"
+PHOENIX_KEY = "phoenix-test-key-not-a-credential"
 
 ECHO = r"""
 import datetime, http.server, json, ssl, threading
@@ -194,6 +195,7 @@ CASES: dict[str, list[Any]] = {
     ],
     "worker_poll": ["https", "api.anthropic.com", "/v1/environments/env_1/work/poll"],
     "pypi_upload": ["post", "pypi.org", "/legacy/"],
+    "phoenix": ["post", "phoenix", "/mcp"],
     "registry_pull": [
         "https",
         "registry-1.docker.io",
@@ -205,7 +207,7 @@ SANDBOX = {
     "pypi", "cloudflare_release", "rds_bundle", "repository", "repository_page",
     "repository_api", "repository_push", "worker_poll", "registry_pull",
     "unlisted_host", "unlisted_https", "pypi_upload", "registry_push", "rds_suffix",
-    "lab_clone", "lab_push", "lab_api",
+    "lab_clone", "lab_push", "lab_api", "phoenix",
 }  # fmt: skip
 ALLOWED = {
     "subscription": {"anthropic", "pypi", "cloudflare_release", "rds_bundle", "worker_poll",
@@ -231,7 +233,7 @@ def results() -> Iterator[dict[str, Any]]:
     docker("build", "--quiet", "--tag", f"{tag}:test", str(FACTORY / "proxy"))
     docker("network", "create", "--internal", tag)
     aliases = ["api.anthropic.com", "pypi.org", "github.com", "api.github.com", "evil"]
-    aliases += ["truststore.pki.rds.amazonaws.com", "registry-1.docker.io"]
+    aliases += ["truststore.pki.rds.amazonaws.com", "registry-1.docker.io", "phoenix"]
     try:
         docker("run", "--detach", "--name", f"{tag}-echo", "--network", tag,
                *[a for alias in aliases for a in ("--network-alias", alias)],
@@ -282,6 +284,10 @@ def sandbox_env() -> list[str]:
         "ALLOWLIST=sandbox-allowlist.txt",
         "--env",
         f"GITHUB_API_TOKEN={API_TOKEN}",
+        "--env",
+        "PHOENIX_ENDPOINT=https://phoenix",
+        "--env",
+        f"PHOENIX_API_KEY={PHOENIX_KEY}",
     ]
 
 
@@ -315,7 +321,7 @@ def test_token_reaches_only_https_to_anthropic(results: dict[str, Any]) -> None:
     assert authorization(subscription["cloudflare_release"]) is None
 
 
-def test_sandbox_proxies_pass_the_worker_key_and_hold_the_github_tokens(
+def test_sandbox_proxies_pass_the_worker_key_and_hold_the_github_and_phoenix_keys(
     results: dict[str, Any],
 ) -> None:
     basic = base64.b64encode(f"x-access-token:{GITHUB_TOKEN}".encode()).decode()
@@ -327,6 +333,8 @@ def test_sandbox_proxies_pass_the_worker_key_and_hold_the_github_tokens(
         assert authorization(found["repository_page"]) is None, proxy
         assert authorization(found["repository_api"]) == f"Bearer {API_TOKEN}", proxy
         assert authorization(found["cloudflare_release"]) is None, proxy
+        assert authorization(found["phoenix"]) == f"Bearer {PHOENIX_KEY}", proxy
+        assert authorization(found["pypi"]) == "Bearer from-the-sandbox", proxy
 
 
 @pytest.mark.parametrize("proxy", sorted(ALLOWED))

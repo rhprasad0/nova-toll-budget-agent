@@ -30,6 +30,14 @@ Read the issue the kickoff message names with `issue_read`, including every comm
 - At most 15 connections reach the database at once, shared by every session, and the rest wait.
 - Put the real output from the shared database in the pull request body. The reviewer can read the database but not write to it, so it cannot rerun anything that writes, and nothing is left to read once you clean up.
 
+## Phoenix
+
+`PHOENIX_ENDPOINT` is the development Phoenix server, where TollChat's eval datasets, experiments and traces live, and `PHOENIX_COLLECTOR_ENDPOINT` is its trace endpoint. Your proxy adds the API key, so the Phoenix client, `phoenix.otel` and its REST, GraphQL and `/mcp` endpoints work without one; leave `PHOENIX_API_KEY` unset.
+
+- Reading datasets, experiments and traces is free; do it whenever it helps the issue.
+- An experiment calls billed models. Run one only when the issue asks for it, and only the runs it asks for.
+- The eval cases are private and this repository is public. Never put a dataset's inputs, expected outputs or the agent's replies in a commit, the pull request body or your final message; cite experiment names, IDs and aggregate scores instead.
+
 ## Build
 
 Work on the branch the kickoff names. Write an end-to-end test first and confirm it fails for the reason the issue reports. Make the change, run the checks the bootstrap report says this sandbox can run for the areas you changed, commit as the kickoff says, and push the branch. Do not open a pull request.

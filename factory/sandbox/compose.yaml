@@ -22,6 +22,8 @@ services:
     environment:
       ALLOWLIST: sandbox-allowlist.txt
       GITHUB_API_TOKEN: ${GITHUB_API_TOKEN:?}
+      PHOENIX_ENDPOINT: ${PHOENIX_ENDPOINT:?}
+      PHOENIX_API_KEY: ${PHOENIX_API_KEY:?}
     volumes:
       - ${HOME}/.local/state/factory-sandbox/certs:/home/mitmproxy/.mitmproxy
       - ${HOME}/.local/state/factory-sandbox/flows-read:/state/flows
@@ -32,6 +34,8 @@ services:
     environment:
       ALLOWLIST: sandbox-allowlist.txt
       GITHUB_API_TOKEN: ${GITHUB_API_TOKEN:?}
+      PHOENIX_ENDPOINT: ${PHOENIX_ENDPOINT:?}
+      PHOENIX_API_KEY: ${PHOENIX_API_KEY:?}
       GITHUB_TOKEN: ${GITHUB_TOKEN:?}
     volumes:
       - ${HOME}/.local/state/factory-sandbox/certs:/home/mitmproxy/.mitmproxy
