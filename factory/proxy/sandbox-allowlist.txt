@@ -2,7 +2,11 @@
 # format). "*" allows any HTTPS host that has no path entries below; a host with path
 # entries is reachable only on those paths, because the proxy adds credentials there.
 *
-# The worker's Managed Agents endpoints, not inference:
+# Model calls for experiments; only proxy-write holds the keys:
+api.anthropic.com/v1/messages
+api.openai.com/v1/responses
+api.openai.com/v1/chat/completions
+# The worker's Managed Agents endpoints:
 api.anthropic.com/v1/environments/
 api.anthropic.com/v1/sessions/
 api.anthropic.com/v1/skills/
