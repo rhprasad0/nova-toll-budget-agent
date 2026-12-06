@@ -18,6 +18,9 @@
   GITHUB_TOKEN, when set, is added only to git smart-HTTP requests, so a sandbox can
   fetch and push without holding it but cannot use it on the API; GITHUB_API_TOKEN,
   when set, is added to api.github.com requests. Otherwise they go anonymous.
+- With PHOENIX_ENDPOINT and PHOENIX_API_KEY set, requests to the endpoint's host lose
+  the client's credential and get the key as a bearer header, so a sandbox can use
+  Phoenix without holding the key.
 - ALLOWLIST names the allowlist file (default allowlist.txt). An entry followed by
   "GET" allows only GET and HEAD.
 - Run with `--set rawtcp=false`, so traffic that is not HTTP is dropped instead of
@@ -35,7 +38,7 @@ import os
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 
 # mitmproxy exists only in the proxy image; the repository's type checks run without it.
 http = importlib.import_module("mitmproxy.http")
@@ -61,6 +64,7 @@ for entry in ENTRIES:
 GIT_SERVICES = ("/info/refs", "/git-upload-pack", "/git-receive-pack")
 API_HOST = "api.anthropic.com"
 GITHUB_HOSTS = {"github.com", "api.github.com"}
+PHOENIX_HOST = urlparse(os.environ.get("PHOENIX_ENDPOINT", "")).hostname
 PORT = 443
 OTLP_PORT = 4318  # the reverse listener that forwards telemetry to the collector
 JOB_FILE = Path("/state/current-job")
@@ -181,6 +185,12 @@ def requestheaders(flow: Flow) -> None:
             req.headers["authorization"] = f"Basic {basic}"
         elif api and req.host == "api.github.com":
             req.headers["authorization"] = f"Bearer {api}"
+    phoenix = os.environ.get("PHOENIX_API_KEY")
+    if PHOENIX_HOST and req.host == PHOENIX_HOST:
+        for header in ("authorization", "cookie"):
+            req.headers.pop(header, None)
+        if phoenix:
+            req.headers["authorization"] = f"Bearer {phoenix}"
 
 
 def response(flow: Flow) -> None:

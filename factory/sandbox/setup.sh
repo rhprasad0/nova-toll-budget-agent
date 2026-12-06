@@ -10,11 +10,21 @@ owner="$SUDO_USER"
 owner_home="$(getent passwd "$owner" | cut -d: -f6)"
 state="$owner_home/.local/state/factory-sandbox"
 read_token="$owner_home/.config/factory/github-read-token"
+phoenix="$owner_home/.config/factory/phoenix.env"
 declare -A ports=([factory-read]=18080 [factory-write]=18081)
 
 if [[ ! -s "$read_token" ]]; then
   echo "missing $read_token: a fine-grained PAT for this repository with read-only" >&2
   echo "contents, issues and pull requests, mode 0600" >&2
+  exit 1
+fi
+
+phoenix_endpoint="$(sed -n 's/^PHOENIX_ENDPOINT=//p' "$phoenix" 2>/dev/null || true)"
+phoenix_endpoint="${phoenix_endpoint%/}"
+phoenix_key="$(sed -n 's/^PHOENIX_API_KEY=//p' "$phoenix" 2>/dev/null || true)"
+if [[ "$phoenix_endpoint" != https://* || -z "$phoenix_key" ]]; then
+  echo "missing $phoenix: PHOENIX_ENDPOINT=<url from terraform output phoenix in infra/>" >&2
+  echo "and PHOENIX_API_KEY=<a Phoenix system API key>, mode 0600" >&2
   exit 1
 fi
 
@@ -90,10 +100,12 @@ cat /etc/ssl/certs/ca-certificates.crt /etc/factory-sandbox/mitm-ca.pem \
 chmod 644 /etc/factory-sandbox/ca-bundle.pem
 GITHUB_TOKEN="$(as_owner gh auth token)"
 GITHUB_API_TOKEN="$(cat "$read_token")"
-export GITHUB_TOKEN GITHUB_API_TOKEN
-(cd "$here" && sudo --preserve-env=GITHUB_TOKEN,GITHUB_API_TOKEN -u "$owner" -H \
+PHOENIX_ENDPOINT="$phoenix_endpoint"
+PHOENIX_API_KEY="$phoenix_key"
+export GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY
+(cd "$here" && sudo --preserve-env=GITHUB_TOKEN,GITHUB_API_TOKEN,PHOENIX_ENDPOINT,PHOENIX_API_KEY -u "$owner" -H \
   docker compose up --detach --build --quiet-pull)
-unset GITHUB_TOKEN GITHUB_API_TOKEN
+unset GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY phoenix_key
 
 for user in "${!ports[@]}"; do
   home="$(getent passwd "$user" | cut -d: -f6)"
@@ -134,6 +146,8 @@ for user in "${!ports[@]}"; do
     database_url=postgresql://factory_sandbox_reader@10.249.0.1:15433/factory_sandbox
   fi
   echo "FACTORY_SANDBOX_DATABASE_URL=$database_url" >>"$environment"
+  printf 'PHOENIX_ENDPOINT=%s\nPHOENIX_COLLECTOR_ENDPOINT=%s/v1/traces\n' \
+    "$phoenix_endpoint" "$phoenix_endpoint" >>"$environment"
   umask 022
   chmod 600 "$environment"
   sed -e "s/@USER@/$user/g" -e "s/@UID@/$uid/g" "$here/systemd/factory-worker.service.in" \
