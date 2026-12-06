@@ -20,6 +20,7 @@ if [[ ! -s "$read_token" ]]; then
 fi
 
 phoenix_endpoint="$(sed -n 's/^PHOENIX_ENDPOINT=//p' "$phoenix" 2>/dev/null || true)"
+phoenix_endpoint="${phoenix_endpoint%/}"
 phoenix_key="$(sed -n 's/^PHOENIX_API_KEY=//p' "$phoenix" 2>/dev/null || true)"
 if [[ "$phoenix_endpoint" != https://* || -z "$phoenix_key" ]]; then
   echo "missing $phoenix: PHOENIX_ENDPOINT=<url from terraform output phoenix in infra/>" >&2

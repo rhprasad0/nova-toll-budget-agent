@@ -32,7 +32,7 @@ Read the issue the kickoff message names with `issue_read`, including every comm
 
 ## Phoenix
 
-`PHOENIX_ENDPOINT` is the development Phoenix server, where TollChat's eval datasets, experiments and traces live, and `PHOENIX_COLLECTOR_ENDPOINT` is its trace endpoint. Your proxy adds the API key, so the Phoenix client, `phoenix.otel` and its REST, GraphQL and `/mcp` endpoints work without one; leave `PHOENIX_API_KEY` unset.
+`PHOENIX_ENDPOINT` is the development Phoenix server, where TollChat's eval datasets, experiments and traces live, and `PHOENIX_COLLECTOR_ENDPOINT` is its trace endpoint. Your proxy adds the API key, so the Phoenix client, `phoenix.otel` and its REST and GraphQL endpoints work without one; leave `PHOENIX_API_KEY` unset.
 
 - Reading datasets, experiments and traces is free; do it whenever it helps the issue.
 - An experiment calls billed models. Run one only when the issue asks for it, and only the runs it asks for.
