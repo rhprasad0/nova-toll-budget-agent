@@ -1,4 +1,5 @@
 import argparse
+import importlib
 import statistics
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -216,9 +217,7 @@ def summarize(
 
 
 def connect() -> PhoenixClient:
-    from phoenix.client import Client
-
-    return Client()
+    return importlib.import_module("phoenix.client").Client()
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
