@@ -45,7 +45,7 @@ def test_proxy_allowlist_has_no_wildcards_and_github_only_by_path() -> None:
     assert "" not in github
 
 
-def test_sandbox_allowlist_reaches_the_worker_api_but_not_inference() -> None:
+def test_sandbox_allowlist_reaches_only_the_worker_api_and_model_calls() -> None:
     hosts: dict[str, list[str]] = {}
     lines = (FACTORY / "proxy/sandbox-allowlist.txt").read_text().splitlines()
     for line in lines:
@@ -54,7 +54,9 @@ def test_sandbox_allowlist_reaches_the_worker_api_but_not_inference() -> None:
             hosts.setdefault(host, []).append(path)
     assert sorted(hosts["api.anthropic.com"]) == [
         "v1/environments/",
+        "v1/messages",
         "v1/sessions/",
         "v1/skills/",
     ]
+    assert sorted(hosts["api.openai.com"]) == ["v1/chat/completions", "v1/responses"]
     assert "" not in hosts["github.com"] and "" not in hosts["api.github.com"]

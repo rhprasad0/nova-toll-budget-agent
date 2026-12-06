@@ -29,6 +29,8 @@ GRADER = "/rhprasad0/chaos-lab-grader"
 GITHUB_TOKEN = "github-test-token-not-a-credential"
 API_TOKEN = "github-read-token-not-a-credential"
 PHOENIX_KEY = "phoenix-test-key-not-a-credential"
+OPENAI_KEY = "openai-test-key-not-a-credential"
+ANTHROPIC_KEY = "anthropic-test-key-not-a-credential"
 
 ECHO = r"""
 import datetime, http.server, json, ssl, threading
@@ -196,6 +198,10 @@ CASES: dict[str, list[Any]] = {
     "worker_poll": ["https", "api.anthropic.com", "/v1/environments/env_1/work/poll"],
     "pypi_upload": ["post", "pypi.org", "/legacy/"],
     "phoenix": ["post", "phoenix", "/mcp"],
+    "anthropic_batches": ["post", "api.anthropic.com", "/v1/messages/batches"],
+    "openai": ["post", "api.openai.com", "/v1/responses"],
+    "openai_chat": ["post", "api.openai.com", "/v1/chat/completions"],
+    "openai_files": ["https", "api.openai.com", "/v1/files"],
     "registry_pull": [
         "https",
         "registry-1.docker.io",
@@ -207,11 +213,11 @@ SANDBOX = {
     "pypi", "cloudflare_release", "rds_bundle", "repository", "repository_page",
     "repository_api", "repository_push", "worker_poll", "registry_pull",
     "unlisted_host", "unlisted_https", "pypi_upload", "registry_push", "rds_suffix",
-    "lab_clone", "lab_push", "lab_api", "phoenix",
+    "lab_clone", "lab_push", "lab_api", "phoenix", "anthropic", "openai", "openai_chat",
 }  # fmt: skip
 ALLOWED = {
     "subscription": {"anthropic", "pypi", "cloudflare_release", "rds_bundle", "worker_poll",
-                     "pypi_upload"},
+                     "pypi_upload", "anthropic_batches"},
     "sandbox-read": SANDBOX,
     "sandbox-write": SANDBOX,
 }  # fmt: skip
@@ -234,6 +240,7 @@ def results() -> Iterator[dict[str, Any]]:
     docker("network", "create", "--internal", tag)
     aliases = ["api.anthropic.com", "pypi.org", "github.com", "api.github.com", "evil"]
     aliases += ["truststore.pki.rds.amazonaws.com", "registry-1.docker.io", "phoenix"]
+    aliases += ["api.openai.com"]
     try:
         docker("run", "--detach", "--name", f"{tag}-echo", "--network", tag,
                *[a for alias in aliases for a in ("--network-alias", alias)],
@@ -245,7 +252,15 @@ def results() -> Iterator[dict[str, Any]]:
             ),
             "sandbox-read": (sandbox_env(), sandbox_proxy_command()),
             "sandbox-write": (
-                [*sandbox_env(), "--env", f"GITHUB_TOKEN={GITHUB_TOKEN}"],
+                [
+                    *sandbox_env(),
+                    "--env",
+                    f"GITHUB_TOKEN={GITHUB_TOKEN}",
+                    "--env",
+                    f"OPENAI_API_KEY={OPENAI_KEY}",
+                    "--env",
+                    f"ANTHROPIC_API_KEY={ANTHROPIC_KEY}",
+                ],
                 sandbox_proxy_command(),
             ),
         }
@@ -305,9 +320,13 @@ def test_compose_drops_traffic_that_is_not_http() -> None:
     assert "stream_large_bodies=1" in sandbox_proxy_command()
 
 
-def authorization(result: dict[str, Any]) -> str | None:
+def header(result: dict[str, Any], name: str) -> str | None:
     headers: dict[str, str] = result["echo"]["headers"]
-    return next((v for k, v in headers.items() if k.lower() == "authorization"), None)
+    return next((v for k, v in headers.items() if k.lower() == name), None)
+
+
+def authorization(result: dict[str, Any]) -> str | None:
+    return header(result, "authorization")
 
 
 def test_token_reaches_only_https_to_anthropic(results: dict[str, Any]) -> None:
@@ -335,6 +354,17 @@ def test_sandbox_proxies_pass_the_worker_key_and_hold_the_github_and_phoenix_key
         assert authorization(found["cloudflare_release"]) is None, proxy
         assert authorization(found["phoenix"]) == f"Bearer {PHOENIX_KEY}", proxy
         assert authorization(found["pypi"]) == "Bearer from-the-sandbox", proxy
+
+
+def test_only_the_write_proxy_adds_the_model_keys(results: dict[str, Any]) -> None:
+    write, read = results["sandbox-write"], results["sandbox-read"]
+    for name in ("openai", "openai_chat"):
+        assert authorization(write[name]) == f"Bearer {OPENAI_KEY}", name
+        assert authorization(read[name]) == "Bearer from-the-sandbox", name
+    assert header(write["anthropic"], "x-api-key") == ANTHROPIC_KEY
+    assert authorization(write["anthropic"]) is None
+    assert header(read["anthropic"], "x-api-key") is None
+    assert header(write["worker_poll"], "x-api-key") is None
 
 
 @pytest.mark.parametrize("proxy", sorted(ALLOWED))

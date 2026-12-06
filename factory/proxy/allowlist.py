@@ -21,6 +21,9 @@
 - With PHOENIX_ENDPOINT and PHOENIX_API_KEY set, requests to the endpoint's host lose
   the client's credential and get the key as a bearer header, so a sandbox can use
   Phoenix without holding the key.
+- With OPENAI_API_KEY set, requests to api.openai.com lose the client's credential and
+  get that key. With ANTHROPIC_API_KEY set, so do requests to api.anthropic.com's
+  /v1/messages; its other paths keep the worker's environment key.
 - ALLOWLIST names the allowlist file (default allowlist.txt). An entry followed by
   "GET" allows only GET and HEAD.
 - Run with `--set rawtcp=false`, so traffic that is not HTTP is dropped instead of
@@ -63,6 +66,8 @@ for entry in ENTRIES:
         PATHS.setdefault(host, []).append("/" + path)
 GIT_SERVICES = ("/info/refs", "/git-upload-pack", "/git-receive-pack")
 API_HOST = "api.anthropic.com"
+MESSAGES_PATH = "/v1/messages"
+OPENAI_HOST = "api.openai.com"
 GITHUB_HOSTS = {"github.com", "api.github.com"}
 PHOENIX_HOST = urlparse(os.environ.get("PHOENIX_ENDPOINT", "")).hostname
 PORT = 443
@@ -191,6 +196,14 @@ def requestheaders(flow: Flow) -> None:
             req.headers.pop(header, None)
         if phoenix:
             req.headers["authorization"] = f"Bearer {phoenix}"
+    openai = os.environ.get("OPENAI_API_KEY")
+    if req.host == OPENAI_HOST and openai:
+        req.headers["authorization"] = f"Bearer {openai}"
+    anthropic = os.environ.get("ANTHROPIC_API_KEY")
+    messages = unquote(req.path.split("?", 1)[0]) == MESSAGES_PATH
+    if req.host == API_HOST and messages and anthropic:
+        req.headers.pop("authorization", None)
+        req.headers["x-api-key"] = anthropic
 
 
 def response(flow: Flow) -> None:

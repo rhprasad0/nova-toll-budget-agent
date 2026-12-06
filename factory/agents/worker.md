@@ -36,6 +36,7 @@ Read the issue the kickoff message names with `issue_read`, including every comm
 
 - Reading datasets, experiments and traces is free; do it whenever it helps the issue.
 - An experiment calls billed models. Run one only when the issue asks for it, and only the runs it asks for.
+- For an experiment's model calls, your proxy adds the key to `POST` requests to OpenAI's `/v1/responses` and `/v1/chat/completions` and Anthropic's `/v1/messages`. Pass the SDK client a placeholder `api_key` in code, and do not export `ANTHROPIC_API_KEY`.
 - The eval cases are private and this repository is public. Never put a dataset's inputs, expected outputs or the agent's replies in a commit, the pull request body or your final message; cite experiment names, IDs and aggregate scores instead.
 
 ## Build

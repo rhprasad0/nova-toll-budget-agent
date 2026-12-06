@@ -11,6 +11,7 @@ owner_home="$(getent passwd "$owner" | cut -d: -f6)"
 state="$owner_home/.local/state/factory-sandbox"
 read_token="$owner_home/.config/factory/github-read-token"
 phoenix="$owner_home/.config/factory/phoenix.env"
+models="$owner_home/.config/factory/models.env"
 declare -A ports=([factory-read]=18080 [factory-write]=18081)
 
 if [[ ! -s "$read_token" ]]; then
@@ -25,6 +26,14 @@ phoenix_key="$(sed -n 's/^PHOENIX_API_KEY=//p' "$phoenix" 2>/dev/null || true)"
 if [[ "$phoenix_endpoint" != https://* || -z "$phoenix_key" ]]; then
   echo "missing $phoenix: PHOENIX_ENDPOINT=<url from terraform output phoenix in infra/>" >&2
   echo "and PHOENIX_API_KEY=<a Phoenix system API key>, mode 0600" >&2
+  exit 1
+fi
+
+openai_key="$(sed -n 's/^OPENAI_API_KEY=//p' "$models" 2>/dev/null || true)"
+anthropic_key="$(sed -n 's/^ANTHROPIC_API_KEY=//p' "$models" 2>/dev/null || true)"
+if [[ -z "$openai_key" || -z "$anthropic_key" ]]; then
+  echo "missing $models: OPENAI_API_KEY=<key> and ANTHROPIC_API_KEY=<key>, each used" >&2
+  echo "only by the factory and with a low spending limit, mode 0600" >&2
   exit 1
 fi
 
@@ -102,10 +111,13 @@ GITHUB_TOKEN="$(as_owner gh auth token)"
 GITHUB_API_TOKEN="$(cat "$read_token")"
 PHOENIX_ENDPOINT="$phoenix_endpoint"
 PHOENIX_API_KEY="$phoenix_key"
-export GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY
-(cd "$here" && sudo --preserve-env=GITHUB_TOKEN,GITHUB_API_TOKEN,PHOENIX_ENDPOINT,PHOENIX_API_KEY -u "$owner" -H \
+OPENAI_API_KEY="$openai_key"
+ANTHROPIC_API_KEY="$anthropic_key"
+export GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY
+(cd "$here" && sudo --preserve-env=GITHUB_TOKEN,GITHUB_API_TOKEN,PHOENIX_ENDPOINT,PHOENIX_API_KEY,OPENAI_API_KEY,ANTHROPIC_API_KEY -u "$owner" -H \
   docker compose up --detach --build --quiet-pull)
 unset GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY phoenix_key
+unset OPENAI_API_KEY ANTHROPIC_API_KEY openai_key anthropic_key
 
 for user in "${!ports[@]}"; do
   home="$(getent passwd "$user" | cut -d: -f6)"
