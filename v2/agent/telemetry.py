@@ -92,6 +92,7 @@ _RESOURCE_KEYS = {
 _STATIC_VALUES = {
     "openai",
     "aws.bedrock",
+    "gpt-6.1-terra",
     "gpt-6-luna",
     "anthropic",
     "claude-haiku-5-5",
