@@ -51,9 +51,9 @@ _AWS_REGION = "us-east-1"
 _OPENAI_API_KEY_PARAMETER = "/nova-toll/openai_api_key"
 _OPENAI_BASE_URL = "https://api.openai.com/v1"
 _ANTHROPIC_API_KEY_PARAMETER = "/nova-toll/anthropic-api"
-_LUNA_MODEL_ID = "gpt-6-luna"
+_TERRA_MODEL_ID = "gpt-6.1-terra"
 _HAIKU_MODEL_ID = "claude-haiku-5-5"
-_PRIMARY_PROVIDER = "luna"
+_PRIMARY_PROVIDER = "terra"
 _PROVIDER_TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
 _PROMPT_POINTS_SQL = "SELECT oracle.get_toll_route_prompt_points() AS points"
 SYSTEM_PROMPT_VERSION = "2.3.17"
@@ -297,7 +297,7 @@ def _build_haiku_model() -> _CachedAnthropicModel:
 
 def _build_model() -> _CachedResponsesModel:
     return _CachedResponsesModel(
-        model_id="gpt-6-luna",
+        model_id="gpt-6.1-terra",
         client_args={
             "api_key": load_openai_api_key(),
             "base_url": _OPENAI_BASE_URL,
@@ -606,7 +606,7 @@ def build_router(providers: Sequence[Provider]) -> ModelRouter:
 
 def _provider_order() -> list[Provider]:
     providers = {
-        "luna": Provider("luna", _LUNA_MODEL_ID, lambda: _build_model()),
+        "terra": Provider("terra", _TERRA_MODEL_ID, lambda: _build_model()),
         "haiku": Provider("haiku", _HAIKU_MODEL_ID, lambda: _build_haiku_model()),
     }
     return [
