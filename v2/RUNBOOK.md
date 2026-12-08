@@ -366,7 +366,7 @@ saved and before the reusable job can access environment secrets or credentials.
 That job again revalidates admission/candidate and the exact saved plan/state
 before migration credentials and fixed migration, re-assumes the deploy role,
 then repeats exact plan/state validation before applying that same plan to the
-inactive slot. Candidate checks cover readiness, the bounded canary, guardrail
+inactive slot. Candidate checks cover readiness, the bounded canary, credential
 rejection, trace redaction, sessions, assets, and actual release identity.
 
 The candidate remains running while ordinary traffic stays on the active slot.
@@ -409,7 +409,7 @@ curl --fail-with-body --no-buffer "$URL/api/chat" \
 
 The config request must succeed and chat must stream approved tool-status
 and `text` events followed by an answer and disclaimer. Each `text` event is
-the guardrail-approved text so far for the current assistant message, replacing
+the text so far for the current assistant message, replacing
 the previous provisional answer. Cross-origin requests to the private chat
 route must fail.
 
@@ -417,7 +417,7 @@ After an authorized development release, verify streaming in the browser through
 CloudFront with both the current-price and annual-commute starter prompts. The
 Working indicator must appear on submission, text must appear before completion
 for a sufficiently long answer, and the final answer must include the disclaimer.
-Record submission-to-feedback, submission-to-first-approved-text, and total
+Record submission-to-feedback, submission-to-first-text, and total
 completion times in the release notes; short answers can finish in one batch.
 Confirm errors and blocked responses replace any provisional text.
 

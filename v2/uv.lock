@@ -49,6 +49,25 @@ wheels = [
 ]
 
 [[package]]
+name = "arize-phoenix-client"
+version = "3.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "httpx" },
+    { name = "openinference-instrumentation" },
+    { name = "openinference-semantic-conventions" },
+    { name = "opentelemetry-exporter-otlp" },
+    { name = "opentelemetry-sdk" },
+    { name = "tqdm" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/28/0f/0dfd5d484cfbc24e7c0bef19fe08b275c42504d3c39d404438bd61ad3db9/arize_phoenix_client-3.8.0.tar.gz", hash = "sha256:fa1f6848581f0fdd890e0375d737fcedfcc150d7e3a80d1cbe409cda90c72546", size = 320505, upload-time = "2026-11-23T20:18:21.944Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1a/49/13112059c000209bbe0822d75d8b695fa0bfc0b483591115b35ca8da7df9/arize_phoenix_client-3.8.0-py3-none-any.whl", hash = "sha256:379f9bb937f0ee4d42d4447e659e2a024d17f2ba469c877e37f70f909ecb52b8", size = 275261, upload-time = "2026-11-23T20:18:20.714Z" },
+]
+
+[[package]]
 name = "asgiref"
 version = "3.12.1"
 source = { registry = "https://pypi.org/simple" }
@@ -894,6 +913,30 @@ wheels = [
 ]
 
 [[package]]
+name = "openinference-instrumentation"
+version = "0.1.84"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "openinference-semantic-conventions" },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-sdk" },
+    { name = "wrapt" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ba/24/6f9e08124e81825a93b58f5953439834e97640cd650aa65c2a7255dd1651/openinference_instrumentation-0.1.84.tar.gz", hash = "sha256:427f82a5b59702d684786dca0f24e4fd7baf6d273b4f18d7991dfa921bc77890", size = 50596, upload-time = "2026-12-03T04:51:51.36Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/30/e7/01c05ae25bd566a4b743e2902d2a54c590a51c5f3fe1d4d29bcdd7a063b1/openinference_instrumentation-0.1.84-py3-none-any.whl", hash = "sha256:9f721eb6caf3473769fb223f3702042c3212e389c2cb51c54161a37026f264fe", size = 58333, upload-time = "2026-12-03T04:51:50.19Z" },
+]
+
+[[package]]
+name = "openinference-semantic-conventions"
+version = "0.1.48"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a3/64/7c4e0fa7541cc1a124cea00f5d909d383a8053aef9b200f8693ee52c0c78/openinference_semantic_conventions-0.1.48.tar.gz", hash = "sha256:609f4a2a7cdc14b30dddefe44416d89f0df501fe799aed150b1f19f913b1fdcd", size = 16962, upload-time = "2026-12-03T04:51:57.046Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2d/3f/9846586ed0101bfa221f888aed9cc26f884de59f0b2f23808a06d9b84cf8/openinference_semantic_conventions-0.1.48-py3-none-any.whl", hash = "sha256:efbb03253a5900ca5b3a916d36e6253cadfae3007b209266c1d23c0406fcaf16", size = 13812, upload-time = "2026-12-03T04:51:56.041Z" },
+]
+
+[[package]]
 name = "opentelemetry-api"
 version = "1.45.1"
 source = { registry = "https://pypi.org/simple" }
@@ -934,6 +977,19 @@ wheels = [
 [package.optional-dependencies]
 requests = [
     { name = "requests" },
+]
+
+[[package]]
+name = "opentelemetry-exporter-otlp"
+version = "1.45.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "opentelemetry-exporter-otlp-proto-grpc" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e3/6f/5a561048ea372894f22f58f70e8478e4cd97d9a4e2d6f014559584a29bc5/opentelemetry_exporter_otlp-1.45.1.tar.gz", hash = "sha256:d0ac35592e77663a9fabf2740b4818c57196b1b764e0c8449d0d7bb2c7b2bc67", size = 6094, upload-time = "2026-10-06T17:33:00.966Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/36/e1/68c28d7da4482ce882a640b2c61405a78284c0a3a17a4db125647189b0b7/opentelemetry_exporter_otlp-1.45.1-py3-none-any.whl", hash = "sha256:ef3910d32b36ccbaf62390189759bd43a8109885e2d50b738ed9c9b255bf5cb5", size = 6730, upload-time = "2026-10-06T17:32:37.236Z" },
 ]
 
 [[package]]
@@ -2380,6 +2436,10 @@ dev = [
     { name = "ruff" },
     { name = "types-boto3", extra = ["bedrock-agentcore", "bedrock-runtime", "ce", "cloudwatch", "events", "iam", "logs", "rds", "s3", "ssm", "sts"] },
 ]
+eval = [
+    { name = "arize-phoenix-client" },
+    { name = "httpx" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -2403,6 +2463,10 @@ dev = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruff" },
     { name = "types-boto3", extras = ["bedrock-agentcore", "bedrock-runtime", "ce", "cloudwatch", "events", "iam", "logs", "rds", "s3", "ssm", "sts"], specifier = "==1.43.72" },
+]
+eval = [
+    { name = "arize-phoenix-client", specifier = ">=3.8.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
 ]
 
 [[package]]

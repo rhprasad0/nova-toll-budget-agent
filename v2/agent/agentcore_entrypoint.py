@@ -8,7 +8,7 @@ import random
 import re
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping, Sequence
 from decimal import Decimal, InvalidOperation
-from typing import Any, Protocol, cast
+from typing import Protocol, cast
 
 # Establish the telemetry boundary before importing or serving the application.
 if os.environ.get("UNIFIED_TRACES_DESTINATION_ENABLED") == "true":
@@ -16,7 +16,6 @@ if os.environ.get("UNIFIED_TRACES_DESTINATION_ENABLED") == "true":
 
     initialize()
 
-import boto3
 from bedrock_agentcore import BedrockAgentCoreApp
 from opentelemetry import trace
 from opentelemetry.trace import StatusCode
@@ -52,10 +51,6 @@ _CREDENTIAL = re.compile(
 )
 _TEXT_BOUNDARY = re.compile(r"""[.!?]["')\]]*(?=\s)|\n\n""")
 logger = logging.getLogger(__name__)
-
-
-class GuardrailClient(Protocol):
-    def apply_guardrail(self, **kwargs: object) -> Mapping[str, object]: ...
 
 
 class AgentCallable(Protocol):
@@ -181,35 +176,10 @@ def _canary_event(messages: Sequence[object]) -> dict[str, object]:
 
 
 class TollChatRuntime:
-    def __init__(
-        self,
-        agent_factory: Callable[[], AgentCallable],
-        guardrail_client: GuardrailClient,
-        guardrail_identifier: str = "",
-        guardrail_version: str = "",
-    ) -> None:
+    def __init__(self, agent_factory: Callable[[], AgentCallable]) -> None:
         self._agent_factory = agent_factory
-        self._guardrail_client = guardrail_client
-        self._guardrail_identifier = guardrail_identifier
-        self._guardrail_version = guardrail_version
         self._agent: AgentCallable | None = None
         self._turns = 0
-
-    def _is_blocked(self, text: str, source: str) -> bool:
-        text_content: dict[str, object] = {"text": text}
-        if source == "INPUT":
-            text_content["qualifiers"] = ["guard_content"]
-        response = self._guardrail_client.apply_guardrail(
-            guardrailIdentifier=self._guardrail_identifier,
-            guardrailVersion=self._guardrail_version,
-            source=source,
-            outputScope="FULL",
-            content=[{"text": text_content}],
-        )
-        action = response.get("action")
-        if action not in {"NONE", "GUARDRAIL_INTERVENED"}:
-            raise RuntimeError("invalid guardrail response")
-        return action == "GUARDRAIL_INTERVENED"
 
     async def stream(
         self, payload: object, *, session_id: str = ""
@@ -235,7 +205,7 @@ class TollChatRuntime:
             return
 
         try:
-            if self._is_blocked(prompt, "INPUT") or _CREDENTIAL.search(prompt):
+            if _CREDENTIAL.search(prompt):
                 yield _blocked()
                 return
             if request.get("failure_mode") == _FAILURE_MODE:
@@ -274,12 +244,6 @@ class TollChatRuntime:
                     )
                     while boundary > published:
                         snapshot = text[:boundary]
-                        # ponytail: recheck prefixes for context within the 8192-token
-                        # limit; use overlapping windows if measured cost warrants it.
-                        if self._is_blocked(snapshot, "OUTPUT"):
-                            self._agent = None
-                            yield _blocked()
-                            return
                         yield {"type": "text", "text": snapshot}
                         published = boundary
                         boundary = _text_boundary(text, published)
@@ -299,9 +263,6 @@ class TollChatRuntime:
             answer = str(result).strip()
             if not answer:
                 raise RuntimeError("agent stream ended with an empty result")
-            if self._is_blocked(answer, "OUTPUT"):
-                yield _blocked()
-                return
             if not _DISCLAIMER_SUFFIX.search(answer):
                 answer = f"{answer.rstrip()}\n\n{DISCLAIMER}"
             if canary:
@@ -327,12 +288,7 @@ async def invoke(payload: object, context: object) -> AsyncIterator[dict[str, ob
     global _runtime
     if _runtime is None:
         random.seed()
-        _runtime = TollChatRuntime(
-            build_agent,
-            cast(Any, boto3.client("bedrock-runtime")),  # pyright: ignore[reportUnknownMemberType]
-            os.environ["TOLLCHAT_GUARDRAIL_ID"],
-            os.environ["TOLLCHAT_GUARDRAIL_VERSION"],
-        )
+        _runtime = TollChatRuntime(build_agent)
     async for event in _runtime.stream(
         payload, session_id=str(getattr(context, "session_id", ""))
     ):
