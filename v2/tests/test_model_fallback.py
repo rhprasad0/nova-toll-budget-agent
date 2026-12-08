@@ -295,15 +295,10 @@ def _runtime(world: World) -> TollChatRuntime:
         world.tool_calls.append({"route": route})
         return {"total_usd": "4.00"}
 
-    class Guardrail:
-        def apply_guardrail(self, **_kwargs: object) -> dict[str, str]:
-            return {"action": "NONE"}
-
     return TollChatRuntime(
         lambda: toll_agent.build_agent(
             prompt_points=cast(Any, [_POINT]), tools=[lookup_toll]
-        ),
-        cast(Any, Guardrail()),
+        )
     )
 
 

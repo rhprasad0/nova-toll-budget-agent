@@ -24,6 +24,10 @@ dev = [
     "ruff",
     "types-boto3[bedrock-agentcore,bedrock-runtime,ce,cloudwatch,events,iam,logs,rds,s3,ssm,sts]==1.43.72",
 ]
+eval = [
+    "arize-phoenix-client>=3.8.0",
+    "httpx>=0.28.1",
+]
 
 [tool.pyright]
 typeCheckingMode = "strict"

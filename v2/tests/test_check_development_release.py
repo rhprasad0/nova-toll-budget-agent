@@ -560,7 +560,7 @@ def test_canary_contract_versions_match_trusted_runtime_sources() -> None:
     }
 
 
-def test_security_checks_block_guardrail_and_find_redacted_address_trace(
+def test_security_checks_block_credential_and_find_redacted_address_trace(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     prompts: list[str] = []
@@ -574,7 +574,7 @@ def test_security_checks_block_guardrail_and_find_redacted_address_trace(
         assert body is not None
         prompt = str(body["message"])
         prompts.append(prompt)
-        if prompt == check.GUARDRAIL_PROMPT:
+        if prompt == check.CREDENTIAL_PROMPT:
             event = {
                 "type": "answer",
                 "text": check.BLOCKED_MESSAGE,
@@ -605,7 +605,7 @@ def test_security_checks_block_guardrail_and_find_redacted_address_trace(
         "guardrail_blocked": True,
         "address_redacted": True,
     }
-    assert prompts[0] == check.GUARDRAIL_PROMPT
+    assert prompts[0] == check.CREDENTIAL_PROMPT
     assert check.SYNTHETIC_ADDRESS in prompts[1]
 
 
@@ -619,7 +619,7 @@ def test_security_checks_fail_closed_when_archived_trace_exposes_address(
         **_kwargs: object,
     ) -> tuple[int, str, bytes]:
         assert body is not None
-        blocked = body["message"] == check.GUARDRAIL_PROMPT
+        blocked = body["message"] == check.CREDENTIAL_PROMPT
         event = {
             "type": "answer",
             "text": check.BLOCKED_MESSAGE if blocked else "Need a route.",
@@ -1237,3 +1237,13 @@ def test_public_post_pacing_leaves_private_transport_unpaced(
     monkeypatch.setattr(check, "profile_path_prefix", "/preview")
     check.wait_for_public_post()
     sleep.assert_not_called()
+
+
+def test_release_check_credential_message_matches_the_runtime_credential_pattern() -> (
+    None
+):
+    from agent.agentcore_entrypoint import (
+        _CREDENTIAL,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    assert _CREDENTIAL.search(check.CREDENTIAL_PROMPT)

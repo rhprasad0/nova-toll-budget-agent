@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="TollChat latency. Calling the conversation guardrail took about 0.93 seconds of a current-price turn and 1.80 seconds of an annual-commute turn, measured directly. Total response times moved the same way, but the difference is within the noise.">
+  <title>TollChat · Latency</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/assets/evals.css">
+  <link rel="stylesheet" href="/assets/releases.css">
+</head>
+<body class="release-page">
+  <a class="skip" href="#main">Skip to latency results</a>
+  <div class="demo"><strong>Latency</strong> · One-time comparison, not a live dashboard</div>
+  <div class="wrap">
+    <header class="nav">
+      <a class="brand" href="/" aria-label="TollChat home"><span class="mark" aria-hidden="true">T</span><span class="brand-name">tollchat<span style="color:var(--blue)">.</span></span><span class="nav-caption">An applied AI project</span></a>
+      <nav class="nav-links" aria-label="Project pages"><a href="/">Chat</a><a href="/cost-dashboard">Cost</a><a href="/release-dashboard">Release</a><a href="/assets/latency.html" aria-current="page">Latency</a></nav>
+    </header>
+    <main id="main">
+      <article aria-labelledby="latency-title">
+        <header class="release-hero">
+          <div>
+            <p class="eyebrow">Latency · December 8, 2026</p>
+            <h1 id="latency-title">Removing the guardrail<br><span>saves its own time.</span></h1>
+            <p class="intro">TollChat no longer calls a Bedrock guardrail on the conversation. Measured directly, those calls took a median of 0.93 seconds of each current-price turn and 1.80 seconds of each annual-commute turn. Total response times moved the same way, but every interval includes zero, so this page does not claim the totals prove a speedup.</p>
+          </div>
+          <aside class="release-id" aria-label="Measurement identity">
+            <strong>Conversation guardrail removed</strong>
+            <p>Commit 33a2c687 · gpt-6.1-terra · low reasoning</p>
+            <p><span class="badge">One-time comparison</span> <span class="badge pending">Home machine, not production</span></p>
+            <p>20 turns per cell · 80 turns, all completed with the right tool</p>
+          </aside>
+        </header>
+
+        <section class="release-section" aria-labelledby="guardrail-title">
+          <div class="section-top"><div><h2 id="guardrail-title">Time spent waiting on guardrail calls.</h2><p>Measured directly in the “before” turns. The calls ran one after another.</p></div><span class="sample-note">Seconds · 20 turns per question</span></div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Guardrail time per turn">
+            <table id="guardrail-time"><caption>Guardrail calls in the “before” turns.</caption>
+              <thead><tr><th scope="col">Question</th><th scope="col">Median calls per turn</th><th scope="col">Median time per turn</th><th scope="col">p95 time per turn</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Current price</th><td>5</td><td>0.93</td><td>1.13</td></tr>
+                <tr><th scope="row">Annual commute</th><td>9</td><td>1.80</td><td>2.11</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="release-section" aria-labelledby="totals-title">
+          <div class="section-top"><div><h2 id="totals-title">Total response time, before and after.</h2><p>The totals moved the same way, but every interval includes zero. The model’s own timing varies by more than the guardrail costs, so these totals do not prove a speedup.</p></div><span class="sample-note">Seconds · difference is after minus before</span></div>
+          <p class="mobile-table-note">Scroll the table sideways to see every column.</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Time to first text and final answer, before and after">
+            <table id="latency-results"><caption>Time to first text and time to final answer by question type.</caption>
+              <thead><tr><th scope="col">Question</th><th scope="col">Measure</th><th scope="col">Before: median</th><th scope="col">Before: p95</th><th scope="col">After: median</th><th scope="col">After: p95</th><th scope="col">Median difference (95% interval)</th><th scope="col">Sample size</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Current price</th><td>First text</td><td>6.77</td><td>12.36</td><td>5.74</td><td>8.65</td><td>−1.03 (−2.95 to 0.70)</td><td>20 before · 20 after</td></tr>
+                <tr><th scope="row">Current price</th><td>Final answer</td><td>8.32</td><td>13.44</td><td>6.82</td><td>9.69</td><td>−1.50 (−3.12 to 0.26)</td><td>20 before · 20 after</td></tr>
+                <tr><th scope="row">Annual commute</th><td>First text</td><td>7.84</td><td>13.04</td><td>7.03</td><td>10.55</td><td>−0.81 (−2.91 to 1.10)</td><td>20 before · 20 after</td></tr>
+                <tr><th scope="row">Annual commute</th><td>Final answer</td><td>13.31</td><td>18.66</td><td>11.89</td><td>15.98</td><td>−1.42 (−2.89 to 0.93)</td><td>20 before · 20 after</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="release-section" aria-labelledby="method-title">
+          <div class="section-top"><div><h2 id="method-title">Method and limits.</h2><p>How the turns were run, and what they cannot say.</p></div></div>
+          <div class="two-column">
+            <div class="detail-card">
+              <h3>Method</h3>
+              <p>Run on December 8, 2026 at commit 33a2c687 with gpt-6.1-terra at low effort. Each turn was a fresh conversation through the TollChat runtime. “Before” called the development guardrail (version 1). “After” replaced that call with a no-op. The two alternated, swapping which went first each round.</p>
+              <p style="margin-top:10px">Tools returned fixed results, so pricing and database time are not included. Intervals are bootstrap intervals for the difference in medians.</p>
+            </div>
+            <div class="detail-card">
+              <h3>Limits</h3>
+              <p>It ran on a home machine, not the deployed site, so network times to AWS and OpenAI differ from production. CloudFront, the proxy and session startup are not included. It covers two questions, and 20 turns make p95 rough.</p>
+              <p class="footnote">The runs are in the development Phoenix, dataset tollchat-guardrail-latency, experiments guardrail-latency-before and guardrail-latency-after.</p>
+            </div>
+          </div>
+        </section>
+      </article>
+    </main>
+    <footer><span>TollChat · An applied AI reference implementation</span><span>Static latency comparison · measured December 8, 2026 · <a href="/">Back to chat</a></span></footer>
+  </div>
+</body>
+</html>

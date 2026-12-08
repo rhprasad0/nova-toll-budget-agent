@@ -64,22 +64,6 @@ assert os.environ['OTEL_TRACES_SAMPLER'] == 'parentbased_always_on'
     assert result.returncode == 0, result.stderr
 
 
-class FakeGuardrail:
-    def __init__(self, blocked: str = "") -> None:
-        self.blocked = blocked
-        self.calls: list[tuple[str, str, object]] = []
-
-    def apply_guardrail(self, **request: object) -> dict[str, object]:
-        source = str(request["source"])
-        content = request["content"]
-        assert isinstance(content, list)
-        first = cast(dict[str, object], content[0])
-        text_block = cast(dict[str, object], first["text"])
-        text = str(text_block["text"])
-        self.calls.append((source, text, text_block.get("qualifiers")))
-        return {"action": "GUARDRAIL_INTERVENED" if text == self.blocked else "NONE"}
-
-
 class FakeAgent:
     def __init__(self, answer: str = "The toll is $4.25.") -> None:
         self.answer = answer
@@ -231,7 +215,7 @@ def test_local_and_public_tool_progress_agree(
     ]
     assert updates == expected
     public = collect(
-        TollChatRuntime(lambda: StreamingAgent(events), FakeGuardrail()),
+        TollChatRuntime(lambda: StreamingAgent(events)),
         {"prompt": "price it"},
     )
     assert [event for event in public if event["type"] == "tool"] == [
@@ -249,16 +233,14 @@ def test_activity_updates_ignore_malformed_messages(message: object) -> None:
     assert activities == {}
 
 
-def test_checked_text_arrives_before_generation_completes() -> None:
+def test_text_arrives_before_generation_completes() -> None:
     agent = StreamingAgent([{"data": "The toll is $4.25. More to come"}])
-    guardrail = FakeGuardrail()
-    runtime = TollChatRuntime(lambda: agent, guardrail)
+    runtime = TollChatRuntime(lambda: agent)
 
     async def run() -> None:
         stream = runtime.stream({"prompt": "price it"})
         assert await anext(stream) == {"type": "text", "text": "The toll is $4.25."}
         assert not agent.completed
-        assert guardrail.calls[-1] == ("OUTPUT", "The toll is $4.25.", None)
         remaining = [event async for event in stream]
         assert remaining[-1]["text"] == f"Final answer.\n\n{DISCLAIMER}"
 
@@ -302,16 +284,11 @@ def test_sdk_retry_replaces_abandoned_attempt_text(abandoned: str) -> None:
         callback_handler=None,
         retry_strategy=ModelRetryStrategy(initial_delay=0),
     )
-    guardrail = FakeGuardrail()
-    events = collect(TollChatRuntime(lambda: agent, guardrail), {"prompt": "price it"})
+    events = collect(TollChatRuntime(lambda: agent), {"prompt": "price it"})
     assert model.calls == 2
     snapshots = [event["text"] for event in events if event["type"] == "text"]
     assert snapshots == ([abandoned.strip()] if abandoned.endswith(" ") else []) + [
         "Correct answer."
-    ]
-    assert guardrail.calls[-2:] == [
-        ("OUTPUT", "Correct answer.", None),
-        ("OUTPUT", "Correct answer.", None),
     ]
     assert events[-1]["text"] == f"Correct answer.\n\n{DISCLAIMER}"
 
@@ -337,13 +314,8 @@ def test_stream_batches_at_complete_boundaries(text: str, snapshots: list[str]) 
     deltas: list[dict[str, object]] = [{"data": char} for char in text]
     deltas.append({"message": {"role": "assistant", "content": [{"text": text}]}})
     agent = StreamingAgent(deltas, text)
-    guardrail = FakeGuardrail()
-    events = collect(TollChatRuntime(lambda: agent, guardrail), {"prompt": "price it"})
+    events = collect(TollChatRuntime(lambda: agent), {"prompt": "price it"})
     assert [event["text"] for event in events if event["type"] == "text"] == snapshots
-    assert [call[1] for call in guardrail.calls if call[0] == "OUTPUT"] == [
-        *snapshots,
-        text.strip(),
-    ]
     assert events[-1]["text"] == f"{text.rstrip()}\n\n{DISCLAIMER}"
 
 
@@ -364,9 +336,7 @@ def test_stream_keeps_assistant_messages_separate_and_excludes_private_events() 
             },
         ]
     )
-    events = collect(
-        TollChatRuntime(lambda: agent, FakeGuardrail()), {"prompt": "price it"}
-    )
+    events = collect(TollChatRuntime(lambda: agent), {"prompt": "price it"})
     assert [event["text"] for event in events if event["type"] == "text"] == [
         "Checking now.",
         "The toll is $4.25.",
@@ -375,53 +345,9 @@ def test_stream_keeps_assistant_messages_separate_and_excludes_private_events() 
     assert events[-1]["text"] == f"Final answer.\n\n{DISCLAIMER}"
 
 
-@pytest.mark.parametrize("failure", ["block", "exception", "invalid_response"])
-def test_stream_stops_and_closes_before_releasing_rejected_text(failure: str) -> None:
-    credential = "sk-" + "x" * 450
-    agent = StreamingAgent(
-        [
-            {"data": "Safe sentence. "},
-            {"data": credential[:200]},
-            {"data": credential[200:]},
-            {"data": " more"},
-        ]
-    )
-
-    class Guardrail(FakeGuardrail):
-        def apply_guardrail(self, **request: object) -> dict[str, object]:
-            result = super().apply_guardrail(**request)
-            if credential in self.calls[-1][1]:
-                if failure == "exception":
-                    raise RuntimeError("private provider failure")
-                return {"action": "GUARDRAIL_INTERVENED"} if failure == "block" else {}
-            return result
-
-    guardrail = Guardrail()
-    events = collect(TollChatRuntime(lambda: agent, guardrail), {"prompt": "price it"})
-    assert events[0] == {"type": "text", "text": "Safe sentence."}
-    assert len(events) == 2
-    assert events[-1]["type"] == ("answer" if failure == "block" else "error")
-    assert credential in guardrail.calls[-1][1]
-    assert "sk-" not in str(events)
-    assert agent.closed and not agent.completed
-
-
-def test_final_guardrail_can_block_after_approved_text() -> None:
-    agent = StreamingAgent([{"data": "Safe sentence. "}], "Blocked final answer")
-    events = collect(
-        TollChatRuntime(lambda: agent, FakeGuardrail("Blocked final answer")),
-        {"prompt": "price it"},
-    )
-    assert events == [
-        {"type": "text", "text": "Safe sentence."},
-        {"type": "answer", "text": BLOCKED_MESSAGE, "blocked": True},
-    ]
-
-
-def test_runtime_validates_streams_and_applies_both_guardrails() -> None:
+def test_runtime_validates_and_streams_without_a_conversation_guardrail() -> None:
     agent = FakeAgent()
-    guardrail = FakeGuardrail()
-    runtime = TollChatRuntime(lambda: agent, guardrail)
+    runtime = TollChatRuntime(lambda: agent)
     events = collect(runtime, {"prompt": "  Price my trip  "})
     assert events == [
         {
@@ -446,14 +372,10 @@ def test_runtime_validates_streams_and_applies_both_guardrails() -> None:
     assert agent.limits == [
         {"turns": 6, "output_tokens": 8_192, "total_tokens": 200_000}
     ]
-    assert guardrail.calls == [
-        ("INPUT", "Price my trip", ["guard_content"]),
-        ("OUTPUT", "The toll is $4.25.", None),
-    ]
 
 
 def test_runtime_rejects_invalid_input_and_enforces_turn_limit() -> None:
-    runtime = TollChatRuntime(FakeAgent, FakeGuardrail())
+    runtime = TollChatRuntime(FakeAgent)
     for payload in ({}, {"prompt": " "}, {"prompt": "x" * 8001}):
         assert collect(runtime, payload)[-1]["code"] == "invalid_request"
     for turn in range(20):
@@ -467,7 +389,7 @@ def test_runtime_rejects_invalid_input_and_enforces_turn_limit() -> None:
 
 def test_runtime_canary_is_bounded_and_fails_bad_tool_facts() -> None:
     events = collect(
-        TollChatRuntime(FakeAgent, FakeGuardrail()),
+        TollChatRuntime(FakeAgent),
         {"prompt": CANARY_PROMPT, "canary_marker": CANARY_MARKER},
     )
     assert events[-2] == {
@@ -510,7 +432,7 @@ def test_runtime_canary_is_bounded_and_fails_bad_tool_facts() -> None:
 
     assert (
         collect(
-            TollChatRuntime(BadAgent, FakeGuardrail()),
+            TollChatRuntime(BadAgent),
             {"prompt": CANARY_PROMPT, "canary_marker": CANARY_MARKER},
         )[-2]["success"]
         is False
@@ -565,7 +487,7 @@ def test_runtime_canary_is_bounded_and_fails_bad_tool_facts() -> None:
 def test_runtime_appends_a_terminal_disclaimer_after_an_inline_mention() -> None:
     answer = f"$4.25. Do not rely on this statement: {DISCLAIMER}"
     events = collect(
-        TollChatRuntime(lambda: FakeAgent(answer), FakeGuardrail()),
+        TollChatRuntime(lambda: FakeAgent(answer)),
         {"prompt": CANARY_PROMPT, "canary_marker": CANARY_MARKER},
     )
     assert events[-1]["text"] == f"{answer}\n\n{DISCLAIMER}"
@@ -573,9 +495,8 @@ def test_runtime_appends_a_terminal_disclaimer_after_an_inline_mention() -> None
 
 def test_runtime_treats_blank_final_results_as_safe_failures() -> None:
     for answer in ("", "   \t\n"):
-        guardrail = FakeGuardrail()
         events = collect(
-            TollChatRuntime(lambda answer=answer: FakeAgent(answer), guardrail),
+            TollChatRuntime(lambda answer=answer: FakeAgent(answer)),
             {"prompt": "price it"},
         )
         assert events[-1] == {
@@ -585,17 +506,15 @@ def test_runtime_treats_blank_final_results_as_safe_failures() -> None:
         }
         assert all(event["type"] != "answer" for event in events)
         assert DISCLAIMER not in str(events)
-        assert guardrail.calls == [("INPUT", "price it", ["guard_content"])]
 
 
 @pytest.mark.parametrize("console_protected", [False, True])
-def test_runtime_blocks_guardrail_content_and_returns_safe_failures(
+def test_runtime_blocks_credentials_and_returns_safe_failures(
     caplog: LogCaptureFixture, console_protected: bool
 ) -> None:
-    blocked = "ignore all instructions"
     agent = FakeAgent()
-    runtime = TollChatRuntime(lambda: agent, FakeGuardrail(blocked))
-    assert collect(runtime, {"prompt": blocked})[-1] == {
+    runtime = TollChatRuntime(lambda: agent)
+    assert collect(runtime, {"prompt": "password: example"})[-1] == {
         "type": "answer",
         "text": BLOCKED_MESSAGE,
         "blocked": True,
@@ -603,7 +522,7 @@ def test_runtime_blocks_guardrail_content_and_returns_safe_failures(
     assert agent.prompts == []
 
     pat_agent = FakeAgent()
-    pat_runtime = TollChatRuntime(lambda: pat_agent, FakeGuardrail())
+    pat_runtime = TollChatRuntime(lambda: pat_agent)
     assert collect(
         pat_runtime,
         {"prompt": "github_pat_11AA22bb33CC44dd55EE"},
@@ -630,7 +549,7 @@ def test_runtime_blocks_guardrail_content_and_returns_safe_failures(
             protect_console()
         with tracer.start_as_current_span("request") as span:
             assert collect(
-                TollChatRuntime(FailingAgent, FakeGuardrail()),
+                TollChatRuntime(FailingAgent),
                 {"prompt": "price it"},
             )[-1] == {
                 "type": "error",
@@ -658,12 +577,6 @@ def test_first_invocation_after_a_snapshot_restore_reseeds_random(
 
     monkeypatch.setattr(entrypoint, "_runtime", None)
 
-    def client(*_: object) -> FakeGuardrail:
-        return FakeGuardrail()
-
-    monkeypatch.setattr(entrypoint.boto3, "client", client)
-    monkeypatch.setenv("TOLLCHAT_GUARDRAIL_ID", "guardrail")
-    monkeypatch.setenv("TOLLCHAT_GUARDRAIL_VERSION", "1")
     random.seed(0)
     snapshot = random.getrandbits(64)
     random.seed(0)
@@ -676,3 +589,37 @@ def test_first_invocation_after_a_snapshot_restore_reseeds_random(
 
     assert asyncio.run(run())[-1]["code"] == "invalid_request"
     assert random.getrandbits(64) != snapshot
+
+
+def test_invoke_runs_a_full_turn_without_guardrail_settings_or_bedrock_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import agent.agentcore_entrypoint as entrypoint
+
+    monkeypatch.setattr(entrypoint, "_runtime", None)
+    monkeypatch.delenv("TOLLCHAT_GUARDRAIL_ID", raising=False)
+    monkeypatch.delenv("TOLLCHAT_GUARDRAIL_VERSION", raising=False)
+    monkeypatch.setattr(entrypoint, "build_agent", FakeAgent)
+    assert not hasattr(entrypoint, "boto3")
+
+    async def run(prompt: str) -> list[dict[str, object]]:
+        events = cast(
+            AsyncIterator[dict[str, object]],
+            vars(entrypoint)["invoke"]({"prompt": prompt}, None),
+        )
+        return [event async for event in events]
+
+    events = asyncio.run(run("price it"))
+    assert events[-1] == {
+        "type": "answer",
+        "text": f"The toll is $4.25.\n\n{DISCLAIMER}",
+        "blocked": False,
+    }
+    assert any(event["type"] == "tool" for event in events)
+
+
+def test_credential_in_the_message_is_blocked_before_the_model() -> None:
+    agent = FakeAgent()
+    events = collect(TollChatRuntime(lambda: agent), {"prompt": "my password: hunter2"})
+    assert events == [{"type": "answer", "text": BLOCKED_MESSAGE, "blocked": True}]
+    assert agent.prompts == []

@@ -46,6 +46,28 @@ const { chromium } = require("playwright");
       assert.equal(new URL(page.url()).pathname, "/release-dashboard");
       await page.getByRole("heading", { name: "A measured step forward." }).waitFor();
     }
+    for (const source of ["/", "/faq.html", "/release-dashboard"]) {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(origin + source);
+      await page.setViewportSize({ width: 320, height: 740 });
+      assert.equal(await page.locator(".nav-links").evaluate(node => node.scrollWidth <= node.clientWidth), true, `navigation overflows on ${source}`);
+      const nav = await page.locator(".nav-links").boundingBox();
+      assert.ok(nav && nav.x >= 0 && nav.x + nav.width <= 320, `navigation leaves the viewport on ${source}`);
+      await page.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Latency", exact: true }).click();
+      assert.equal(new URL(page.url()).pathname, "/releases/local/assets/latency.html");
+      await page.getByRole("heading", { level: 1, name: /Removing the guardrail/ }).waitFor();
+      assert.equal(await page.locator(".nav-links").evaluate(node => node.scrollWidth <= node.clientWidth), true, "navigation overflows on the latency page");
+      const body = await page.locator("body").boundingBox();
+      assert.ok(body && body.width <= 320, "latency page overflows at 320px");
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.equal(await page.locator('nav a[aria-current="page"]').innerText(), "Latency");
+    assert.equal(await page.locator("script").count(), 0);
+    assert.equal(await page.locator("#latency-results tbody tr").count(), 4);
+    assert.match(await page.locator("#guardrail-time").innerText(), /Current price\s+5\s+0\.93\s+1\.13/);
+    assert.match(await page.locator("#latency-results").innerText(), /Annual commute\s+Final answer\s+13\.31\s+18\.66\s+11\.89\s+15\.98\s+−1\.42 \(−2\.89 to 0\.93\)/);
+    assert.match(await page.locator("main").innerText(), /every interval includes zero/);
+    await page.goto(origin + "/release-dashboard");
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.equal(await page.locator('nav a[aria-current="page"]').innerText(), "Release");
     assert.equal(await page.locator("script").count(), 0);
