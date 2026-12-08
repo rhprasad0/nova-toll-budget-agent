@@ -33,8 +33,8 @@ provider "anthropic" {
 
 locals {
   github_issue_tools = {
-    worker     = ["issue_read", "update_pull_request"]
-    bug_finder = ["issue_read", "list_issues", "search_issues", "issue_write"]
+    worker = ["issue_read", "update_pull_request"]
+    filer  = ["issue_read", "list_issues", "search_issues", "issue_write"]
   }
 
   agents = {
@@ -71,7 +71,14 @@ locals {
       description = "Finds the root cause of one failed run from its failure record and files one GitHub issue that a factory worker can fix it from."
       effort      = "high"
       web         = false
-      github      = local.github_issue_tools.bug_finder
+      github      = local.github_issue_tools.filer
+    }
+    log-triage = {
+      name        = "tollchat-log-triage"
+      description = "Reads the errors TollChat's development deployment logged in a day and files one GitHub issue for each new bug."
+      effort      = "high"
+      web         = false
+      github      = local.github_issue_tools.filer
     }
   }
 

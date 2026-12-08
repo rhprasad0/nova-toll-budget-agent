@@ -175,6 +175,10 @@ def _canary_event(messages: Sequence[object]) -> dict[str, object]:
     }
 
 
+class FailureDrill(RuntimeError):
+    pass
+
+
 class TollChatRuntime:
     def __init__(self, agent_factory: Callable[[], AgentCallable]) -> None:
         self._agent_factory = agent_factory
@@ -209,7 +213,7 @@ class TollChatRuntime:
                 yield _blocked()
                 return
             if request.get("failure_mode") == _FAILURE_MODE:
-                raise RuntimeError("deployed failure drill")
+                raise FailureDrill("deployed failure drill")
             if self._agent is None:
                 self._agent = self._agent_factory()
             self._turns += 1
@@ -271,7 +275,9 @@ class TollChatRuntime:
         except Exception as error:  # Provider boundary returns one safe error contract.
             trace.get_current_span().set_status(StatusCode.ERROR, "agent_unavailable")
             logger.error(
-                "TollChat runtime request failed type=%s", type(error).__name__
+                "TollChat runtime request failed type=%s",
+                type(error).__name__,
+                extra={"exceptionType": type(error).__name__},
             )
             yield _error(
                 "agent_unavailable",

@@ -565,6 +565,9 @@ def test_runtime_blocks_credentials_and_returns_safe_failures(
     assert (
         "runtime_log_content_omitted" if console_protected else "RuntimeError"
     ) in caplog.text
+    assert [vars(record).get("exceptionType") for record in caplog.records] == [
+        "RuntimeError"
+    ]
     assert "secret provider detail" not in caplog.text
 
 
