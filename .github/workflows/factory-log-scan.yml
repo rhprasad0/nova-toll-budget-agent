@@ -1,0 +1,69 @@
+name: factory-log-scan
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Hours to scan, ending now
+        default: "24"
+      dry_run:
+        description: Count the errors without starting a session
+        type: boolean
+        default: false
+
+concurrency:
+  group: factory-log-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: factory
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      issues: read
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      FACTORY_APP_CLIENT_ID: ${{ vars.FACTORY_APP_CLIENT_ID }}
+      FACTORY_GITHUB_LOGIN: ${{ vars.FACTORY_GITHUB_LOGIN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.5"
+          checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
+          python-version: "3.13"
+      - name: Assume the log reader identity
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::903859731897:role/nova-toll-factory-log-scan
+          aws-region: us-east-1
+      - name: Collect errors
+        id: scan
+        env:
+          HOURS: ${{ inputs.hours || '24' }}
+        run: uv run --locked --script factory/log_scan.py --hours "$HOURS" --output "$RUNNER_TEMP/errors.json"
+      - name: Read the lock from the state branch
+        if: steps.scan.outputs.errors != '0' && !inputs.dry_run
+        run: |
+          git fetch --quiet --depth=1 origin factory-state
+          git show FETCH_HEAD:claude-lock.json >factory/claude-lock.json
+      - name: Triage errors
+        if: steps.scan.outputs.errors != '0' && !inputs.dry_run
+        env:
+          FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+        run: uv run --locked --script factory/dispatch.py --repo "$GH_REPO" log-triage --errors "$RUNNER_TEMP/errors.json"

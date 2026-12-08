@@ -117,6 +117,73 @@ resource "aws_rolesanywhere_profile" "factory" {
   duration_seconds = 3600
 }
 
+data "aws_iam_policy_document" "factory_log_scan_assume" {
+  count = local.factory_count
+
+  statement {
+    sid     = "GitHubFactoryLogScanWorkflow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:job_workflow_ref"
+      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-log-scan.yml@refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "factory_log_scan" {
+  count                = local.factory_count
+  name                 = "nova-toll-factory-log-scan"
+  assume_role_policy   = data.aws_iam_policy_document.factory_log_scan_assume[0].json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy" "factory_log_scan" {
+  count = local.factory_count
+  name  = "read-development-errors"
+  role  = aws_iam_role.factory_log_scan[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "QueryTollChatLogs"
+        Effect = "Allow"
+        Action = "logs:StartQuery"
+        Resource = [for prefix in [
+          "/aws/bedrock-agentcore/runtimes/nova_toll_v2_development",
+          "/aws/lambda/tollchat-v2-",
+          "/aws/lambda/toll-v2-pricing-loader-dev",
+          "/aws/lambda/toll-fetcher",
+        ] : "arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:${prefix}*"]
+      },
+      {
+        Sid      = "FindLogGroupsAndReadResults"
+        Effect   = "Allow"
+        Action   = ["logs:DescribeLogGroups", "logs:GetQueryResults"]
+        Resource = "*"
+      },
+    ]
+  })
+}
+
 output "factory" {
   description = "What the thin client's aws_signing_helper configuration needs; null outside development."
   value = local.factory_count == 1 ? {

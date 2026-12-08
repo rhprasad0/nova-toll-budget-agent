@@ -382,7 +382,11 @@ def watch(
     [
         (BOT, FakeGitHub(), "only `rhprasad0` can start the factory"),
         ("someone", FakeGitHub(), "only `rhprasad0` can start the factory"),
-        (OWNER, FakeGitHub(issue("someone")), "takes only issues `rhprasad0` wrote"),
+        (
+            OWNER,
+            FakeGitHub(issue("someone")),
+            "takes only issues `rhprasad0` or its own apps wrote",
+        ),
         (OWNER, FakeGitHub(issue(state="CLOSED")), "the issue is closed"),
         (
             OWNER,
@@ -1043,6 +1047,66 @@ def test_a_triage_that_times_out_is_interrupted_and_labels_nothing() -> None:
     with pytest.raises(SystemExit, match="timed out"):
         triage(client, github)
     assert client.interrupted == ["sesn_1"] and github.labeled == []
+
+
+TRIAGE_LOCK = {
+    "resources": {
+        key: {"id": f"toll_{role.replace('_', '')}"}
+        for role, key in dispatch.REPOS[REPO].items()
+    }
+}
+
+
+def log_triage(client: FakeClient, github: FakeGitHub) -> list[int]:
+    return dispatch.run_log_triage(
+        client=client,
+        github=github,
+        tokens=FakeTokens(),
+        lock=TRIAGE_LOCK,
+        repo=REPO,
+        errors='{"errors": []}',
+        factory_login=BOT,
+        budget_cents=500,
+        minutes=40,
+        clock=FakeClock(),  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.parametrize("numbers", [(), (42,), (42, 43)])
+def test_log_triage_files_any_number_of_issues_and_labels_none(
+    numbers: tuple[int, ...],
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.authored = [filed(30), filed(30, *numbers)]
+    assert log_triage(client, github) == list(numbers)
+    (created,) = client.created
+    assert (created["agent"], created["environment_id"], created["vault_ids"]) == (
+        "toll_logtriage", "toll_read", ["toll_vault"],
+    )  # fmt: skip
+    (kickoff,) = created["initial_events"]
+    rubric = (dispatch.FACTORY / "rubrics/log-triage.md").read_text()
+    assert kickoff["rubric"] == {"type": "text", "content": rubric}
+    assert '```json\n{"errors": []}\n```' in kickoff["description"]
+    assert github.labeled == []
+
+
+def test_a_log_triage_that_misses_its_rubric_fails_and_names_what_it_filed() -> None:
+    client = FakeClient([phase("idle_1")], rubric="max_iterations_reached")
+    github = FakeGitHub()
+    github.authored = [filed(30), filed(30, 42)]
+    with pytest.raises(SystemExit, match=r"max_iterations_reached.*#42"):
+        log_triage(client, github)
+    assert github.labeled == []
+
+
+def test_the_factory_builds_an_issue_its_own_app_filed_only_when_the_owner_labels_it() -> (
+    None
+):
+    client = FakeClient()
+    assert start(FakeGitHub(issue("app/tollchat-factory")), client, OWNER) == "sesn_1"
+    github = FakeGitHub(issue("app/tollchat-factory"))
+    assert start(github, client, BOT) is None
+    assert "only `rhprasad0` can start the factory" in github.posted[0][1]
 
 
 @pytest.mark.parametrize(
