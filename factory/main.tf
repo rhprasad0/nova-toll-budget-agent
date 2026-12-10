@@ -80,6 +80,13 @@ locals {
       web         = false
       github      = local.github_issue_tools.filer
     }
+    rate-check = {
+      name        = "tollchat-rate-check"
+      description = "Checks one toll schedule or driving cost TollChat hardcodes against its publisher and files a GitHub issue when it changed."
+      effort      = "high"
+      web         = true
+      github      = local.github_issue_tools.filer
+    }
   }
 
   environments = {

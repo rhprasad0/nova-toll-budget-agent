@@ -1058,13 +1058,14 @@ TRIAGE_LOCK = {
 
 
 def log_triage(client: FakeClient, github: FakeGitHub) -> list[int]:
-    return dispatch.run_log_triage(
+    return dispatch.run_filer(
         client=client,
         github=github,
         tokens=FakeTokens(),
         lock=TRIAGE_LOCK,
         repo=REPO,
-        errors='{"errors": []}',
+        role="log_triage",
+        kickoff=dispatch.log_triage_kickoff(REPO, '{"errors": []}'),
         factory_login=BOT,
         budget_cents=500,
         minutes=40,
@@ -1096,6 +1097,40 @@ def test_a_log_triage_that_misses_its_rubric_fails_and_names_what_it_filed() -> 
     github.authored = [filed(30), filed(30, 42)]
     with pytest.raises(SystemExit, match=r"max_iterations_reached.*#42"):
         log_triage(client, github)
+    assert github.labeled == []
+
+
+@pytest.mark.parametrize("source", dispatch.RATE_SOURCES)
+def test_rate_check_runs_the_rate_checker_on_one_source_and_labels_nothing(
+    source: str,
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.authored = [filed(30), filed(30, 42)]
+    assert dispatch.run_filer(
+        client=client,
+        github=github,
+        tokens=FakeTokens(),
+        lock=TRIAGE_LOCK,
+        repo=REPO,
+        role="rate_check",
+        kickoff=dispatch.rate_check_kickoff(REPO, source),
+        factory_login=BOT,
+        budget_cents=500,
+        minutes=40,
+        clock=FakeClock(),  # type: ignore[arg-type]
+    ) == [42]
+    (created,) = client.created
+    assert (created["agent"], created["environment_id"]) == (
+        "toll_ratecheck",
+        "toll_read",
+    )
+    (kickoff,) = created["initial_events"]
+    rubric = (dispatch.FACTORY / "rubrics/rate-check.md").read_text()
+    assert kickoff["rubric"] == {"type": "text", "content": rubric}
+    rate, path = dispatch.RATE_SOURCES[source]
+    file, _, symbol = path.partition(":")
+    assert rate in kickoff["description"] and f"`{path}`" in kickoff["description"]
+    assert symbol in (dispatch.FACTORY.parent / file).read_text()
     assert github.labeled == []
 
 
