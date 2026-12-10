@@ -42,7 +42,8 @@ _WEEKDAYS = (
     "saturday",
     "sunday",
 )
-_VEHICLE_COST_PER_MILE = Decimal("0.685")
+_VEHICLE_COST_PER_MILE_USD = "0.778"
+_VEHICLE_COST_PER_MILE = Decimal(_VEHICLE_COST_PER_MILE_USD)
 _TAX_FRACTION = "1/3"
 
 type _Weekday = Literal[
@@ -457,7 +458,7 @@ class _SummaryRow(_Model):
 
 class _Assumptions(_Model):
     estimated_tax_fraction: Literal["1/3"]
-    vehicle_cost_per_mile_usd: Literal["0.685"]
+    vehicle_cost_per_mile_usd: Literal["0.778"]
     distance_method: Literal["straight_line_priced_facility_legs"]
     scope: Literal["tolled_portions_only"]
 
@@ -782,7 +783,7 @@ def _financial_context(
     return (
         _Assumptions(
             estimated_tax_fraction=_TAX_FRACTION,
-            vehicle_cost_per_mile_usd="0.685",
+            vehicle_cost_per_mile_usd=_VEHICLE_COST_PER_MILE_USD,
             distance_method="straight_line_priced_facility_legs",
             scope="tolled_portions_only",
         ),

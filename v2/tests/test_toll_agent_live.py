@@ -132,7 +132,7 @@ def test_live_annual_round_trip_uses_reversed_endpoints() -> None:
     assert "annual" in folded and "tolled" in folded
     assert "###" in answer and "**" in answer and "|" in answer
     assert any(emoji in answer for emoji in ("💼", "💵", "🚗", "🛣️", "🎯", "⚠️"))
-    assert "0.685" in answer
+    assert "0.778" in answer
     assert "one-third" in folded or "1/3" in answer
     assert "hov" not in folded
 
