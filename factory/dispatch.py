@@ -1028,6 +1028,11 @@ def file_issues(
     name = role.replace("_", " ")
     author = app_author(factory_login)
     before = {found["number"] for found in github.issues_by(author)}
+    if before:
+        kickoff += (
+            f"\n\nIssues {author} filed numbered #{max(before)} or lower existed "
+            "before this session started and are not its work."
+        )
     tokens.refresh()
     session_id = create_session(
         client=client,
