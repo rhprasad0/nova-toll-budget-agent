@@ -1130,6 +1130,9 @@ def test_rate_check_runs_the_rate_checker_on_one_source_and_labels_nothing(
     rate, path = dispatch.RATE_SOURCES[source]
     file, _, symbol = path.partition(":")
     assert rate in kickoff["description"] and f"`{path}`" in kickoff["description"]
+    assert kickoff["description"].endswith(
+        "numbered #30 or lower existed before this session started and are not its work."
+    )
     assert symbol in (dispatch.FACTORY.parent / file).read_text()
     assert github.labeled == []
 
