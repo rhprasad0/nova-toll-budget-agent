@@ -5,11 +5,10 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 
-from dashboard.agents import OTHER
+from dashboard.agents import OTHER, SLOTS
 from dashboard.report import RANGES, ZERO, Report
 
 COST_TYPES = ("tokens", "session_usage", "web_search", "code_execution")
-SLOTS = 8
 
 STYLE = """
 :root{color-scheme:light;
@@ -445,6 +444,84 @@ def _top(report: Report) -> str:
     )
 
 
+def duration(seconds: float | None) -> str:
+    if seconds is None:
+        return "n/a"
+    minutes = round(seconds / 60)
+    return f"{minutes}m" if minutes < 60 else f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def _outcomes(counts: dict[str, int]) -> str:
+    return (
+        " · ".join(f"{outcome} {count}" for outcome, count in counts.items()) or "none"
+    )
+
+
+def _agent_summaries(report: Report) -> str:
+    rows = [
+        "<tr>"
+        + _cell(f"agent:{item.name}:name", item.name)
+        + _cell(f"agent:{item.name}:does", item.description)
+        + _cell(f"agent:{item.name}:sessions", f"{item.sessions:,}")
+        + _cell(f"agent:{item.name}:last", str(item.last_active or "never"))
+        + _cell(f"agent:{item.name}:outcomes", _outcomes(item.outcomes))
+        + _cell(f"agent:{item.name}:cost", dollars(item.cents))
+        + "</tr>"
+        for item in report.agent_summaries
+    ]
+    return (
+        _table(
+            rows,
+            _header(
+                "Agent",
+                "What it does",
+                "Sessions",
+                "Last active",
+                "Outcomes",
+                "List cost",
+            ),
+        )
+        if rows
+        else "<p class='muted'>No agents yet.</p>"
+    )
+
+
+def _work(rank: int, repo: str, issues: list[str], title: str) -> str:
+    if not repo or not issues:
+        return _cell(f"activity:{rank}:work", title)
+    links = ", ".join(
+        f'<a data-k="activity:{rank}:work{"" if n == 1 else f":{n}"}" '
+        f'href="https://github.com/{escape(repo)}/issues/{number}" '
+        f'title="{escape(repo)}">#{number}</a>'
+        for n, number in enumerate(issues, start=1)
+    )
+    return f"<td>{links}</td>"
+
+
+def _activity(report: Report) -> str:
+    rows = [
+        "<tr>"
+        + _cell(f"activity:{rank}:date", str(item.day))
+        + _cell(f"activity:{rank}:agent", item.agent)
+        + _work(rank, item.repo, item.issues, item.title)
+        + _cell(f"activity:{rank}:outcome", item.outcome)
+        + _cell(
+            f"activity:{rank}:cost",
+            "n/a" if item.cents is None else dollars(item.cents),
+        )
+        + _cell(f"activity:{rank}:duration", duration(item.seconds))
+        + "</tr>"
+        for rank, item in enumerate(report.activity, start=1)
+    ]
+    return (
+        _table(
+            rows, _header("Date", "Agent", "Work", "Outcome", "List cost", "Duration")
+        )
+        if rows
+        else "<p class='muted'>No sessions yet.</p>"
+    )
+
+
 def render(report: Report) -> str:
     nav = "".join(
         f'<a href="?range={key}"{' aria-current="page"' if key == report.range_key else ""}>{label}</a>'
@@ -467,7 +544,7 @@ def render(report: Report) -> str:
     cache_by_day = _by_day(report, "cache", report.cache_efficiency, percent)
     header = (
         "<header><div><h1>Factory metrics</h1>"
-        "<p class='lede'>What the TollChat factory's Claude agents cost to run, from Anthropic usage and cost data.</p>"
+        "<p class='lede'>What the TollChat factory's Claude agents do and what they cost to run, from Managed Agents sessions and Anthropic usage and cost data.</p>"
         f"<p class='sub'>{RANGES[report.range_key]}: {report.first_day} to {report.last_day} (UTC) · "
         f"data refreshed <time {_attr('refreshed-at')}>{escape(refreshed)}</time></p></div>"
         f"<nav aria-label='Time range'>{nav}</nav></header>"
@@ -482,6 +559,18 @@ def render(report: Report) -> str:
         "</div>"
     )
     panels = [
+        _panel(
+            "Agents",
+            "Each agent's job, its sessions in range and how they ended.",
+            _agent_summaries(report),
+            wide=True,
+        ),
+        _panel(
+            "Recent activity",
+            f"The {len(report.activity)} latest sessions, with the issue each worked on. List cost is the session's own figure at list price.",
+            _activity(report),
+            wide=True,
+        ),
         _panel(
             "Cost by agent",
             "Share of spend, then cost and tokens for each agent.",

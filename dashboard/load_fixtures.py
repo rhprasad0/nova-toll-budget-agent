@@ -9,14 +9,14 @@ from typing import Any
 import psycopg
 
 from dashboard import ingest
-from dashboard.fake_client import FakeAnalytics
+from dashboard.fake_client import FakeAnalytics, FakeManagedAgents
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def _load(name: str) -> tuple[list[dict[str, Any]], str]:
     document = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-    return document["data"], document["data_refreshed_at"]
+    return document["data"], document.get("data_refreshed_at", "")
 
 
 def run(
@@ -38,7 +38,10 @@ def run(
         cost_refreshed_at=cost_refreshed,
         shift_days=shift,
     )
-    return ingest.run(fake, connection, now=now)
+    agents = FakeManagedAgents(
+        _load("agents.json")[0], _load("sessions.json")[0], shift_days=shift
+    )
+    return ingest.run(fake, connection, agents_client=agents, now=now)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,7 +68,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     with psycopg.connect(url) as connection:
         result = run(connection, now=datetime.now(UTC), keep_dates=args.keep_dates)
-    print(f"loaded {result.usage_rows} usage rows and {result.cost_rows} cost rows")
+    print(
+        f"loaded {result.usage_rows} usage rows, {result.cost_rows} cost rows, "
+        f"{result.agents} agents and {result.sessions} sessions"
+    )
     return 0
 
 

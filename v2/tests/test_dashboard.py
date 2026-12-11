@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from dashboard.fake_client import FakeAnalytics
+from dashboard.fake_client import FakeAnalytics, FakeManagedAgents
 
 if TYPE_CHECKING:
     from dashboard.ingest import IngestResult
@@ -30,6 +30,8 @@ WORKSPACE = "wrkspc_01FDNWCYNuxbxcZhFsD76VoQ"
 WORKER = "agent_01Y8aT4NryjgTqtipBqBssyY"
 REVIEWER = "agent_011ssC4G41v97wCzCAjg8iQU"
 UNMAPPED = "agent_01ZZunmapped"
+DOCS = "agent_01N8SxzRnREt1Rzsu6LCRzPD"
+REPO = "rhprasad0/nova-toll-budget-agent"
 OPUS = "claude-opus-4-7"
 SONNET = "claude-sonnet-4-6"
 DAY_A = "2026-11-20"
@@ -119,6 +121,86 @@ def cost_rows() -> list[dict[str, Any]]:
     ]
 
 
+def agent(agent_id: str, name: str, archived: str | None = None) -> dict[str, Any]:
+    return {
+        "id": agent_id,
+        "name": name,
+        "description": f"The {name}.",
+        "archived_at": archived,
+    }
+
+
+def session(
+    session_id: str,
+    agent_id: str,
+    created: str,
+    metadata: dict[str, str],
+    *,
+    status: str = "terminated",
+    graded: str | None = None,
+    cents: str | None = "100",
+    seconds: float | None = 600.0,
+    name: str = "",
+) -> dict[str, Any]:
+    return {
+        "id": session_id,
+        "agent": {"id": agent_id, "name": name or agent_id, "description": ""},
+        "created_at": created,
+        "status": status,
+        "title": f"title {session_id}",
+        "metadata": metadata,
+        "outcome_evaluations": [{"result": graded}] if graded else [],
+        "stats": {"duration_seconds": seconds},
+        "usage": {"list_cost": None if cents is None else {"amount": cents}},
+    }
+
+
+def make_agents(shift_days: int = 0) -> FakeManagedAgents:
+    return FakeManagedAgents(
+        [
+            agent(WORKER, "worker"),
+            agent(REVIEWER, "reviewer"),
+            agent(DOCS, "docs", archived="2026-11-01T00:00:00Z"),
+        ],
+        [
+            session(
+                "s1",
+                WORKER,
+                f"{DAY_A}T09:00:00Z",
+                {"repo": REPO, "issue": "42", "role": "worker", "outcome": "success"},
+                cents="4200",
+                seconds=3720.0,
+            ),
+            session("s2", WORKER, f"{DAY_B}T08:00:00Z", {}, graded="satisfied"),
+            session(
+                "s3",
+                WORKER,
+                f"{DAY_B}T10:00:00Z",
+                {"repo": REPO, "issues": "50,51"},
+                status="running",
+                cents=None,
+                seconds=None,
+            ),
+            session(
+                "s4",
+                REVIEWER,
+                f"{DAY_B}T11:00:00Z",
+                {"repo": 'x"><script>', "issue": "42", "outcome": "approve"},
+            ),
+            session(
+                "s9",
+                "agent_01Retired",
+                f"{DAY_B}T12:00:00Z",
+                {"repo": REPO, "issue": "7)"},
+                name="rate-check",
+            ),
+            session("old", WORKER, "2026-09-01T00:00:00Z", {"outcome": "flawed"}),
+        ],
+        page_size=2,
+        shift_days=shift_days,
+    )
+
+
 @pytest.fixture
 def database() -> Generator[str]:
     import psycopg
@@ -138,6 +220,7 @@ def ingest(
     *,
     now: datetime = NOW,
     days: int = 45,
+    agents: FakeManagedAgents | None = None,
 ) -> "IngestResult":
     import psycopg
 
@@ -147,7 +230,12 @@ def ingest(
     with psycopg.connect(database) as connection:
         migrate.apply(connection)
         return ingest_module.run(
-            fake, connection, now=now, days=days, workspace_id=WORKSPACE
+            fake,
+            connection,
+            agents_client=agents or make_agents(),
+            now=now,
+            days=days,
+            workspace_id=WORKSPACE,
         )
 
 
@@ -212,7 +300,7 @@ def test_ingest_then_page_shows_every_number(
     assert values["total-tokens"] == "21,965"
     assert values["cost:worker"] == "$55.50"
     assert values["cost:reviewer"] == "$25.25"
-    assert values["cost:docs"] == "$0.00"
+    assert "cost:docs" not in values
     assert values[f"cost:{UNMAPPED}"] == "$0.10"
     assert values["cost:other"] == "$0.05"
     assert values["tokens:worker"] == "16,600"
@@ -234,12 +322,12 @@ def test_ingest_then_page_shows_every_number(
     assert values["session-cost:worker:p90"] == "$35.60"
     assert values["session-cost:worker:max"] == "$42.00"
     assert values["session-cost:reviewer:median"] == "$25.25"
-    assert values["session-cost:docs:max"] == "n/a"
+    assert values["session-cost:other:max"] == "n/a"
 
     assert values[f"cache:{DAY_A}:worker"] == "80.0%"
     assert values[f"cache:{DAY_B}:worker"] == "40.0%"
     assert values[f"cache:{DAY_B}:reviewer"] == "80.0%"
-    assert values[f"cache:{DAY_B}:docs"] == "n/a"
+    assert values[f"cache:{DAY_B}:{UNMAPPED}"] == "n/a"
 
     assert values["cost-type:tokens"] == "$79.35"
     assert values["cost-type:session_usage"] == "$0.80"
@@ -267,6 +355,61 @@ def test_ingest_then_page_shows_every_number(
 
     assert values["refreshed-at"] == "2026-11-23 07:30 UTC"
 
+    assert values["agent:worker:does"] == "The worker."
+    assert values["agent:worker:sessions"] == "3"
+    assert values["agent:worker:last"] == DAY_B
+    assert values["agent:worker:outcomes"] == "running 1 · satisfied 1 · success 1"
+    assert values["agent:worker:cost"] == "$43.00"
+    assert values["agent:reviewer:outcomes"] == "approve 1"
+    assert values["agent:rate-check:sessions"] == "1"
+    assert "agent:docs:name" not in values
+
+    feed = [
+        tuple(values.get(f"activity:{n}:{key}") for key in ("agent", "work", "outcome"))
+        for n in range(1, 6)
+    ]
+    assert feed == [
+        ("rate-check", "title s9", "terminated"),
+        ("reviewer", "title s4", "approve"),
+        ("worker", "#50", "running"),
+        ("worker", "title s2", "satisfied"),
+        ("worker", "#42", "success"),
+    ]
+    assert "activity:6:agent" not in values
+    assert values["activity:3:work:2"] == "#51"
+    assert values["activity:3:cost"] == "n/a"
+    assert values["activity:3:duration"] == "n/a"
+    assert values["activity:5:date"] == DAY_A
+    assert values["activity:5:cost"] == "$42.00"
+    assert values["activity:5:duration"] == "1h 02m"
+    assert f'href="https://github.com/{REPO}/issues/51"' in page
+    assert 'x"><script>' not in page
+
+
+@pytest.mark.live
+def test_charts_name_the_costliest_agents_and_fold_the_rest_into_other(
+    database: str, get: Callable[[str], tuple[int, str]]
+) -> None:
+    from dashboard.agents import SLOTS
+
+    ids = [f"agent_{n:02d}" for n in range(SLOTS + 2)]
+    fake = FakeAnalytics(
+        [usage_row(DAY_A, a, f"s{a}", OPUS, 10, 0, 0, 0, 1) for a in ids],
+        [
+            cost_row(DAY_A, a, f"s{a}", "tokens", f"{100 * (n + 1)}.000000")
+            for n, a in enumerate(ids)
+        ],
+    )
+    ingest(
+        database,
+        fake,
+        agents=FakeManagedAgents([agent(a, f"name-{a}") for a in ids], []),
+    )
+    values = cells(get("/")[1])
+    named = [a for a in ids if f"cost:name-{a}" in values]
+    assert named == ids[2:]
+    assert values["cost:other"] == "$3.00"
+
 
 @pytest.mark.live
 def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
@@ -288,6 +431,22 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
         assert path.rsplit("/", 1)[1] in {"usage", "cost"}
     assert len(spans) == 2
     assert fake.cursor_expirations == 1
+
+    agents = make_agents()
+    result = ingest(database, make_fake(), agents=agents)
+    assert (result.agents, result.sessions) == (4, 5)
+    pages = [
+        query.get("page", [""])[0]
+        for path, query in agents.requests
+        if path == "/v1/sessions"
+    ]
+    assert pages == ["", "2", "4"]
+    since = {
+        query["created_at_gte"][0]
+        for path, query in agents.requests
+        if path == "/v1/sessions"
+    }
+    assert since == {"2026-10-09T00:00:00Z"}
 
 
 @pytest.mark.live
@@ -361,9 +520,12 @@ def test_load_fixtures_command_matches_the_recorded_files(
     values = cells(get("/?range=all")[1])
     assert values["total-cost"] == f"${expected_cents / 100:,.2f}"
     assert values["total-tokens"] == f"{expected_tokens:,}"
-    assert values["cost:worker"] != "$0.00"
-    assert values["cost:reviewer"] != "$0.00"
-    assert values["cost:docs"] != "$0.00"
+    assert values["cost:tollchat-factory-worker"] != "$0.00"
+    assert values["cost:tollchat-factory-reviewer"] != "$0.00"
+    assert values["cost:tollchat-docs"] != "$0.00"
+    assert values["agent:tollchat-factory-worker:sessions"] != "0"
+    assert values["agent:tollchat-docs:last"] != "never"
+    assert "activity:25:agent" in values and "activity:26:agent" not in values
     assert [
         key for key in values if key.startswith("top:") and key.endswith(":cost")
     ] == [f"top:{n}:cost" for n in range(1, 11)]
@@ -438,14 +600,35 @@ def test_http_client_sends_the_documented_request_and_maps_410() -> None:
     assert lowered["anthropic-beta"] == "analytics-usage-cost-2026-08-24"
 
 
-def test_agent_names_cover_mapped_unmapped_and_missing() -> None:
-    from dashboard.agents import agent_label
+def test_managed_agents_client_sends_the_managed_agents_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dashboard import analytics
 
-    assert agent_label(WORKER) == "worker"
-    assert agent_label(REVIEWER) == "reviewer"
-    assert agent_label("agent_01N8SxzRnREt1Rzsu6LCRzPD") == "docs"
-    assert agent_label(UNMAPPED) == UNMAPPED
-    assert agent_label("") == "other"
+    sent: list[urllib.request.Request] = []
+
+    class Response:
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, *args: object) -> bytes:
+            return b'{"data": [], "next_page": null}'
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> Response:
+        sent.append(request)
+        return Response()
+
+    monkeypatch.setattr(analytics.urllib.request, "urlopen", urlopen)
+    client = analytics.managed_agents_client("sk-ant-api-x")
+    assert client.get(analytics.SESSIONS_PATH, [("limit", "1")])["data"] == []
+    (request,) = sent
+    assert request.full_url == "https://api.anthropic.com/v1/sessions?limit=1"
+    assert request.get_header("X-api-key") == "sk-ant-api-x"
+    assert request.get_header("Anthropic-version") == "2023-06-01"
+    assert request.get_header("Anthropic-beta") == "managed-agents-2026-04-01"
 
 
 @pytest.mark.parametrize("command", ["migrate", "ingest", "load_fixtures", "serve"])
@@ -504,9 +687,19 @@ def test_lambdas_ingest_as_the_writer_and_serve_as_the_sandbox_reader(
         keys.append(key)
         return fake
 
-    monkeypatch.setattr(aws.boto3, "client", ssm({"/admin-key": "sk-ant-admin-x"}))
+    def managed(key: str) -> FakeManagedAgents:
+        keys.append(key)
+        return make_agents((datetime.now(UTC) - NOW).days)
+
+    monkeypatch.setattr(
+        aws.boto3,
+        "client",
+        ssm({"/admin-key": "sk-ant-admin-x", "/api-key": "sk-ant-api-x"}),
+    )
     monkeypatch.setattr(aws, "HttpAnalyticsClient", client)
+    monkeypatch.setattr(aws, "managed_agents_client", managed)
     monkeypatch.setenv("ADMIN_KEY_PARAMETER", "/admin-key")
+    monkeypatch.setenv("API_KEY_PARAMETER", "/api-key")
     monkeypatch.setenv("DB_WRITER", "factory_sandbox")
     monkeypatch.setenv("DB_READER", reader)
     monkeypatch.setenv("FACTORY_WORKSPACE_ID", WORKSPACE)
@@ -539,8 +732,10 @@ def exercise_lambdas(
     assert aws.ingest_handler({}, None) == {
         "usage_rows": len(usage_rows()),
         "cost_rows": len(cost_rows()),
+        "agents": 4,
+        "sessions": 5,
     }
-    assert keys == ["sk-ant-admin-x"]
+    assert keys == ["sk-ant-admin-x", "sk-ant-api-x"]
     assert all(params["workspace_ids[]"] == [WORKSPACE] for _, params in fake.requests)
 
     response = aws.web_handler({"rawPath": "/", "rawQueryString": "range=all"}, None)
@@ -548,6 +743,7 @@ def exercise_lambdas(
     assert response["headers"]["content-type"] == "text/html; charset=utf-8"
     assert response["headers"]["cache-control"] == "max-age=300"
     assert cells(response["body"])["total-cost"] == "$80.90"
+    assert cells(response["body"])["agent:worker:sessions"] == "3"
     missing = aws.web_handler({"rawPath": "/nope"}, None)
     assert missing["statusCode"] == 404
     assert missing["headers"]["cache-control"] == "no-store"
