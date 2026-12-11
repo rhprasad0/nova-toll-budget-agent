@@ -509,13 +509,14 @@ def _activity(report: Report) -> str:
             f"activity:{rank}:cost",
             "n/a" if item.cents is None else dollars(item.cents),
         )
-        + _cell(f"activity:{rank}:duration", duration(item.seconds))
+        + _cell(f"activity:{rank}:active", duration(item.seconds))
         + "</tr>"
         for rank, item in enumerate(report.activity, start=1)
     ]
     return (
         _table(
-            rows, _header("Date", "Agent", "Work", "Outcome", "List cost", "Duration")
+            rows,
+            _header("Date", "Agent", "Work", "Outcome", "List cost", "Active time"),
         )
         if rows
         else "<p class='muted'>No sessions yet.</p>"
@@ -567,7 +568,7 @@ def render(report: Report) -> str:
         ),
         _panel(
             "Recent activity",
-            f"The {len(report.activity)} latest sessions, with the issue each worked on. List cost is the session's own figure at list price.",
+            f"The {len(report.activity)} latest sessions, with the issue each worked on. List cost is the session's own figure at list price; active time leaves out time spent idle.",
             _activity(report),
             wide=True,
         ),
