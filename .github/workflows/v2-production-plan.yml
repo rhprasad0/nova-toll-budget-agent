@@ -154,7 +154,7 @@ jobs:
         ref: ${{ steps.admitted.outputs.candidate }}
         path: candidate
         persist-credentials: false
-    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       with:
         version: 0.12.5
         checksum: 68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2
@@ -236,7 +236,7 @@ jobs:
         printf '%s' "$ADMISSION" >"$input"
         run_private_stage release-verification "$RUNNER_TEMP/production-revalidation.out" "$RUNNER_TEMP/production-revalidation.err" python3 trusted/v2/scripts/check_production_release.py revalidate --admission "$input" --output "$output"
         rm -f -- "$input" "$output"
-    - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+    - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e
       with:
         role-to-assume: arn:aws:iam::920534282028:role/nova-toll-production-planner
         aws-region: us-east-1
