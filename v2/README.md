@@ -73,8 +73,8 @@ catalog grants.
 Regenerate and verify its checked-in SQL seed and frontend coverage snapshot with:
 
 ```sh
-uv run python oracle/build_oracle_data.py
-uv run python oracle/build_oracle_data.py --check
+uv run python -m oracle.build_oracle_data
+uv run python -m oracle.build_oracle_data --check
 ```
 
 For a disposable or local database, install pricing before oracle:
@@ -170,7 +170,7 @@ uv run coverage report
 node --test tests/*.mjs
 npm ci --prefix lambdas/chat_proxy
 npm test --prefix lambdas/chat_proxy
-uv run python oracle/build_oracle_data.py --check
+uv run python -m oracle.build_oracle_data --check
 ./scripts/build_loader_zip.sh
 ./scripts/build_publisher_zip.sh
 ./scripts/build_agentcore_zips.sh
@@ -293,7 +293,8 @@ increasing SemVer release and digest; CI rejects rewrites of published releases.
 The primary `get_annual_toll_ballpark` experience helps job seekers estimate
 how the tolled portion of a commute affects income. It combines recent
 same-date P25/P50/P90 toll scenarios with gross annual income, a fixed one-third
-tax assumption, and a fixed TollChat assumption of `$0.685` per straight-line
+tax assumption, and the fixed per-mile vehicle cost in
+[`agent_tools/rates.py`](agent_tools/rates.py) for each straight-line
 priced-leg mile. It excludes
 untolled commute segments and remains a rough starting point rather than a
 quote, tax calculation, forecast, or financial plan. Current-price lookup is

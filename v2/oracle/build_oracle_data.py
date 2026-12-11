@@ -6,8 +6,12 @@ import argparse
 import json
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
+
+from agent_tools import rates
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_DIR = Path(__file__).resolve().parent / "sources"
@@ -28,8 +32,26 @@ EXPECTED_REACHABLE_PAIRS = 2853
 EXPECTED_MAX_SHORTEST_PATH = 7
 _DTR_CONNECTION_CHARGE = {
     "label": "Dulles Toll Road connection",
-    "price_off_peak_usd": "2.00",
-    "price_peak_usd": "2.00",
+    "price_off_peak_usd": str(rates.DULLES_TOLL_ROAD_RATES["ramp"]),
+    "price_peak_usd": str(rates.DULLES_TOLL_ROAD_RATES["ramp"]),
+}
+PUBLISHED_SCHEDULES: dict[str, tuple[str, date, dict[str, tuple[Decimal, Decimal]]]] = {
+    "dtr": (
+        rates.DULLES_TOLL_ROAD_SOURCE_URL,
+        rates.DULLES_TOLL_ROAD_RETRIEVED_AT,
+        {name: (price, price) for name, price in rates.DULLES_TOLL_ROAD_RATES.items()},
+    ),
+    "greenway": (
+        rates.DULLES_GREENWAY_SOURCE_URL,
+        rates.DULLES_GREENWAY_RETRIEVED_AT,
+        {
+            plaza: (
+                rates.DULLES_GREENWAY_RATES[(plaza, "off_peak")],
+                rates.DULLES_GREENWAY_RATES[(plaza, "peak")],
+            )
+            for plaza, _ in rates.DULLES_GREENWAY_RATES
+        },
+    ),
 }
 
 CORRIDOR_POSITIONS = {
@@ -460,7 +482,32 @@ def _load_source(source_key: str) -> dict[str, Any]:
     value: object = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
-    return cast(dict[str, Any], value)
+    source = cast(dict[str, Any], value)
+    if source_key in PUBLISHED_SCHEDULES:
+        _price_published_schedule(path, source_key, source)
+    return source
+
+
+def _price_published_schedule(
+    path: Path, source_key: str, source: dict[str, Any]
+) -> None:
+    source_url, retrieved_at, prices = PUBLISHED_SCHEDULES[source_key]
+    if {"source_url", "retrieved_at"} & source.keys():
+        raise ValueError(
+            f"{path} must not record its source; v2/agent_tools/rates.py does"
+        )
+    source["source_url"] = source_url
+    source["retrieved_at"] = retrieved_at.isoformat()
+    for pair in source["pairs"]:
+        for charge in pair["charges"]:
+            if set(charge) != {"label", "rate"}:
+                raise ValueError(
+                    f"{path} charges hold a label and a rate name; "
+                    "their prices live in v2/agent_tools/rates.py"
+                )
+            off_peak, peak = prices[charge.pop("rate")]
+            charge["price_off_peak_usd"] = str(off_peak)
+            charge["price_peak_usd"] = str(peak)
 
 
 def _load_locations() -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
@@ -1385,7 +1432,7 @@ def main() -> int:
             raise SystemExit(
                 "generated oracle data is stale: "
                 + ", ".join(str(path) for path in stale)
-                + ". Run from v2: uv run python oracle/build_oracle_data.py"
+                + ". Run from v2: uv run python -m oracle.build_oracle_data"
             )
         print("oracle data is current: " + ", ".join(str(path) for path, _ in outputs))
         return 0

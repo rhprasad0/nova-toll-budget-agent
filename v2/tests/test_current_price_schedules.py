@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from agent_tools import current_price_domain as pricing_tool
+from agent_tools import rates
 from tests.current_price_support import (
     dtr_handoff_leg,
     dtr_leg,
@@ -26,14 +27,13 @@ _EASTERN = ZoneInfo("America/New_York")
 
 
 @pytest.mark.parametrize(
-    ("direction", "entry", "exit_", "evaluated_at", "price", "period", "rate_name"),
+    ("direction", "entry", "exit_", "evaluated_at", "period", "rate_name"),
     [
         (
             "EB",
             "1",
             "2A",
             datetime(2026, 8, 17, 6, 29, tzinfo=_EASTERN),
-            "4.55",
             "off_peak",
             "secondary_plaza",
         ),
@@ -42,7 +42,6 @@ _EASTERN = ZoneInfo("America/New_York")
             "1",
             "2A",
             datetime(2026, 8, 17, 6, 30, tzinfo=_EASTERN),
-            "5.10",
             "peak",
             "secondary_plaza",
         ),
@@ -51,7 +50,6 @@ _EASTERN = ZoneInfo("America/New_York")
             "1",
             "28",
             datetime(2026, 8, 17, 8, 59, tzinfo=_EASTERN),
-            "5.80",
             "peak",
             "mainline_plaza",
         ),
@@ -60,7 +58,6 @@ _EASTERN = ZoneInfo("America/New_York")
             "1",
             "28",
             datetime(2026, 8, 17, 9, 0, tzinfo=_EASTERN),
-            "5.25",
             "off_peak",
             "mainline_plaza",
         ),
@@ -69,7 +66,6 @@ _EASTERN = ZoneInfo("America/New_York")
             "28",
             "1",
             datetime(2026, 8, 17, 16, 0, tzinfo=_EASTERN),
-            "5.80",
             "peak",
             "mainline_plaza",
         ),
@@ -78,7 +74,6 @@ _EASTERN = ZoneInfo("America/New_York")
             "8",
             "1",
             datetime(2026, 8, 17, 18, 29, tzinfo=_EASTERN),
-            "5.10",
             "peak",
             "secondary_plaza",
         ),
@@ -87,7 +82,6 @@ _EASTERN = ZoneInfo("America/New_York")
             "28",
             "1",
             datetime(2026, 8, 17, 18, 30, tzinfo=_EASTERN),
-            "5.25",
             "off_peak",
             "mainline_plaza",
         ),
@@ -96,7 +90,6 @@ _EASTERN = ZoneInfo("America/New_York")
             "1",
             "28",
             datetime(2026, 8, 22, 7, 0, tzinfo=_EASTERN),
-            "5.25",
             "off_peak",
             "mainline_plaza",
         ),
@@ -105,7 +98,6 @@ _EASTERN = ZoneInfo("America/New_York")
             "1",
             "28",
             datetime(2026, 8, 17, 10, 30, tzinfo=UTC),
-            "5.80",
             "peak",
             "mainline_plaza",
         ),
@@ -116,7 +108,6 @@ def test_greenway_schedule_rates(
     entry: str,
     exit_: str,
     evaluated_at: datetime,
-    price: str,
     period: str,
     rate_name: str,
 ) -> None:
@@ -124,7 +115,7 @@ def test_greenway_schedule_rates(
         greenway_leg(direction=direction, entry=entry, exit_=exit_), evaluated_at
     )
 
-    assert component.price_usd == Decimal(price)
+    assert component.price_usd == rates.DULLES_GREENWAY_RATES[(rate_name, period)]
     assert component.rate_period == period
     assert component.published_schedule.rate_name == rate_name
     assert component.component_evaluated_at.tzinfo == _EASTERN
@@ -179,15 +170,15 @@ def test_greenway_pricer_requires_aware_evaluation_time() -> None:
 
 
 @pytest.mark.parametrize(
-    ("direction", "entry", "exit_", "charge_index", "price", "rate_name"),
+    ("direction", "entry", "exit_", "charge_index", "rate_name"),
     [
-        ("EB", "28", "10", 1, "2.00", "ramp"),
-        ("EB", "10", "17", 1, "2.00", "ramp"),
-        ("EB", "10", "17", 2, "4.00", "mainline_plaza"),
-        ("EB", "10", "17", 3, "2.00", "ramp"),
-        ("WB", "66", "28", 1, "4.00", "mainline_plaza"),
-        ("EB", "16", "17", 1, "4.00", "mainline_plaza"),
-        ("EB", "16", "17", 2, "2.00", "ramp"),
+        ("EB", "28", "10", 1, "ramp"),
+        ("EB", "10", "17", 1, "ramp"),
+        ("EB", "10", "17", 2, "mainline_plaza"),
+        ("EB", "10", "17", 3, "ramp"),
+        ("WB", "66", "28", 1, "mainline_plaza"),
+        ("EB", "16", "17", 1, "mainline_plaza"),
+        ("EB", "16", "17", 2, "ramp"),
     ],
 )
 def test_dtr_schedule_rates(
@@ -195,7 +186,6 @@ def test_dtr_schedule_rates(
     entry: str,
     exit_: str,
     charge_index: int,
-    price: str,
     rate_name: str,
 ) -> None:
     component = pricing_tool.price_dtr_leg(
@@ -208,7 +198,7 @@ def test_dtr_schedule_rates(
         datetime(2026, 8, 17, 10, 0, tzinfo=UTC),
     )
 
-    assert component.price_usd == Decimal(price)
+    assert component.price_usd == rates.DULLES_TOLL_ROAD_RATES[rate_name]
     assert component.published_schedule.rate_name == rate_name
     assert component.component_evaluated_at.tzinfo == _EASTERN
 
@@ -232,10 +222,8 @@ def test_dtr_pricer_matches_every_canonical_source_charge() -> None:
                 ),
                 datetime(2026, 8, 17, 12, tzinfo=_EASTERN),
             )
-            assert component.price_usd == Decimal(charge["price_off_peak_usd"])
-            assert component.published_schedule.rate_name == (
-                "mainline_plaza" if charge["label"] == "Mainline plaza" else "ramp"
-            )
+            assert component.published_schedule.rate_name == charge["rate"]
+            assert component.price_usd == rates.DULLES_TOLL_ROAD_RATES[charge["rate"]]
             checked += 1
 
     assert checked == 175
@@ -248,7 +236,7 @@ def test_dtr_handoff_is_a_ramp_charge(route_key: str) -> None:
         datetime(2026, 8, 17, 12, tzinfo=_EASTERN),
     )
 
-    assert component.price_usd == Decimal("2.00")
+    assert component.price_usd == rates.DULLES_TOLL_ROAD_RATES["ramp"]
     assert component.published_schedule.rate_name == "ramp"
 
 

@@ -87,9 +87,10 @@
     "v2/agent/toll_agent.py": "cfb183b923d2865bd5a451728f5effef1b2b96eebe061cac64ae77f8876dce40",
     "v2/agent_tools/contract-manifest.json": "b606b2d33c6f89887b561e7d0d6855d0ae964ac7185a52055645bcdafb8f194f",
     "v2/agent_tools/currency.py": "09a6325499e46ef0eca57ac3dd2cebedd460cf6937ceb48860c58eb1ea238710",
-    "v2/agent_tools/current_price_domain.py": "c65202bb984299f793617416b5d3f6a5611a39512013cb4f0545c45e41c53cc7",
-    "v2/agent_tools/get_annual_toll_ballpark.py": "510ced8f159a913d5f49c9f55211be3615aa5c419d3418e6a9571d087544a493",
+    "v2/agent_tools/current_price_domain.py": "128b5b648de0db74a634803dc5d8ba89cf2e5a52c30f5ccb066fbf1c5fabc0dc",
+    "v2/agent_tools/get_annual_toll_ballpark.py": "ed6a9c6d1298161d7495f57b511713b4c4241240ba01891e5935773f1d252b1b",
     "v2/agent_tools/get_current_toll_price.py": "03560678deb79a8665b47de80793e744a6072419f09e4ec95401019ab23befcc",
+    "v2/agent_tools/rates.py": "64f1b0f383e21209a3ad284f116fb5bf7df2c01629c28926f5dd4aac882efc12",
     "v2/agent_tools/validate_toll_route.py": "118265410bb42c0a52a854afd4ffac5340606bb2f15b59623d65801c8564254e",
     "v2/analytics/agent_registry.ndjson": "1e3f6acf2afa3e887a6baa0631837dec28e6384d6026cb1f3d111413426c48ec",
     "v2/db/analysis.sql": "bc348c18e81ac9015f919efa731c6edb85b7cc15e85d335aac3bcb56ba0849ca",
@@ -190,7 +191,7 @@
     "v2/uv.lock": "25eca8a94dcf505ea40763bc8310a7cdec2bc8da5d315b88e4bff5907613ebf9"
   },
   "packages": {
-    "agentcore.zip": "69da64fc3f6ad66a886b107444eb97c0870b8fb14d0b6a651b094fd8f1179435",
+    "agentcore.zip": "ec24acd60bd0941848fff4c3a5755d1dcdd3623048a22edfdf8052b08ac4e9f6",
     "chat-proxy.zip": "66150b47286b9ee0d8a8d1257c00aa589f26be41ce81c6cd10a1da2b9bd65332",
     "loader.zip": "8cc20381b24f19011e33c13aa037450e93eb3c20a1feadbbf2d88749bb17aaf6",
     "publisher.zip": "acd0e46af7b877b8451a7bca1301ac0e5dc2f19bdde4350c86a884a0b67e98da"
