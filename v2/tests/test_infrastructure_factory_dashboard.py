@@ -38,6 +38,7 @@ def test_ingest_writes_and_web_reads_the_sandbox_database_privately(
         "DB_NAME": "factory_sandbox",
         "DB_WRITER": "factory_sandbox",
         "ADMIN_KEY_PARAMETER": "/nova-toll/factory/anthropic-admin-key",
+        "API_KEY_PARAMETER": "/nova-toll/factory/anthropic-dashboard-api-key",
     }
     assert web_env["variables"] == {
         "DB_HOST": "db.example",
