@@ -173,6 +173,11 @@ resource "anthropic_beta_agent" "factory" {
   )
 }
 
+moved {
+  from = anthropic_beta_agent.factory["rate-check"]
+  to   = anthropic_beta_agent.factory["rate-check-dtr"]
+}
+
 resource "anthropic_beta_environment" "factory" {
   for_each = local.environments
 
