@@ -1148,7 +1148,7 @@ def test_each_source_has_its_own_checker_and_a_quiet_month_needs_no_review(
     assert f"## Rules for this source\n\n{rules}" in kickoff["description"]
     file, _, symbol = path.partition(":")
     assert f"\n{symbol} = " in (dispatch.FACTORY.parent / file).read_text()
-    assert client.updated == [("sesn_1", {"outcome": "satisfied", "issues": ""})]
+    assert client.updated == [("sesn_1", {"outcome": "satisfied"})]
     assert github.posted == [] and github.labeled == []
 
 
@@ -1173,7 +1173,10 @@ def test_an_approved_rate_issue_is_handed_to_the_workflow_and_labeled_by_nobody(
     assert rules and rules in checker["initial_events"][0]["description"]
     ((number, comment, token),) = github.posted
     assert (number, token) == (42, "ghs_app") and "verdict: `approve`" in comment
-    assert client.updated[-1] == ("sesn_review_2", {"outcome": "approve"})
+    assert client.updated == [
+        ("sesn_1", {"outcome": "satisfied", "issues": "42"}),
+        ("sesn_review_2", {"outcome": "approve"}),
+    ]
     assert outputs.read_text().endswith("approved=42\n")
     assert github.labeled == [] and client.sent == []
 

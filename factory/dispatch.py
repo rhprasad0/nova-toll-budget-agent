@@ -1138,12 +1138,8 @@ def file_issues(
         for found in github.issues_by(author)
         if found["number"] not in before
     )
-    record(
-        client,
-        session_id,
-        outcome=rubric,
-        issues=",".join(str(number) for number in filed),
-    )
+    issues = {"issues": ",".join(map(str, filed))} if filed else {}
+    record(client, session_id, outcome=rubric, **issues)
     return session, idle, session_id, rubric, filed
 
 
