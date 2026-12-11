@@ -694,6 +694,14 @@ def record(client: Sdk, session_id: str, **metadata: str) -> None:
         )
 
 
+def archive(client: Sdk, *session_ids: str) -> None:
+    for session_id in session_ids:
+        try:
+            client.beta.sessions.archive(session_id)
+        except importlib.import_module("anthropic").APIError as error:
+            print(f"::warning::could not archive session {session_id}: {error}")
+
+
 def grade(client: Sdk, session_id: str) -> Sdk:
     events = client.beta.sessions.events.list(
         session_id, types=["span.outcome_evaluation_end"], order="desc", limit=1
@@ -806,6 +814,7 @@ def report(
     amounts = [cents(run.client.beta.sessions.retrieve(s)) for s in sessions]
     rubric = graded.result if graded else "not graded"
     record(run.client, run.session_id, outcome=result)
+    archive(run.client, *sessions)
     used = f" · reviews: {len(reviews)} of {REVIEW_ROUNDS}" if reviews else ""
     lines = [
         f"The factory's session {session_link(run.session_id)} {status}.",
@@ -881,6 +890,7 @@ def watch(run: Run, review_budget_cents: int) -> str:
     session, idle = run.wait(run.session_id, None)
     if session is None:
         interrupt(run.client, run.session_id)
+        archive(run.client, run.session_id)
         waited = round((run.clock.monotonic() - started) / 60)
         return f"The factory interrupted session {session_link(run.session_id)} after {waited} minutes.\n\nOutcome: **blocked**"
     stop = idle.stop_reason.type if idle else "terminated"
@@ -1135,6 +1145,7 @@ def file_issues(
     )
     if session is None:
         interrupt(client, session_id)
+        archive(client, session_id)
         raise SystemExit(f"The {name} session {session_id} timed out.")
     graded = grade(client, session_id)
     rubric = graded.result if graded else "not graded"
@@ -1174,6 +1185,7 @@ def run_triage(
         minutes=minutes,
         clock=clock,
     )
+    archive(client, session_id)
     if rubric != "satisfied" or len(filed) != 1:
         raise SystemExit(
             f"The bug finder session {session_id} ended with rubric {rubric!r} and "
@@ -1215,6 +1227,7 @@ def run_filer(
         minutes=minutes,
         clock=clock,
     )
+    archive(client, session_id)
     summarize_filing(name, session, session_id, rubric, filed)
     return filed
 
@@ -1268,78 +1281,90 @@ def run_rate_check(
         clock=clock,
         metadata={"source": source},
     )
-    summarize_filing(name, session, session_id, rubric, filed)
-    if not filed:
-        return None
-    if len(filed) > 1:
-        raise SystemExit(f"The {name} filed {filed}; review takes one issue.")
-    (issue,) = filed
-    deadline = clock.monotonic() + minutes * 60
-    for round_number in range(1, REVIEW_ROUNDS + 1):
-        tokens.refresh()
-        reviewer = create_session(
-            client=client,
-            lock=lock,
-            agent_key=REPOS[repo]["rate_review"],
-            environment="read",
-            repo=repo,
-            issue=issue,
-            budget_cents=review_budget_cents,
-            initial_events=[text_event(rate_review_request(repo, issue, source))],
-            metadata={"source": source},
-        )
-        link = session_link(reviewer)
-        reviewed, review_idle = wait_for_idle(
-            client=client,
-            tokens=tokens,
-            session_id=reviewer,
-            after=None,
-            deadline=deadline,
-            clock=clock,
-        )
-        if reviewed is None:
-            interrupt(client, reviewer)
-            raise SystemExit(f"Review session {reviewer} of #{issue} timed out.")
-        if review_idle is None or review_idle.stop_reason.type != "end_turn":
-            raise SystemExit(f"Review session {reviewer} of #{issue} stopped early.")
-        verdict = final_message(client, reviewer)
-        decision = verdict_of(verdict)
-        record(client, reviewer, outcome=(decision or "no verdict").lower())
-        github.comment(
-            issue,
-            f"Rate review {round_number} of {REVIEW_ROUNDS}: session {link} · "
-            f"verdict: `{(decision or 'none').lower()}`\n\n<details><summary>"
-            f"Reviewer's report</summary>\n\n{clip(verdict)}\n\n</details>",
-            tokens.refresh(),
-        )
-        if decision == APPROVE:
-            summarize(f"Review session {link} approved #{issue}.")
-            write_outputs(approved=str(issue))
-            return issue
-        if decision != CHANGES:
-            raise SystemExit(f"Review session {reviewer} of #{issue} gave no verdict.")
-        if round_number == REVIEW_ROUNDS:
-            raise SystemExit(
-                f"#{issue} still had findings after {REVIEW_ROUNDS} reviews; "
-                "nothing was built."
+    try:
+        summarize_filing(name, session, session_id, rubric, filed)
+        if not filed:
+            return None
+        if len(filed) > 1:
+            raise SystemExit(f"The {name} filed {filed}; review takes one issue.")
+        (issue,) = filed
+        deadline = clock.monotonic() + minutes * 60
+        for round_number in range(1, REVIEW_ROUNDS + 1):
+            tokens.refresh()
+            reviewer = create_session(
+                client=client,
+                lock=lock,
+                agent_key=REPOS[repo]["rate_review"],
+                environment="read",
+                repo=repo,
+                issue=issue,
+                budget_cents=review_budget_cents,
+                initial_events=[text_event(rate_review_request(repo, issue, source))],
+                metadata={"source": source},
             )
-        tokens.refresh()
-        client.beta.sessions.events.send(
-            session_id, events=[text_event(rate_review_findings(verdict))]
-        )
-        session, idle = wait_for_idle(
-            client=client,
-            tokens=tokens,
-            session_id=session_id,
-            after=idle.id if idle else None,
-            deadline=deadline,
-            clock=clock,
-        )
-        if session is None or idle is None or idle.stop_reason.type != "end_turn":
-            if session is None:
-                interrupt(client, session_id)
-            raise SystemExit(f"The {name} did not finish revising #{issue}.")
-    return None
+            link = session_link(reviewer)
+            try:
+                reviewed, review_idle = wait_for_idle(
+                    client=client,
+                    tokens=tokens,
+                    session_id=reviewer,
+                    after=None,
+                    deadline=deadline,
+                    clock=clock,
+                )
+                if reviewed is None:
+                    interrupt(client, reviewer)
+                    raise SystemExit(
+                        f"Review session {reviewer} of #{issue} timed out."
+                    )
+                if review_idle is None or review_idle.stop_reason.type != "end_turn":
+                    raise SystemExit(
+                        f"Review session {reviewer} of #{issue} stopped early."
+                    )
+                verdict = final_message(client, reviewer)
+            finally:
+                archive(client, reviewer)
+            decision = verdict_of(verdict)
+            record(client, reviewer, outcome=(decision or "no verdict").lower())
+            github.comment(
+                issue,
+                f"Rate review {round_number} of {REVIEW_ROUNDS}: session {link} · "
+                f"verdict: `{(decision or 'none').lower()}`\n\n<details><summary>"
+                f"Reviewer's report</summary>\n\n{clip(verdict)}\n\n</details>",
+                tokens.refresh(),
+            )
+            if decision == APPROVE:
+                summarize(f"Review session {link} approved #{issue}.")
+                write_outputs(approved=str(issue))
+                return issue
+            if decision != CHANGES:
+                raise SystemExit(
+                    f"Review session {reviewer} of #{issue} gave no verdict."
+                )
+            if round_number == REVIEW_ROUNDS:
+                raise SystemExit(
+                    f"#{issue} still had findings after {REVIEW_ROUNDS} reviews; "
+                    "nothing was built."
+                )
+            tokens.refresh()
+            client.beta.sessions.events.send(
+                session_id, events=[text_event(rate_review_findings(verdict))]
+            )
+            session, idle = wait_for_idle(
+                client=client,
+                tokens=tokens,
+                session_id=session_id,
+                after=idle.id if idle else None,
+                deadline=deadline,
+                clock=clock,
+            )
+            if session is None or idle is None or idle.stop_reason.type != "end_turn":
+                if session is None:
+                    interrupt(client, session_id)
+                raise SystemExit(f"The {name} did not finish revising #{issue}.")
+        return None
+    finally:
+        archive(client, session_id)
 
 
 def github_identity_token() -> str:

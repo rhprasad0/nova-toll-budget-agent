@@ -113,11 +113,13 @@ class FakeClient:
         self.created_values: dict[str, str] = {}
         self.credential_updates: list[tuple[str, dict[str, Any]]] = []
         self.updated: list[tuple[str, dict[str, str]]] = []
+        self.archived: list[str] = []
         self.beta = ns(
             sessions=ns(
                 create=self.create,
                 retrieve=self.retrieve,
                 update=self.update,
+                archive=self.archived.append,
                 events=ns(list=self.events, send=self.send),
             ),
             vaults=ns(
@@ -580,6 +582,9 @@ def test_review_findings_go_back_until_the_third_reviewer_approves() -> None:
     ((_, body),) = github.opened
     assert body.startswith(f"{PR_BODY}\n\nReview: fixed at {'c' * 40}")
     assert findings[0] in body and findings[1] in body and github.ready == [801]
+    assert sorted(client.archived) == [
+        "sesn_1", "sesn_review_1", "sesn_review_2", "sesn_review_3",
+    ]  # fmt: skip
 
 
 def test_findings_still_open_after_three_reviews_leave_a_flawed_draft() -> None:
@@ -842,7 +847,7 @@ def test_a_build_still_reports_when_its_outcome_cannot_be_recorded() -> None:
     github = built(checks=[PASSING])
     client = FakeClient([phase("idle_1")])
 
-    def refuse(session_id: str, *, metadata: dict[str, str]) -> None:
+    def refuse(session_id: str, *, metadata: dict[str, str] | None = None) -> None:
         import anthropic
         import httpx
 
@@ -851,6 +856,7 @@ def test_a_build_still_reports_when_its_outcome_cannot_be_recorded() -> None:
         )
 
     client.beta.sessions.update = refuse
+    client.beta.sessions.archive = refuse
     assert "Outcome: **success**" in watch(client, github)
 
 
@@ -867,7 +873,7 @@ def test_a_feedback_round_that_stops_early_is_blocked() -> None:
 def test_a_session_that_goes_silent_is_interrupted_long_before_the_deadline() -> None:
     client = FakeClient([phase(None, status="running")], silent=True)
     report = watch(client, FakeGitHub())
-    assert client.interrupted == ["sesn_1"]
+    assert client.interrupted == client.archived == ["sesn_1"]
     assert "after 15 minutes" in report and "Outcome: **blocked**" in report
 
 
@@ -1035,6 +1041,7 @@ def test_triage_runs_the_bug_finder_on_the_failure_and_hands_its_one_new_issue_t
         "lab_bugfinder", "lab_read", ["lab_vault"],
     )  # fmt: skip
     assert created["metadata"] == {"repo": LAB, "role": "bug-finder"}
+    assert client.archived == ["sesn_1"]
     assert created["budget"]["max_list_cost"]["amount"] == "500"
     (kickoff,) = created["initial_events"]
     assert kickoff["type"] == "user.define_outcome" and kickoff["max_iterations"] == 2
@@ -1069,7 +1076,8 @@ def test_a_triage_that_times_out_is_interrupted_and_labels_nothing() -> None:
     client, github = FakeClient([phase(None, status="running")]), FakeGitHub()
     with pytest.raises(SystemExit, match="timed out"):
         triage(client, github)
-    assert client.interrupted == ["sesn_1"] and github.labeled == []
+    assert client.interrupted == client.archived == ["sesn_1"]
+    assert github.labeled == []
 
 
 TRIAGE_LOCK = {
@@ -1111,7 +1119,7 @@ def test_log_triage_files_any_number_of_issues_and_labels_none(
     rubric = (dispatch.FACTORY / "rubrics/log-triage.md").read_text()
     assert kickoff["rubric"] == {"type": "text", "content": rubric}
     assert '```json\n{"errors": []}\n```' in kickoff["description"]
-    assert github.labeled == []
+    assert github.labeled == [] and client.archived == ["sesn_1"]
 
 
 def test_a_log_triage_that_misses_its_rubric_fails_and_names_what_it_filed() -> None:
@@ -1166,6 +1174,7 @@ def test_each_source_has_its_own_checker_and_a_quiet_month_needs_no_review(
     assert f"\n{symbol} = " in (dispatch.FACTORY.parent / file).read_text()
     assert client.updated == [("sesn_1", {"outcome": "satisfied"})]
     assert github.posted == [] and github.labeled == []
+    assert client.archived == ["sesn_1"]
 
 
 def test_an_approved_rate_issue_is_handed_to_the_workflow_and_labeled_by_nobody(
@@ -1209,6 +1218,7 @@ def test_review_findings_go_back_to_the_checker_before_a_fresh_reviewer_approves
     assert rate_check(client, github) == 42
     ((session, text),) = client.sent
     assert session == "sesn_1" and "81.2 cents" in text and "issue_write" in text
+    assert client.archived == ["sesn_review_2", "sesn_review_3", "sesn_1"]
     assert [c["agent"] for c in client.created] == [
         "toll_ratecheckaaa",
         *["toll_ratereview"] * 2,
@@ -1237,6 +1247,10 @@ def test_findings_left_after_every_review_build_nothing(
         rate_check(client, github)
     assert len(client.sent) == rounds - 1
     assert "approved=" not in outputs.read_text()
+    assert client.archived == [
+        *(f"sesn_review_{n}" for n in range(2, rounds + 2)),
+        "sesn_1",
+    ]
 
 
 @pytest.mark.parametrize(
