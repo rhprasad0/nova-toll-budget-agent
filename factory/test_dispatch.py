@@ -838,6 +838,22 @@ def test_watch_waits_until_every_required_check_reports() -> None:
     assert client.updated == [("sesn_1", {"outcome": "success"})]
 
 
+def test_a_build_still_reports_when_its_outcome_cannot_be_recorded() -> None:
+    github = built(checks=[PASSING])
+    client = FakeClient([phase("idle_1")])
+
+    def refuse(session_id: str, *, metadata: dict[str, str]) -> None:
+        import anthropic
+        import httpx
+
+        raise anthropic.APIConnectionError(
+            request=httpx.Request("POST", "https://api.anthropic.com/v1/sessions")
+        )
+
+    client.beta.sessions.update = refuse
+    assert "Outcome: **success**" in watch(client, github)
+
+
 def test_a_feedback_round_that_stops_early_is_blocked() -> None:
     github = built(checks=[failing("v2-loader")])
     client = FakeClient([phase("idle_1"), phase("idle_2", stop="retries_exhausted")])

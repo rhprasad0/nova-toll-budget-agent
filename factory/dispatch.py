@@ -686,7 +686,12 @@ def final_message(client: Sdk, session_id: str) -> str:
 
 
 def record(client: Sdk, session_id: str, **metadata: str) -> None:
-    client.beta.sessions.update(session_id, metadata=metadata)
+    try:
+        client.beta.sessions.update(session_id, metadata=metadata)
+    except importlib.import_module("anthropic").APIError as error:
+        print(
+            f"::warning::could not record {metadata} on session {session_id}: {error}"
+        )
 
 
 def grade(client: Sdk, session_id: str) -> Sdk:
