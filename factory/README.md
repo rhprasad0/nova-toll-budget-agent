@@ -25,7 +25,7 @@ flowchart TB
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Dispatcher | [`dispatch.py`](dispatch.py), run by [`factory-dispatch.yml`](../.github/workflows/factory-dispatch.yml) | Admits the issue, starts the worker session, waits for it, runs up to three review rounds, opens the pull request, runs CI feedback rounds, and posts the outcome on the issue. |
+| Dispatcher | [`dispatch.py`](dispatch.py), run by [`factory-dispatch.yml`](../.github/workflows/factory-dispatch.yml) | Admits the issue, starts the worker session, waits for it, runs up to three review rounds, opens the pull request, runs CI feedback rounds, posts the outcome on the issue, and archives every session it is done with, which stops its sandbox container. |
 | Worker | [`agents/worker.md`](agents/worker.md) | Writes a failing end-to-end test, makes the change, runs what the sandbox can of CI, pushes a branch, and returns the pull request body. chaos-lab's is [`agents/chaos-lab-worker.md`](agents/chaos-lab-worker.md). |
 | Rubric | [`rubrics/worker.md`](rubrics/worker.md) | What the grader checks before review; chaos-lab's is [`rubrics/chaos-lab-worker.md`](rubrics/chaos-lab-worker.md). |
 | Reviewer | [`agents/reviewer.md`](agents/reviewer.md) | Checks the branch against the issue and `CLAUDE.md` from a session that has not seen the worker's reasoning; reports `APPROVE`, `CHANGES REQUESTED` or `BLOCKED` and changes nothing. chaos-lab's is [`agents/chaos-lab-reviewer.md`](agents/chaos-lab-reviewer.md). |
