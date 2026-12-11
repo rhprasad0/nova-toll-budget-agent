@@ -128,8 +128,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -140,8 +139,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -152,8 +150,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -164,8 +161,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -176,8 +172,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -194,8 +189,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 16 - SR 7 (Leesburg Pike)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -206,13 +200,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -223,8 +215,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -235,8 +226,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -247,8 +237,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -259,13 +248,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -276,13 +263,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -293,13 +278,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -310,13 +293,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -327,8 +308,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -339,13 +319,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 16 - SR 7 (Leesburg Pike)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -356,18 +334,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -378,13 +353,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -395,13 +368,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -412,8 +383,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -424,13 +394,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -441,13 +409,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -458,13 +424,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -475,13 +439,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -492,8 +454,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -504,13 +465,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 16 - SR 7 (Leesburg Pike)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -521,18 +480,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -543,13 +499,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -560,13 +514,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -577,8 +529,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -589,13 +540,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -606,13 +555,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -623,13 +570,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -640,13 +585,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -657,8 +600,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -669,13 +611,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 16 - SR 7 (Leesburg Pike)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -686,18 +626,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -708,13 +645,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -725,13 +660,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -742,8 +675,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -754,13 +686,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -771,13 +701,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -788,13 +716,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -805,13 +731,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -822,8 +746,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -834,13 +757,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 16 - SR 7 (Leesburg Pike)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -851,18 +772,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -873,13 +791,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -890,13 +806,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -907,8 +821,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -919,13 +832,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -936,13 +847,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -953,13 +862,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -970,13 +877,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -987,8 +892,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -999,13 +903,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Exit ramp at Exit 16 - SR 7 (Leesburg Pike)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -1016,18 +918,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -1038,13 +937,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -1055,13 +952,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -1078,8 +973,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1090,8 +984,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1102,8 +995,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1114,8 +1006,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1126,8 +1017,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1138,8 +1028,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 16 - SR 7 (Leesburg Pike)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -1150,13 +1039,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -1167,8 +1054,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -1179,8 +1065,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -1197,8 +1082,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1209,8 +1093,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1221,8 +1104,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1233,8 +1115,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1245,8 +1126,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1263,13 +1143,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -1280,8 +1158,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -1292,8 +1169,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "EB",
@@ -1304,13 +1180,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1321,18 +1195,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1343,18 +1214,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1365,18 +1233,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1387,18 +1252,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1409,18 +1271,15 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1431,13 +1290,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1448,13 +1305,11 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     },
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1465,8 +1320,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -1477,8 +1331,7 @@
    "charges": [
     {
      "label": "Entrance ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "EB",
@@ -1489,8 +1342,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1501,13 +1353,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1518,13 +1368,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1535,13 +1383,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1552,13 +1398,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1569,13 +1413,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1586,8 +1428,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1598,8 +1439,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1610,8 +1450,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1628,8 +1467,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1640,13 +1478,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 10 - SR 657",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1657,13 +1493,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 11 - SR 286 (Fairfax County Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1674,13 +1508,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 12 - SR 602 (Reston Pkwy)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1691,13 +1523,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 13 - SR 828 (Wiehle Ave)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1708,13 +1538,11 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     },
     {
      "label": "Exit ramp at Exit 14 - SR 674 (Hunter Mill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1725,8 +1553,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1737,8 +1564,7 @@
    "charges": [
     {
      "label": "Mainline plaza",
-     "price_off_peak_usd": "4.00",
-     "price_peak_usd": "4.00"
+     "rate": "mainline_plaza"
     }
    ],
    "direction": "WB",
@@ -1749,8 +1575,7 @@
    "charges": [
     {
      "label": "Exit ramp at Exit 17 - SR 684 (Spring Hill Rd)",
-     "price_off_peak_usd": "2.00",
-     "price_peak_usd": "2.00"
+     "rate": "ramp"
     }
    ],
    "direction": "WB",
@@ -1763,7 +1588,5 @@
    "entry": "66",
    "exit": "1819"
   }
- ],
- "retrieved_at": "2026-07-26",
- "source_url": "https://www.dullestollroad.com/toll-rates-electronic-payment-and-pay-plate"
+ ]
 }

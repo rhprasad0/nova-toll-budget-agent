@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from agent_tools import rates
 from oracle import build_oracle_data as oracle_builder
 from oracle.build_oracle_data import (
     build_connections,
@@ -153,6 +154,10 @@ def test_source_metadata_retains_future_pricing_keys() -> None:
     assert greenway.source_metadata["source_pair"]["charges"]
 
 
+def _greenway(plaza: str, period: str) -> str:
+    return str(rates.DULLES_GREENWAY_RATES[(plaza, period)])
+
+
 def test_greenway_and_dtr_pricing_metadata_stays_discrete() -> None:
     connections = build_connections(build_points())
 
@@ -165,8 +170,8 @@ def test_greenway_and_dtr_pricing_metadata_stays_discrete() -> None:
         if charges == [
             {
                 "label": "Mainline plaza",
-                "price_off_peak_usd": "5.25",
-                "price_peak_usd": "5.80",
+                "price_off_peak_usd": _greenway("mainline_plaza", "off_peak"),
+                "price_peak_usd": _greenway("mainline_plaza", "peak"),
             }
         ]:
             mainline_charges += 1
@@ -176,8 +181,8 @@ def test_greenway_and_dtr_pricing_metadata_stays_discrete() -> None:
     ] == [
         {
             "label": "Secondary plaza",
-            "price_off_peak_usd": "4.55",
-            "price_peak_usd": "5.10",
+            "price_off_peak_usd": _greenway("secondary_plaza", "off_peak"),
+            "price_peak_usd": _greenway("secondary_plaza", "peak"),
         }
     ]
 
@@ -190,8 +195,8 @@ def test_greenway_and_dtr_pricing_metadata_stays_discrete() -> None:
             "pricing_facility": "dtr",
             "pricing_charge": {
                 "label": "Dulles Toll Road connection",
-                "price_off_peak_usd": "2.00",
-                "price_peak_usd": "2.00",
+                "price_off_peak_usd": str(rates.DULLES_TOLL_ROAD_RATES["ramp"]),
+                "price_peak_usd": str(rates.DULLES_TOLL_ROAD_RATES["ramp"]),
             },
         }
 

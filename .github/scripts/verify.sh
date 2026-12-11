@@ -69,7 +69,7 @@ package_digests() {
 quick_checks() {
   step uv run --locked python scripts/check_tool_contract_versions.py "$base"
   step uv run --locked python -m scripts.check_agent_contract_versions "$base"
-  step uv run --locked python oracle/build_oracle_data.py --check
+  step uv run --locked python -m oracle.build_oracle_data --check
 }
 
 quick() (

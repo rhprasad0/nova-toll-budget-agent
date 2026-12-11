@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal, Protocol, Self, cast
 from zoneinfo import ZoneInfo
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -20,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from agent_tools import rates
 from agent_tools import validate_toll_route as route_validation
 
 logger = logging.getLogger(__name__)
@@ -27,24 +29,6 @@ logger = logging.getLogger(__name__)
 _SAFE_ERROR = "Unable to get the current toll price. Reference: {tool_use_id}."
 _EASTERN = ZoneInfo("America/New_York")
 _METHOD = "latest_complete_current_facility_prices"
-_GREENWAY_SCHEDULE_ID = "dulles_greenway_toll_calculator_2026-08-04"
-_GREENWAY_SOURCE_URL = "https://www.dullesgreenway.com/toll-calculator/"
-_GREENWAY_RETRIEVED_AT = date(2026, 8, 4)
-_GREENWAY_RATES = {
-    ("secondary_plaza", "off_peak"): Decimal("4.55"),
-    ("secondary_plaza", "peak"): Decimal("5.10"),
-    ("mainline_plaza", "off_peak"): Decimal("5.25"),
-    ("mainline_plaza", "peak"): Decimal("5.80"),
-}
-_DTR_SCHEDULE_ID = "dulles_toll_road_2023_rates"
-_DTR_SOURCE_URL = (
-    "https://www.dullestollroad.com/toll-rates-electronic-payment-and-pay-plate"
-)
-_DTR_RETRIEVED_AT = date(2026, 7, 26)
-_DTR_RATES = {
-    "ramp": Decimal("2.00"),
-    "mainline_plaza": Decimal("4.00"),
-}
 _I66_SCHEDULE_ID = "vdot_i66_inside_beltway_2026-08-10"
 _I66_SOURCE_URL = (
     "https://www.vdot.virginia.gov/projects/major-projects/66expresslanes/faqs/"
@@ -104,6 +88,15 @@ class _Model(BaseModel):
 
 
 # The model misreads ISO offsets as arithmetic, so the tool supplies display times.
+def pinned(expected: str) -> tuple[Any, ...]:
+    def check(value: str) -> str:
+        if value != expected:
+            raise ValueError(f"expected {expected!r}")
+        return value
+
+    return Field(json_schema_extra={"const": expected}), AfterValidator(check)
+
+
 def _eastern_clock(value: datetime) -> str:
     return value.astimezone(_EASTERN).strftime("%-I:%M %p %Z")
 
@@ -234,9 +227,9 @@ class _OperationError(_Model):
 
 
 class _PublishedSchedule(_Model):
-    schedule_id: Literal["dulles_greenway_toll_calculator_2026-08-04"]
+    schedule_id: Annotated[str, *pinned(rates.DULLES_GREENWAY_SCHEDULE_ID)]
     rate_name: Literal["secondary_plaza", "mainline_plaza"]
-    source_url: Literal["https://www.dullesgreenway.com/toll-calculator/"]
+    source_url: Annotated[str, *pinned(rates.DULLES_GREENWAY_SOURCE_URL)]
     retrieved_at: date
 
 
@@ -252,11 +245,9 @@ class _GreenwayComponent(_Model):
 
 
 class _DtrPublishedSchedule(_Model):
-    schedule_id: Literal["dulles_toll_road_2023_rates"]
+    schedule_id: Annotated[str, *pinned(rates.DULLES_TOLL_ROAD_SCHEDULE_ID)]
     rate_name: Literal["ramp", "mainline_plaza"]
-    source_url: Literal[
-        "https://www.dullestollroad.com/toll-rates-electronic-payment-and-pay-plate"
-    ]
+    source_url: Annotated[str, *pinned(rates.DULLES_TOLL_ROAD_SOURCE_URL)]
     retrieved_at: date
 
 
@@ -1065,17 +1056,17 @@ def price_greenway_leg(
 
     return _GreenwayComponent(
         route_step_id=leg.route_step_id,
-        price_usd=_GREENWAY_RATES[(rate_name, rate_period)],
+        price_usd=rates.DULLES_GREENWAY_RATES[(rate_name, rate_period)],
         source_kind="schedule_derived",
         pricing_method="published_schedule",
         facility="greenway",
         component_evaluated_at=local_time,
         rate_period=rate_period,
         published_schedule=_PublishedSchedule(
-            schedule_id=_GREENWAY_SCHEDULE_ID,
+            schedule_id=rates.DULLES_GREENWAY_SCHEDULE_ID,
             rate_name=rate_name,
-            source_url=_GREENWAY_SOURCE_URL,
-            retrieved_at=_GREENWAY_RETRIEVED_AT,
+            source_url=rates.DULLES_GREENWAY_SOURCE_URL,
+            retrieved_at=rates.DULLES_GREENWAY_RETRIEVED_AT,
         ),
     )
 
@@ -1150,16 +1141,16 @@ def price_dtr_leg(
     local_time = evaluated_at.astimezone(_EASTERN)
     return _DtrComponent(
         route_step_id=leg.route_step_id,
-        price_usd=_DTR_RATES[rate_name],
+        price_usd=rates.DULLES_TOLL_ROAD_RATES[rate_name],
         source_kind="schedule_derived",
         pricing_method="published_schedule",
         facility="dtr",
         component_evaluated_at=local_time,
         published_schedule=_DtrPublishedSchedule(
-            schedule_id=_DTR_SCHEDULE_ID,
+            schedule_id=rates.DULLES_TOLL_ROAD_SCHEDULE_ID,
             rate_name=rate_name,
-            source_url=_DTR_SOURCE_URL,
-            retrieved_at=_DTR_RETRIEVED_AT,
+            source_url=rates.DULLES_TOLL_ROAD_SOURCE_URL,
+            retrieved_at=rates.DULLES_TOLL_ROAD_RETRIEVED_AT,
         ),
     )
 

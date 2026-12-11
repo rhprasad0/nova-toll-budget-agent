@@ -195,15 +195,15 @@ LABEL = "factory"
 RATE_SOURCES = {
     "dulles-toll-road": (
         "the Dulles Toll Road's fixed toll rates",
-        "v2/oracle/sources/dulles_toll_road.json",
+        "v2/agent_tools/rates.py:DULLES_TOLL_ROAD_RATES",
     ),
     "dulles-greenway": (
         "the Dulles Greenway's toll rates",
-        "v2/oracle/sources/dulles_greenway.json",
+        "v2/agent_tools/rates.py:DULLES_GREENWAY_RATES",
     ),
     "aaa": (
         "AAA's Your Driving Costs estimate of the cost per mile to drive a new vehicle",
-        "v2/agent_tools/get_annual_toll_ballpark.py:_VEHICLE_COST_PER_MILE",
+        "v2/agent_tools/rates.py:VEHICLE_COST_PER_MILE_USD",
     ),
 }
 CLOSING = re.compile(

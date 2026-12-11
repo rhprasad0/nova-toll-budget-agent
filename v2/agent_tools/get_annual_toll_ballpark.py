@@ -22,6 +22,7 @@ from strands import tool  # pyright: ignore[reportUnknownVariableType]
 from strands.types.tools import ToolContext, ToolResult, ToolSpec
 
 from agent_tools import current_price_domain as current_pricing
+from agent_tools import rates
 from agent_tools import validate_toll_route as route_validation
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,6 @@ _WEEKDAYS = (
     "saturday",
     "sunday",
 )
-_VEHICLE_COST_PER_MILE = Decimal("0.685")
 _TAX_FRACTION = "1/3"
 
 type _Weekday = Literal[
@@ -457,7 +457,9 @@ class _SummaryRow(_Model):
 
 class _Assumptions(_Model):
     estimated_tax_fraction: Literal["1/3"]
-    vehicle_cost_per_mile_usd: Literal["0.685"]
+    vehicle_cost_per_mile_usd: Annotated[
+        str, *current_pricing.pinned(str(rates.VEHICLE_COST_PER_MILE_USD))
+    ]
     distance_method: Literal["straight_line_priced_facility_legs"]
     scope: Literal["tolled_portions_only"]
 
@@ -778,11 +780,13 @@ def _financial_context(
     gross = request.gross_annual_income()
     estimated_tax = _round_usd(gross / Decimal(3))
     daily_miles = _round_miles(daily_distance_miles)
-    daily_vehicle_cost = _round_usd(daily_distance_miles * _VEHICLE_COST_PER_MILE)
+    daily_vehicle_cost = _round_usd(
+        daily_distance_miles * rates.VEHICLE_COST_PER_MILE_USD
+    )
     return (
         _Assumptions(
             estimated_tax_fraction=_TAX_FRACTION,
-            vehicle_cost_per_mile_usd="0.685",
+            vehicle_cost_per_mile_usd=str(rates.VEHICLE_COST_PER_MILE_USD),
             distance_method="straight_line_priced_facility_legs",
             scope="tolled_portions_only",
         ),
@@ -801,7 +805,7 @@ def _financial_context(
             daily_usd=daily_vehicle_cost,
             annual_usd=_round_usd(
                 daily_distance_miles
-                * _VEHICLE_COST_PER_MILE
+                * rates.VEHICLE_COST_PER_MILE_USD
                 * request.planned_annual_commute_days
             ),
         ),
