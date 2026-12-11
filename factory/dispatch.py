@@ -1322,10 +1322,10 @@ def run_rate_check(
                         f"Review session {reviewer} of #{issue} stopped early."
                     )
                 verdict = final_message(client, reviewer)
+                decision = verdict_of(verdict)
+                record(client, reviewer, outcome=(decision or "no verdict").lower())
             finally:
                 archive(client, reviewer)
-            decision = verdict_of(verdict)
-            record(client, reviewer, outcome=(decision or "no verdict").lower())
             github.comment(
                 issue,
                 f"Rate review {round_number} of {REVIEW_ROUNDS}: session {link} · "
