@@ -112,10 +112,12 @@ class FakeClient:
         self.credentials: list[Any] = []
         self.created_values: dict[str, str] = {}
         self.credential_updates: list[tuple[str, dict[str, Any]]] = []
+        self.updated: list[tuple[str, dict[str, str]]] = []
         self.beta = ns(
             sessions=ns(
                 create=self.create,
                 retrieve=self.retrieve,
+                update=self.update,
                 events=ns(list=self.events, send=self.send),
             ),
             vaults=ns(
@@ -130,12 +132,15 @@ class FakeClient:
 
     def create(self, **kwargs: Sdk) -> Sdk:
         self.created.append(kwargs)
-        if kwargs["agent"] != "agent_review":
+        if kwargs["agent"] not in ("agent_review", "toll_ratereview"):
             return ns(id="sesn_1")
         session_id = f"sesn_review_{len(self.created)}"
         self.phases[session_id] = list(self.review)
         self.messages[session_id] = self.verdicts.pop(0)
         return ns(id=session_id)
+
+    def update(self, session_id: str, *, metadata: dict[str, str]) -> None:
+        self.updated.append((session_id, metadata))
 
     def retrieve(self, session_id: str) -> Sdk:
         phases = self.phases[session_id]
@@ -827,8 +832,26 @@ def test_lock_keys_name_terraform_resources_and_rubrics_name_files() -> None:
 
 def test_watch_waits_until_every_required_check_reports() -> None:
     github = built(checks=[[check("v2-loader", "pass")], PASSING])
-    report = watch(FakeClient([phase("idle_1")]), github)
+    client = FakeClient([phase("idle_1")])
+    report = watch(client, github)
     assert "Outcome: **success**" in report and github.polls == 2
+    assert client.updated == [("sesn_1", {"outcome": "success"})]
+
+
+def test_a_build_still_reports_when_its_outcome_cannot_be_recorded() -> None:
+    github = built(checks=[PASSING])
+    client = FakeClient([phase("idle_1")])
+
+    def refuse(session_id: str, *, metadata: dict[str, str]) -> None:
+        import anthropic
+        import httpx
+
+        raise anthropic.APIConnectionError(
+            request=httpx.Request("POST", "https://api.anthropic.com/v1/sessions")
+        )
+
+    client.beta.sessions.update = refuse
+    assert "Outcome: **success**" in watch(client, github)
 
 
 def test_a_feedback_round_that_stops_early_is_blocked() -> None:
@@ -1011,7 +1034,7 @@ def test_triage_runs_the_bug_finder_on_the_failure_and_hands_its_one_new_issue_t
     assert (created["agent"], created["environment_id"], created["vault_ids"]) == (
         "lab_bugfinder", "lab_read", ["lab_vault"],
     )  # fmt: skip
-    assert created["metadata"] == {"repo": LAB}
+    assert created["metadata"] == {"repo": LAB, "role": "bug-finder"}
     assert created["budget"]["max_list_cost"]["amount"] == "500"
     (kickoff,) = created["initial_events"]
     assert kickoff["type"] == "user.define_outcome" and kickoff["max_iterations"] == 2
@@ -1100,41 +1123,136 @@ def test_a_log_triage_that_misses_its_rubric_fails_and_names_what_it_filed() -> 
     assert github.labeled == []
 
 
-@pytest.mark.parametrize("source", dispatch.RATE_SOURCES)
-def test_rate_check_runs_the_rate_checker_on_one_source_and_labels_nothing(
-    source: str,
-) -> None:
-    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
-    github.authored = [filed(30), filed(30, 42)]
-    assert dispatch.run_filer(
+def rate_check(
+    client: FakeClient, github: FakeGitHub, source: str = "aaa"
+) -> int | None:
+    return dispatch.run_rate_check(
         client=client,
         github=github,
         tokens=FakeTokens(),
         lock=TRIAGE_LOCK,
         repo=REPO,
-        role="rate_check",
-        kickoff=dispatch.rate_check_kickoff(REPO, source),
+        source=source,
         factory_login=BOT,
         budget_cents=500,
+        review_budget_cents=300,
         minutes=40,
         clock=FakeClock(),  # type: ignore[arg-type]
-    ) == [42]
+    )
+
+
+@pytest.mark.parametrize("source", dispatch.RATE_SOURCES)
+def test_each_source_has_its_own_checker_and_a_quiet_month_needs_no_review(
+    source: str,
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.authored = [filed(30)]
+    assert rate_check(client, github, source) is None
     (created,) = client.created
+    role, rate, path = dispatch.RATE_SOURCES[source]
+    agent = dispatch.REPOS[REPO][role]
     assert (created["agent"], created["environment_id"]) == (
-        "toll_ratecheck",
+        f"toll_{role.replace('_', '')}",
         "toll_read",
     )
+    assert created["metadata"] == {"repo": REPO, "role": agent, "source": source}
     (kickoff,) = created["initial_events"]
     rubric = (dispatch.FACTORY / "rubrics/rate-check.md").read_text()
     assert kickoff["rubric"] == {"type": "text", "content": rubric}
-    rate, path = dispatch.RATE_SOURCES[source]
-    file, _, symbol = path.partition(":")
+    rules = (dispatch.FACTORY / "agents" / f"{agent}.md").read_text().strip()
     assert rate in kickoff["description"] and f"`{path}`" in kickoff["description"]
-    assert kickoff["description"].endswith(
-        "numbered #30 or lower existed before this session started and are not its work."
+    assert f"## Rules for this source\n\n{rules}" in kickoff["description"]
+    file, _, symbol = path.partition(":")
+    assert f"\n{symbol} = " in (dispatch.FACTORY.parent / file).read_text()
+    assert client.updated == [("sesn_1", {"outcome": "satisfied"})]
+    assert github.posted == [] and github.labeled == []
+
+
+def test_an_approved_rate_issue_is_handed_to_the_workflow_and_labeled_by_nobody(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outputs = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.authored = [filed(30), filed(30, 42)]
+    assert rate_check(client, github) == 42
+    checker, reviewer = client.created
+    assert reviewer["agent"] == "toll_ratereview"
+    assert reviewer["environment_id"] == "toll_read"
+    assert reviewer["metadata"] == {
+        "repo": REPO, "role": "rate-review", "issue": "42", "source": "aaa",
+    }  # fmt: skip
+    (request,) = reviewer["initial_events"]
+    assert request["type"] == "user.message"
+    assert "issue #42" in request["content"][0]["text"]
+    rules = request["content"][0]["text"].partition("## Rules for this source")[2]
+    assert rules and rules in checker["initial_events"][0]["description"]
+    ((number, comment, token),) = github.posted
+    assert (number, token) == (42, "ghs_app") and "verdict: `approve`" in comment
+    assert client.updated == [
+        ("sesn_1", {"outcome": "satisfied", "issues": "42"}),
+        ("sesn_review_2", {"outcome": "approve"}),
+    ]
+    assert outputs.read_text().endswith("approved=42\n")
+    assert github.labeled == [] and client.sent == []
+
+
+def test_review_findings_go_back_to_the_checker_before_a_fresh_reviewer_approves() -> (
+    None
+):
+    client = FakeClient(
+        [phase("idle_1"), phase("idle_2")],
+        verdict=["CHANGES REQUESTED\n1. The 2026 edition says 81.2 cents.", "APPROVE"],
     )
-    assert symbol in (dispatch.FACTORY.parent / file).read_text()
-    assert github.labeled == []
+    github = FakeGitHub()
+    github.authored = [filed(30), filed(30, 42)]
+    assert rate_check(client, github) == 42
+    ((session, text),) = client.sent
+    assert session == "sesn_1" and "81.2 cents" in text and "issue_write" in text
+    assert [c["agent"] for c in client.created] == [
+        "toll_ratecheckaaa",
+        *["toll_ratereview"] * 2,
+    ]
+    assert [
+        verdict in body
+        for (_, body, _), verdict in zip(
+            github.posted, ["`changes requested`", "`approve`"], strict=True
+        )
+    ] == [True, True]
+
+
+def test_findings_left_after_every_review_build_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outputs = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+    rounds = dispatch.REVIEW_ROUNDS
+    client = FakeClient(
+        [phase(f"idle_{n}") for n in range(1, rounds + 1)],
+        verdict=["CHANGES REQUESTED\n1. Still wrong."] * rounds,
+    )
+    github = FakeGitHub()
+    github.authored = [filed(30), filed(30, 42)]
+    with pytest.raises(SystemExit, match=f"findings after {rounds} reviews"):
+        rate_check(client, github)
+    assert len(client.sent) == rounds - 1
+    assert "approved=" not in outputs.read_text()
+
+
+@pytest.mark.parametrize(
+    ("author", "title", "requester", "admitted"),
+    [
+        ("app/tollchat-factory", "[rates] AAA cost rose", "github-actions[bot]", True),
+        ("app/tollchat-factory", "Loader drops rows", "github-actions[bot]", False),
+        (OWNER, "[rates] AAA cost rose", "github-actions[bot]", False),
+        ("app/tollchat-factory", "[rates] AAA cost rose", BOT, False),
+    ],
+)
+def test_the_workflow_starts_only_rate_issues_the_factory_app_wrote(
+    author: str, title: str, requester: str, admitted: bool
+) -> None:
+    github = FakeGitHub({**issue(author), "title": title})
+    assert (start(github, FakeClient(), requester) == "sesn_1") is admitted
 
 
 def test_the_factory_builds_an_issue_its_own_app_filed_only_when_the_owner_labels_it() -> (

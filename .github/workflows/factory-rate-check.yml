@@ -16,16 +16,17 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: factory
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        source: [dulles-toll-road, dulles-greenway, aaa]
+        source: [dulles-toll-road, dulles-greenway, aaa, income]
     permissions:
+      actions: write
       contents: read
       id-token: write
-      issues: read
+      issues: write
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
@@ -49,7 +50,15 @@ jobs:
           git fetch --quiet --depth=1 origin factory-state
           git show FETCH_HEAD:claude-lock.json >factory/claude-lock.json
       - name: Check rates
+        id: check
         env:
           FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           SOURCE: ${{ matrix.source }}
         run: uv run --locked --script factory/dispatch.py --repo "$GH_REPO" rate-check --source "$SOURCE"
+      - name: Start the approved build
+        if: steps.check.outputs.approved != ''
+        env:
+          ISSUE: ${{ steps.check.outputs.approved }}
+        run: |
+          gh issue edit "$ISSUE" --add-label factory
+          gh workflow run factory-dispatch.yml --ref main -f issue="$ISSUE"
