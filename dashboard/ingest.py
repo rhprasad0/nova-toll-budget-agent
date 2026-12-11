@@ -176,14 +176,14 @@ def _session_record(session: dict[str, Any]) -> tuple[Any, ...]:
     last = cast(list[object], evaluations)[-1:] if isinstance(evaluations, list) else []
     graded = _obj(last[0]).get("result") if last else None
     cost = _obj(_obj(session.get("usage")).get("list_cost")).get("amount")
-    duration = _obj(session.get("stats")).get("duration_seconds")
+    active = _obj(session.get("stats")).get("active_seconds")
     return (
         session["id"],
         _obj(session.get("agent")).get("id") or "",
         session.get("title") or "",
         session.get("status") or "",
         _timestamp(session["created_at"]),
-        None if duration is None else float(duration),
+        None if active is None else float(active),
         None if cost is None else Decimal(str(cost)),
         Jsonb(metadata),
         metadata.get("outcome") or graded or "",
@@ -202,7 +202,7 @@ ON CONFLICT (agent_id) DO UPDATE SET
 
 UPSERT_SESSION = """
 INSERT INTO dashboard.session (
-    session_id, agent_id, title, status, created_at, duration_seconds,
+    session_id, agent_id, title, status, created_at, active_seconds,
     list_cost_cents, metadata, outcome)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (session_id) DO UPDATE SET
@@ -210,7 +210,7 @@ ON CONFLICT (session_id) DO UPDATE SET
     title = EXCLUDED.title,
     status = EXCLUDED.status,
     created_at = EXCLUDED.created_at,
-    duration_seconds = EXCLUDED.duration_seconds,
+    active_seconds = EXCLUDED.active_seconds,
     list_cost_cents = EXCLUDED.list_cost_cents,
     metadata = EXCLUDED.metadata,
     outcome = EXCLUDED.outcome,

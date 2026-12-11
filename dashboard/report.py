@@ -265,7 +265,7 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
         for created, name, title, repo, metadata, outcome, cents, seconds in connection.execute(
             f"SELECT s.created_at, coalesce(a.name, s.agent_id), s.title, "
             f"coalesce(s.metadata ->> 'repo', ''), s.metadata, {OUTCOME}, "
-            "s.list_cost_cents, s.duration_seconds "
+            "s.list_cost_cents, s.active_seconds "
             "FROM dashboard.session s LEFT JOIN dashboard.agent a USING (agent_id) "
             "WHERE s.created_at >= %s AND s.created_at < %s "
             "ORDER BY s.created_at DESC, s.session_id LIMIT %s",

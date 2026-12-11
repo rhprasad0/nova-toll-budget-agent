@@ -150,7 +150,7 @@ def session(
         "title": f"title {session_id}",
         "metadata": metadata,
         "outcome_evaluations": [{"result": graded}] if graded else [],
-        "stats": {"duration_seconds": seconds},
+        "stats": {"duration_seconds": 86400.0, "active_seconds": seconds},
         "usage": {"list_cost": None if cents is None else {"amount": cents}},
     }
 
@@ -378,10 +378,10 @@ def test_ingest_then_page_shows_every_number(
     assert "activity:6:agent" not in values
     assert values["activity:3:work:2"] == "#51"
     assert values["activity:3:cost"] == "n/a"
-    assert values["activity:3:duration"] == "n/a"
+    assert values["activity:3:active"] == "n/a"
     assert values["activity:5:date"] == DAY_A
     assert values["activity:5:cost"] == "$42.00"
-    assert values["activity:5:duration"] == "1h 02m"
+    assert values["activity:5:active"] == "1h 02m"
     assert f'href="https://github.com/{REPO}/issues/51"' in page
     assert 'x"><script>' not in page
 
