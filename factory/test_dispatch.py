@@ -142,6 +142,16 @@ class FakeClient:
         return ns(id=session_id)
 
     def update(self, session_id: str, *, metadata: dict[str, str]) -> None:
+        if session_id in self.archived:
+            import anthropic
+            import httpx
+
+            request = httpx.Request(
+                "POST", f"https://api.anthropic.com/v1/sessions/{session_id}"
+            )
+            raise anthropic.BadRequestError(
+                "archived", response=httpx.Response(400, request=request), body=None
+            )
         self.updated.append((session_id, metadata))
 
     def retrieve(self, session_id: str) -> Sdk:
@@ -1219,6 +1229,10 @@ def test_review_findings_go_back_to_the_checker_before_a_fresh_reviewer_approves
     ((session, text),) = client.sent
     assert session == "sesn_1" and "81.2 cents" in text and "issue_write" in text
     assert client.archived == ["sesn_review_2", "sesn_review_3", "sesn_1"]
+    assert [m for s, m in client.updated if s.startswith("sesn_review")] == [
+        {"outcome": "changes requested"},
+        {"outcome": "approve"},
+    ]
     assert [c["agent"] for c in client.created] == [
         "toll_ratecheckaaa",
         *["toll_ratereview"] * 2,
