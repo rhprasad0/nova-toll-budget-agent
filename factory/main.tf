@@ -41,6 +41,7 @@ locals {
     worker = {
       name        = "tollchat-factory-worker"
       description = "Builds one TollChat issue on a branch for review, inferring intent where the issue leaves it open."
+      prompt      = "worker"
       effort      = "medium"
       web         = true
       github      = local.github_issue_tools.worker
@@ -48,6 +49,7 @@ locals {
     reviewer = {
       name        = "tollchat-factory-reviewer"
       description = "Checks one factory branch against its issue and CLAUDE.md, and reports a verdict without changing anything."
+      prompt      = "reviewer"
       effort      = "medium"
       web         = false
       github      = []
@@ -55,6 +57,7 @@ locals {
     chaos-lab-worker = {
       name        = "chaos-lab-factory-worker"
       description = "Builds one chaos-lab issue, a pipeline change over the Online Retail II dataset, on a branch for review."
+      prompt      = "chaos-lab-worker"
       effort      = "medium"
       web         = true
       github      = local.github_issue_tools.worker
@@ -62,6 +65,7 @@ locals {
     chaos-lab-reviewer = {
       name        = "chaos-lab-factory-reviewer"
       description = "Checks one chaos-lab factory branch against its issue, and reports a verdict without changing anything."
+      prompt      = "chaos-lab-reviewer"
       effort      = "medium"
       web         = false
       github      = []
@@ -69,6 +73,7 @@ locals {
     bug-finder = {
       name        = "factory-bug-finder"
       description = "Finds the root cause of one failed run from its failure record and files one GitHub issue that a factory worker can fix it from."
+      prompt      = "bug-finder"
       effort      = "high"
       web         = false
       github      = local.github_issue_tools.filer
@@ -76,16 +81,50 @@ locals {
     log-triage = {
       name        = "tollchat-log-triage"
       description = "Reads the errors TollChat's development deployment logged in a day and files one GitHub issue for each new bug."
+      prompt      = "log-triage"
       effort      = "high"
       web         = false
       github      = local.github_issue_tools.filer
     }
-    rate-check = {
-      name        = "tollchat-rate-check"
-      description = "Checks one toll schedule or driving cost TollChat hardcodes against its publisher and files a GitHub issue when it changed."
+    rate-check-dtr = {
+      name        = "tollchat-rate-check-dtr"
+      description = "Checks the Dulles Toll Road's published toll rates against TollChat's and files a GitHub issue when one changed."
+      prompt      = "rate-check"
       effort      = "high"
       web         = true
       github      = local.github_issue_tools.filer
+    }
+    rate-check-greenway = {
+      name        = "tollchat-rate-check-greenway"
+      description = "Checks the Dulles Greenway's published toll rates against TollChat's and files a GitHub issue when one changed."
+      prompt      = "rate-check"
+      effort      = "high"
+      web         = true
+      github      = local.github_issue_tools.filer
+    }
+    rate-check-aaa = {
+      name        = "tollchat-rate-check-aaa"
+      description = "Chooses the AAA driving-cost figure that best represents Northern Virginia commuters and files a GitHub issue when TollChat's differs."
+      prompt      = "rate-check"
+      effort      = "high"
+      web         = true
+      github      = local.github_issue_tools.filer
+    }
+    rate-check-income = {
+      name        = "tollchat-rate-check-income"
+      description = "Checks the Census Bureau's median household income for the Washington metro area and files a GitHub issue when a new vintage changed it."
+      prompt      = "rate-check"
+      effort      = "high"
+      web         = true
+      github      = local.github_issue_tools.filer
+    }
+    rate-review = {
+      name        = "tollchat-rate-review"
+      description = "Independently re-reads the publisher's figures behind one rate issue and approves it or sends findings back, without changing anything."
+      prompt      = "rate-review"
+      effort      = "high"
+      web         = true
+      github      = ["issue_read"]
     }
   }
 
@@ -108,7 +147,7 @@ resource "anthropic_beta_agent" "factory" {
   name        = each.value.name
   description = each.value.description
   model       = { id = "claude-sonnet-5-5", effort = each.value.effort }
-  system      = trimspace(file("${path.module}/agents/${each.key}.md"))
+  system      = trimspace(file("${path.module}/agents/${each.value.prompt}.md"))
 
   mcp_servers = length(each.value.github) == 0 ? null : [
     { url = { name = "github", url = "https://api.githubcopilot.com/mcp/" } },

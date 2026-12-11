@@ -5,12 +5,18 @@ permissions:
 on:
   issues:
     types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: The approved `[rates]` issue to build
+        required: true
+        type: number
 
 jobs:
   dispatch:
-    if: github.event.label.name == 'factory'
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.label.name == 'factory'
     concurrency:
-      group: factory-${{ github.event.issue.number }}
+      group: factory-${{ github.event.issue.number || inputs.issue }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: factory
@@ -26,7 +32,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue }}
       ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
       ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
       ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}

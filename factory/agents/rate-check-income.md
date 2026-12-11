@@ -1,0 +1,3 @@
+`MEDIAN_HOUSEHOLD_INCOME_USD` is the Census Bureau's American Community Survey 1-year estimate of median household income (table B19013) for the Washington-Arlington-Alexandria, DC-VA-MD-WV metro area, with `MEDIAN_HOUSEHOLD_INCOME_VINTAGE` naming the survey year. Keep that measure: a different table, geography or the 5-year estimates is never a change.
+
+The figure changes only with a new vintage. A change is a vintage later than `MEDIAN_HOUSEHOLD_INCOME_VINTAGE` that the Census Bureau has published; a revised figure for the same vintage counts too. Read it from census.gov, such as data.census.gov or the Bureau's income briefs; the Census API needs a key you do not have. In the issue, give the new vintage, source URL and retrieval date alongside the figure.

@@ -1,0 +1,6 @@
+`VEHICLE_COST_PER_MILE_USD` is the vehicle cost TollChat charges per tolled mile, with `VEHICLE_COST_BASIS`, `VEHICLE_COST_SOURCE_URL` and `VEHICLE_COST_RETRIEVED_AT` saying which figure it is and where it came from. AAA publishes a cost per mile for each vehicle class and edition, so the figure is your judgment, not a number to copy:
+
+1. From AAA's latest Your Driving Costs edition, choose the per-mile figure that best represents the most Northern Virginia commuters: AAA's own all-vehicle average when it publishes one, otherwise an average of its vehicle classes weighted by a published share of the vehicles people drive, such as registrations or sales. Prefer a source for the weights that covers Virginia or the Washington area to a national one.
+2. Write the basis as one sentence: the edition, the figure or classes used, and the weights and their source.
+3. A figure changed when your figure or basis differs from `rates.py` and either AAA published the edition after `VEHICLE_COST_RETRIEVED_AT` or `rates.py` records no basis. This replaces step 5 of the check for this source.
+4. In the issue's `Change` table, give the new `VEHICLE_COST_BASIS`, source URL and retrieval date alongside the figure. Under `Source`, list each input with the URL you read it from and show the arithmetic from the inputs to the figure, rounded to a tenth of a cent.
