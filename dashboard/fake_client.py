@@ -70,3 +70,55 @@ class FakeAnalytics:
             "has_more": more,
             "next_page": f"offset-{offset + size}" if more else None,
         }
+
+
+class FakeManagedAgents:
+    def __init__(
+        self,
+        agents: Sequence[dict[str, Any]],
+        sessions: Sequence[dict[str, Any]],
+        *,
+        page_size: int = 100,
+        shift_days: int = 0,
+    ) -> None:
+        self._agents = [deepcopy(agent) for agent in agents]
+        self._sessions: list[dict[str, Any]] = []
+        for session in sessions:
+            moved = deepcopy(session)
+            created = datetime.fromisoformat(moved["created_at"]) + timedelta(
+                days=shift_days
+            )
+            moved["created_at"] = created.strftime("%Y-%m-%dT%H:%M:%SZ")
+            self._sessions.append(moved)
+        self._page_size = page_size
+        self.requests: list[tuple[str, dict[str, list[str]]]] = []
+
+    def get(self, path: str, params: Sequence[tuple[str, str]]) -> dict[str, Any]:
+        query: dict[str, list[str]] = defaultdict(list)
+        for key, value in params:
+            query[key].append(value)
+        self.requests.append((path, dict(query)))
+        assert query["include_archived"] == ["true"]
+        if path == "/v1/agents":
+            rows = self._agents
+        elif path == "/v1/sessions":
+            assert query["order"] == ["desc"]
+            since = datetime.fromisoformat(query["created_at_gte"][0])
+            rows = sorted(
+                (
+                    session
+                    for session in self._sessions
+                    if datetime.fromisoformat(session["created_at"]) >= since
+                ),
+                key=lambda session: session["created_at"],
+                reverse=True,
+            )
+        else:
+            raise AnalyticsError(f"fake has no endpoint {path}")
+        offset = int(query["page"][0]) if query.get("page") else 0
+        size = min(int(query["limit"][0]), self._page_size)
+        more = offset + size < len(rows)
+        return {
+            "data": rows[offset : offset + size],
+            "next_page": str(offset + size) if more else None,
+        }

@@ -1,0 +1,71 @@
+{
+ "data": [
+  {
+   "archived_at": null,
+   "created_at": "2026-10-01T12:00:00Z",
+   "description": "Builds one TollChat issue on a branch for review, inferring intent where the issue leaves it open.",
+   "execution_identity": {
+    "type": "agent"
+   },
+   "id": "agent_01Y8aT4NryjgTqtipBqBssyY",
+   "metadata": {},
+   "model": {
+    "effort": {
+     "type": "high"
+    },
+    "id": "claude-opus-4-7",
+    "speed": "standard"
+   },
+   "multiagent": null,
+   "name": "tollchat-factory-worker",
+   "type": "agent",
+   "updated_at": "2026-10-01T12:00:00Z",
+   "version": 3
+  },
+  {
+   "archived_at": null,
+   "created_at": "2026-10-01T12:00:00Z",
+   "description": "Checks one factory branch against its issue and CLAUDE.md, and reports a verdict without changing anything.",
+   "execution_identity": {
+    "type": "agent"
+   },
+   "id": "agent_011ssC4G41v97wCzCAjg8iQU",
+   "metadata": {},
+   "model": {
+    "effort": {
+     "type": "high"
+    },
+    "id": "claude-opus-4-7",
+    "speed": "standard"
+   },
+   "multiagent": null,
+   "name": "tollchat-factory-reviewer",
+   "type": "agent",
+   "updated_at": "2026-10-01T12:00:00Z",
+   "version": 3
+  },
+  {
+   "archived_at": "2026-11-10T18:00:00Z",
+   "created_at": "2026-10-01T12:00:00Z",
+   "description": "Kept the TollChat documentation current; retired.",
+   "execution_identity": {
+    "type": "agent"
+   },
+   "id": "agent_01N8SxzRnREt1Rzsu6LCRzPD",
+   "metadata": {},
+   "model": {
+    "effort": {
+     "type": "high"
+    },
+    "id": "claude-opus-4-7",
+    "speed": "standard"
+   },
+   "multiagent": null,
+   "name": "tollchat-docs",
+   "type": "agent",
+   "updated_at": "2026-10-01T12:00:00Z",
+   "version": 3
+  }
+ ],
+ "next_page": null
+}

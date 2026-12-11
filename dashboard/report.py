@@ -1,3 +1,4 @@
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -5,12 +6,37 @@ from decimal import Decimal
 
 import psycopg
 
-from dashboard.agents import agent_label, ordered_labels
+from dashboard.agents import OTHER, SLOTS, labeller
 
 SINCE = date(2026, 1, 1)
 RANGES = {"30d": "Last 30 days", "all": "All data since 2026-01-01"}
 TOP_SESSIONS = 10
+ACTIVITY = 25
 ZERO = Decimal(0)
+REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+OUTCOME = "coalesce(nullif(outcome, ''), status)"
+
+
+@dataclass(frozen=True)
+class AgentSummary:
+    name: str
+    description: str
+    sessions: int
+    last_active: date | None
+    outcomes: dict[str, int]
+    cents: Decimal
+
+
+@dataclass(frozen=True)
+class Activity:
+    day: date
+    agent: str
+    title: str
+    repo: str
+    issues: list[str]
+    outcome: str
+    cents: Decimal | None
+    seconds: float | None
 
 
 @dataclass(frozen=True)
@@ -45,6 +71,8 @@ class Report:
     cents_by_cost_type: dict[str, Decimal]
     tokens_by_model: dict[str, int]
     top_sessions: list[TopSession]
+    agent_summaries: list[AgentSummary]
+    activity: list[Activity]
     refreshed_at: datetime | None
 
     @property
@@ -77,6 +105,24 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
     end = datetime.combine(last + timedelta(days=1), time(), tzinfo=UTC)
     span = (start, end)
     day = "(bucket_start AT TIME ZONE 'UTC')::date"
+
+    names: dict[str, str] = dict(
+        connection.execute("SELECT agent_id, name FROM dashboard.agent").fetchall()
+    )
+    charted = [
+        agent_id
+        for (agent_id,) in connection.execute(
+            "SELECT agent_id FROM ("
+            "SELECT agent_id, amount_cents AS cents FROM dashboard.cost_daily "
+            "WHERE bucket_start >= %s AND bucket_start < %s UNION ALL "
+            "SELECT agent_id, 0 FROM dashboard.usage_daily "
+            "WHERE bucket_start >= %s AND bucket_start < %s) AS seen "
+            "WHERE agent_id <> '' GROUP BY agent_id "
+            "ORDER BY sum(cents) DESC, agent_id LIMIT %s",
+            (*span, *span, SLOTS),
+        )
+    ]
+    agent_label = labeller(names, charted)
 
     cents_by_agent: dict[str, Decimal] = defaultdict(lambda: ZERO)
     daily_cents: dict[tuple[date, str], Decimal] = defaultdict(lambda: ZERO)
@@ -173,6 +219,60 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
         for session_id, agent_id, first_day, cents in top_rows
     ]
 
+    outcomes: dict[str, dict[str, int]] = defaultdict(dict)
+    for agent_id, outcome, count in connection.execute(
+        f"SELECT agent_id, {OUTCOME}, count(*) FROM dashboard.session "
+        "WHERE created_at >= %s AND created_at < %s GROUP BY 1, 2 ORDER BY 3 DESC, 2",
+        span,
+    ):
+        outcomes[agent_id][outcome] = int(count)
+    agent_summaries = [
+        AgentSummary(
+            name,
+            description,
+            int(count),
+            last.astimezone(UTC).date() if last else None,
+            outcomes.get(agent_id, {}),
+            cents,
+        )
+        for agent_id, name, description, count, last, cents in connection.execute(
+            "SELECT a.agent_id, a.name, a.description, count(s.session_id), "
+            "max(s.created_at), coalesce(sum(s.list_cost_cents), 0) "
+            "FROM dashboard.agent a LEFT JOIN dashboard.session s "
+            "ON s.agent_id = a.agent_id AND s.created_at >= %s AND s.created_at < %s "
+            "WHERE a.archived_at IS NULL OR s.session_id IS NOT NULL "
+            "GROUP BY a.agent_id, a.name, a.description ORDER BY 4 DESC, 2",
+            span,
+        )
+    ]
+    activity = [
+        Activity(
+            created.astimezone(UTC).date(),
+            name,
+            title,
+            repo if REPOSITORY.fullmatch(repo) else "",
+            [
+                number
+                for number in (
+                    metadata.get("issue") or metadata.get("issues") or ""
+                ).split(",")
+                if number.isdigit()
+            ],
+            outcome,
+            cents,
+            seconds,
+        )
+        for created, name, title, repo, metadata, outcome, cents, seconds in connection.execute(
+            f"SELECT s.created_at, coalesce(a.name, s.agent_id), s.title, "
+            f"coalesce(s.metadata ->> 'repo', ''), s.metadata, {OUTCOME}, "
+            "s.list_cost_cents, s.duration_seconds "
+            "FROM dashboard.session s LEFT JOIN dashboard.agent a USING (agent_id) "
+            "WHERE s.created_at >= %s AND s.created_at < %s "
+            "ORDER BY s.created_at DESC, s.session_id LIMIT %s",
+            (*span, ACTIVITY),
+        )
+    ]
+
     refreshed = connection.execute(
         "SELECT least(usage_refreshed_at, cost_refreshed_at) FROM dashboard.ingest_run "
         "ORDER BY run_id DESC LIMIT 1"
@@ -188,7 +288,10 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
         first_day=first,
         last_day=last,
         days=days,
-        agents=ordered_labels(present),
+        agents=[
+            *dict.fromkeys(agent_label(agent_id) for agent_id in charted),
+            *([OTHER] if OTHER in present else []),
+        ],
         cents_by_agent=dict(cents_by_agent),
         tokens_by_agent=dict(tokens_by_agent),
         daily_cents=dict(daily_cents),
@@ -201,5 +304,7 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
         cents_by_cost_type=cents_by_cost_type,
         tokens_by_model=tokens_by_model,
         top_sessions=top_sessions,
+        agent_summaries=agent_summaries,
+        activity=activity,
         refreshed_at=refreshed[0] if refreshed else None,
     )

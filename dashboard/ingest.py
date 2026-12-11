@@ -8,15 +8,19 @@ from decimal import Decimal
 from typing import Any, cast
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from dashboard.analytics import (
+    AGENTS_PATH,
     COST_PATH,
     DEFAULT_WORKSPACE_ID,
+    SESSIONS_PATH,
     USAGE_PATH,
     AnalyticsClient,
     AnalyticsError,
     CursorExpired,
     HttpAnalyticsClient,
+    managed_agents_client,
 )
 
 EARLIEST = datetime(2026, 1, 1, tzinfo=UTC)
@@ -33,6 +37,8 @@ class IngestResult:
     window_end: datetime
     usage_rows: int
     cost_rows: int
+    agents: int
+    sessions: int
 
 
 def _timestamp(text: str) -> datetime:
@@ -73,6 +79,19 @@ def fetch_all(
         except CursorExpired:
             continue
     raise AnalyticsError(f"{path} cursor kept expiring after {MAX_RESTARTS} restarts")
+
+
+def fetch_pages(
+    client: AnalyticsClient, path: str, params: Sequence[tuple[str, str]]
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    page: str | None = None
+    while True:
+        body = client.get(path, [*params, ("page", page)] if page else list(params))
+        rows.extend(body.get("data") or [])
+        page = body.get("next_page")
+        if not page:
+            return rows
 
 
 def _obj(value: object) -> dict[str, Any]:
@@ -137,6 +156,67 @@ def _cost_record(row: dict[str, Any]) -> tuple[tuple[Any, ...], tuple[Any, ...]]
     return key, values
 
 
+def _agent_record(agent: dict[str, Any]) -> tuple[Any, ...]:
+    archived = agent.get("archived_at")
+    return (
+        agent["id"],
+        agent.get("name") or agent["id"],
+        agent.get("description") or "",
+        _timestamp(archived) if archived else None,
+    )
+
+
+def _session_record(session: dict[str, Any]) -> tuple[Any, ...]:
+    metadata = {
+        key: value
+        for key, value in _obj(session.get("metadata")).items()
+        if isinstance(value, str)
+    }
+    evaluations = session.get("outcome_evaluations")
+    last = cast(list[object], evaluations)[-1:] if isinstance(evaluations, list) else []
+    graded = _obj(last[0]).get("result") if last else None
+    cost = _obj(_obj(session.get("usage")).get("list_cost")).get("amount")
+    duration = _obj(session.get("stats")).get("duration_seconds")
+    return (
+        session["id"],
+        _obj(session.get("agent")).get("id") or "",
+        session.get("title") or "",
+        session.get("status") or "",
+        _timestamp(session["created_at"]),
+        None if duration is None else float(duration),
+        None if cost is None else Decimal(str(cost)),
+        Jsonb(metadata),
+        metadata.get("outcome") or graded or "",
+    )
+
+
+UPSERT_AGENT = """
+INSERT INTO dashboard.agent (agent_id, name, description, archived_at)
+VALUES (%s, %s, %s, %s)
+ON CONFLICT (agent_id) DO UPDATE SET
+    name = EXCLUDED.name,
+    description = EXCLUDED.description,
+    archived_at = EXCLUDED.archived_at,
+    ingested_at = now()
+"""
+
+UPSERT_SESSION = """
+INSERT INTO dashboard.session (
+    session_id, agent_id, title, status, created_at, duration_seconds,
+    list_cost_cents, metadata, outcome)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (session_id) DO UPDATE SET
+    agent_id = EXCLUDED.agent_id,
+    title = EXCLUDED.title,
+    status = EXCLUDED.status,
+    created_at = EXCLUDED.created_at,
+    duration_seconds = EXCLUDED.duration_seconds,
+    list_cost_cents = EXCLUDED.list_cost_cents,
+    metadata = EXCLUDED.metadata,
+    outcome = EXCLUDED.outcome,
+    ingested_at = now()
+"""
+
 UPSERT_USAGE = """
 INSERT INTO dashboard.usage_daily (
     bucket_start, agent_id, session_id, model, uncached_input_tokens,
@@ -175,6 +255,7 @@ def run(
     client: AnalyticsClient,
     connection: psycopg.Connection,
     *,
+    agents_client: AnalyticsClient,
     now: datetime,
     days: int = 45,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
@@ -209,7 +290,26 @@ def run(
             if stamp:
                 refreshed.append(stamp)
 
+    listed = [("include_archived", "true"), ("limit", "100")]
+    agents = {
+        record[0]: record
+        for record in map(
+            _agent_record, fetch_pages(agents_client, AGENTS_PATH, listed)
+        )
+    }
+    sessions = fetch_pages(
+        agents_client,
+        SESSIONS_PATH,
+        [*listed, ("created_at_gte", _rfc3339(start)), ("order", "desc")],
+    )
+    for session in sessions:
+        agent = _obj(session.get("agent"))
+        if agent.get("id") and agent["id"] not in agents:
+            agents[agent["id"]] = _agent_record(agent)
+
     with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(UPSERT_AGENT, list(agents.values()))
+        cursor.executemany(UPSERT_SESSION, [_session_record(s) for s in sessions])
         cursor.executemany(
             UPSERT_USAGE, [(*key, *values) for key, values in usage.items()]
         )
@@ -227,7 +327,7 @@ def run(
                 min(cost_refreshed, default=None),
             ),
         )
-    return IngestResult(start, end, len(usage), len(cost))
+    return IngestResult(start, end, len(usage), len(cost), len(agents), len(sessions))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -238,10 +338,13 @@ def main(argv: list[str] | None = None) -> int:
             "factory workspace into Postgres. The window is cut into 31-day chunks. "
             "Rows are upserted by bucket and group, so reruns are idempotent, pick "
             "up revised values and never delete history outside the window. "
-            "Needs DATABASE_URL and ANTHROPIC_ADMIN_KEY; FACTORY_WORKSPACE_ID "
-            f"overrides the workspace (default {DEFAULT_WORKSPACE_ID})."
+            "Agents and the sessions they started in the window come from the "
+            "Managed Agents API with a workspace API key. "
+            "Needs DATABASE_URL, ANTHROPIC_ADMIN_KEY and ANTHROPIC_API_KEY; "
+            "FACTORY_WORKSPACE_ID overrides the analytics workspace "
+            f"(default {DEFAULT_WORKSPACE_ID})."
         ),
-        epilog="Example: ANTHROPIC_ADMIN_KEY=sk-ant-admin... DATABASE_URL=postgresql:///dashboard uv run --project v2 python -m dashboard.ingest --days 45",
+        epilog="Example: ANTHROPIC_ADMIN_KEY=sk-ant-admin... ANTHROPIC_API_KEY=sk-ant-api... DATABASE_URL=postgresql:///dashboard uv run --project v2 python -m dashboard.ingest --days 45",
     )
     parser.add_argument(
         "--days",
@@ -252,8 +355,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     url = os.environ.get("DATABASE_URL")
     key = os.environ.get("ANTHROPIC_ADMIN_KEY")
-    if not url or not key:
-        print("DATABASE_URL and ANTHROPIC_ADMIN_KEY are required", file=sys.stderr)
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not url or not key or not api_key:
+        print(
+            "DATABASE_URL, ANTHROPIC_ADMIN_KEY and ANTHROPIC_API_KEY are required",
+            file=sys.stderr,
+        )
         return 2
     if args.days < 1:
         print("--days must be at least 1", file=sys.stderr)
@@ -264,6 +371,7 @@ def main(argv: list[str] | None = None) -> int:
             result = run(
                 HttpAnalyticsClient(key),
                 connection,
+                agents_client=managed_agents_client(api_key),
                 now=datetime.now(UTC),
                 days=args.days,
                 workspace_id=workspace,
@@ -272,7 +380,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ingest failed: {error}", file=sys.stderr)
         return 1
     print(
-        f"ingested {result.usage_rows} usage rows and {result.cost_rows} cost rows "
+        f"ingested {result.usage_rows} usage rows, {result.cost_rows} cost rows, "
+        f"{result.agents} agents and {result.sessions} sessions "
         f"for {result.window_start:%Y-%m-%d} to {result.window_end:%Y-%m-%d %H:%M} UTC"
     )
     return 0

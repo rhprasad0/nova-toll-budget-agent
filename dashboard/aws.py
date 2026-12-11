@@ -7,7 +7,11 @@ import boto3
 import psycopg
 
 from dashboard import ingest, migrate, web
-from dashboard.analytics import DEFAULT_WORKSPACE_ID, HttpAnalyticsClient
+from dashboard.analytics import (
+    DEFAULT_WORKSPACE_ID,
+    HttpAnalyticsClient,
+    managed_agents_client,
+)
 
 CA_BUNDLE = Path(__file__).resolve().parent.parent / "rds-ca-bundle.pem"
 
@@ -31,19 +35,29 @@ def connect(user: str) -> psycopg.Connection:
 
 def ingest_handler(event: object, context: object) -> dict[str, int]:
     ssm = cast(Any, boto3.client("ssm"))  # pyright: ignore[reportUnknownMemberType]
-    key = ssm.get_parameter(
-        Name=os.environ["ADMIN_KEY_PARAMETER"], WithDecryption=True
-    )["Parameter"]["Value"]
+    key, api_key = (
+        ssm.get_parameter(Name=os.environ[name], WithDecryption=True)["Parameter"][
+            "Value"
+        ]
+        for name in ("ADMIN_KEY_PARAMETER", "API_KEY_PARAMETER")
+    )
     with connect(os.environ["DB_WRITER"]) as connection:
         migrate.apply(connection)
         result = ingest.run(
             HttpAnalyticsClient(key),
             connection,
+            agents_client=managed_agents_client(api_key),
             now=datetime.now(UTC),
             workspace_id=os.environ.get("FACTORY_WORKSPACE_ID") or DEFAULT_WORKSPACE_ID,
         )
-    print(f"ingested {result.usage_rows} usage rows and {result.cost_rows} cost rows")
-    return {"usage_rows": result.usage_rows, "cost_rows": result.cost_rows}
+    counts = {
+        "usage_rows": result.usage_rows,
+        "cost_rows": result.cost_rows,
+        "agents": result.agents,
+        "sessions": result.sessions,
+    }
+    print(f"ingested {counts}")
+    return counts
 
 
 def web_handler(event: dict[str, Any], context: object) -> dict[str, Any]:
