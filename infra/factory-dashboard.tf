@@ -2,6 +2,7 @@ locals {
   factory_dashboard_count             = local.factory_count
   factory_dashboard_domain            = "factory.tollchat.ai"
   factory_dashboard_admin_key         = "/nova-toll/factory/anthropic-admin-key"
+  factory_dashboard_api_key           = "/nova-toll/factory/anthropic-dashboard-api-key"
   factory_dashboard_alarm_app_key     = "/nova-toll/factory/alarm-app-private-key"
   factory_dashboard_alarm_topic       = "factory-dashboard-alarms"
   factory_dashboard_zip_path          = var.factory_dashboard_package_path != "" ? var.factory_dashboard_package_path : data.archive_file.placeholder.output_path
@@ -36,11 +37,11 @@ data "aws_iam_policy_document" "factory_dashboard" {
     }
   }
   dynamic "statement" {
-    for_each = each.key == "web" ? [] : [each.key == "ingest" ? local.factory_dashboard_admin_key : local.factory_dashboard_alarm_app_key]
+    for_each = each.key == "web" ? [] : [each.key == "ingest" ? [local.factory_dashboard_admin_key, local.factory_dashboard_api_key] : [local.factory_dashboard_alarm_app_key]]
     content {
       sid       = "ReadSecret"
       actions   = ["ssm:GetParameter"]
-      resources = ["${local.factory_dashboard_ssm_arn}${statement.value}"]
+      resources = [for name in statement.value : "${local.factory_dashboard_ssm_arn}${name}"]
     }
   }
 }
@@ -124,6 +125,7 @@ resource "aws_lambda_function" "factory_dashboard" {
         DB_NAME             = "factory_sandbox"
         DB_WRITER           = local.factory_dashboard_database_users.ingest
         ADMIN_KEY_PARAMETER = local.factory_dashboard_admin_key
+        API_KEY_PARAMETER   = local.factory_dashboard_api_key
       }
       web = {
         DB_HOST   = aws_db_instance.main.address
