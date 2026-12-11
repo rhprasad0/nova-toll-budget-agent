@@ -56,7 +56,7 @@ _HAIKU_MODEL_ID = "claude-haiku-5-5"
 _PRIMARY_PROVIDER = "terra"
 _PROVIDER_TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
 _PROMPT_POINTS_SQL = "SELECT oracle.get_toll_route_prompt_points() AS points"
-SYSTEM_PROMPT_VERSION = "2.3.17"
+SYSTEM_PROMPT_VERSION = "2.3.18"
 SYSTEM_PROMPT_RENDERER_VERSION = "1.0.2"
 _EASTERN = ZoneInfo("America/New_York")
 _DUPLICATE_TOOL_STATE_KEY = "tollchat_v2_duplicate_tool_calls"

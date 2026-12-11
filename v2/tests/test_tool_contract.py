@@ -103,7 +103,7 @@ def test_ballpark_runtime_contract_matches_models_and_manifest() -> None:
     }
     assert expected == ballpark_tool.TOOL_CONTRACT
     manifest = _manifest()["get_annual_toll_ballpark"]
-    assert manifest["current"] == "3.0.1"
+    assert manifest["current"] == "3.0.2"
     digest = _digest(expected)
     assert digest == manifest["releases"][manifest["current"]], _bump(digest)
 

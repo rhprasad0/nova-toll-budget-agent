@@ -27,10 +27,17 @@ DULLES_GREENWAY_RATES = {
     ("mainline_plaza", "peak"): Decimal("5.80"),
 }
 
-VEHICLE_COST_PER_MILE_USD = Decimal("0.685")
-VEHICLE_COST_BASIS = ""
-VEHICLE_COST_SOURCE_URL: str | None = None
-VEHICLE_COST_RETRIEVED_AT: date | None = None
+VEHICLE_COST_PER_MILE_USD = Decimal("0.858")
+VEHICLE_COST_BASIS = (
+    "AAA Your Driving Costs 2026 edition (published 2026-09-15): the 2026 "
+    "Weighted Average, AAA's own all-vehicle average across its seven "
+    "new-vehicle categories (weighted by AAA's sales weighting), total cost per "
+    "mile at 15,000 miles a year, $0.8575, rounded to $0.858."
+)
+VEHICLE_COST_SOURCE_URL: str | None = (
+    "https://newsroom.aaa.com/wp-content/uploads/2026/09/8-YDC-Brochure_2026-1.pdf"
+)
+VEHICLE_COST_RETRIEVED_AT: date | None = date(2026, 12, 11)
 
 MEDIAN_HOUSEHOLD_INCOME_USD = Decimal("131346")
 MEDIAN_HOUSEHOLD_INCOME_BASIS = (
