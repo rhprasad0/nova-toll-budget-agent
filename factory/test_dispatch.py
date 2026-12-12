@@ -39,6 +39,7 @@ def issue(author: str = OWNER, state: str = "OPEN") -> dict[str, Any]:
     return {
         "number": 799,
         "title": "Loader drops rows",
+        "body": "Rows go missing.",
         "state": state,
         "author": {"login": author},
         "closedByPullRequestsReferences": [],
@@ -1362,28 +1363,28 @@ def test_deps_files_one_work_order_as_the_app(
     assert outputs.read_text() == "filed=900\n"
 
 
-def test_deps_files_nothing_while_a_work_order_is_open() -> None:
+def test_deps_fails_while_a_work_order_is_open() -> None:
     github = FakeGitHub()
     github.open_issues = [{"number": 5, "title": "[deps] Upgrade dependencies"}]
-    assert (
-        dispatch.run_deps(github=github, tokens=FakeTokens(), factory_login=BOT) is None
-    )
+    with pytest.raises(SystemExit, match="#5 is still open"):
+        dispatch.run_deps(github=github, tokens=FakeTokens(), factory_login=BOT)
     assert github.created == []
 
 
 @pytest.mark.parametrize(
-    ("author", "title", "merged"),
+    ("author", "title", "body", "merged"),
     [
-        ("app/tollchat-factory", "[deps] Upgrade dependencies", True),
-        (OWNER, "[deps] Upgrade dependencies", False),
-        ("app/tollchat-factory", "[rates] AAA cost rose", False),
+        ("app/tollchat-factory", dispatch.DEPS_TITLE, dispatch.DEPS_BODY, True),
+        (OWNER, dispatch.DEPS_TITLE, dispatch.DEPS_BODY, False),
+        ("app/tollchat-factory", "[rates] AAA cost rose", dispatch.DEPS_BODY, False),
+        ("app/tollchat-factory", dispatch.DEPS_TITLE, "Bump one package.", False),
     ],
 )
-def test_the_factory_merges_only_its_own_deps_pull_request_once_ci_passes(
-    author: str, title: str, merged: bool
+def test_the_factory_merges_only_its_own_deps_work_order_once_ci_passes(
+    author: str, title: str, body: str, merged: bool
 ) -> None:
     github = built(checks=[[check("v2-loader", "pending")], PASSING])
-    github.issue_data = {**issue(author), "title": title}
+    github.issue_data = {**issue(author), "title": title, "body": body}
     report = watch(FakeClient([phase("idle_1")]), github)
     assert "Outcome: **success**" in report
     assert github.merged == ([(801, HEAD, "ghs_app")] if merged else [])
@@ -1394,7 +1395,8 @@ def test_a_failed_merge_is_reported_and_leaves_the_pull_request_open() -> None:
     github = built(checks=[PASSING])
     github.issue_data = {
         **issue("app/tollchat-factory"),
-        "title": "[deps] Upgrade dependencies",
+        "title": dispatch.DEPS_TITLE,
+        "body": dispatch.DEPS_BODY,
     }
     github.merge_error = "the base branch was modified"
     report = watch(FakeClient([phase("idle_1")]), github)

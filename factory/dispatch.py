@@ -34,9 +34,10 @@ factory App, starts the build: GITHUB_TOKEN dispatches factory-dispatch.yml, and
 admission takes `github-actions[bot]` as a requester only for a `[rates]` or `[deps]`
 issue the factory App wrote.
 
-`deps` files the weekly `[deps]` work order as the factory App unless one is still
-open, and the workflow starts its build the way it starts a rate build. Once required
-CI passes on that build's pull request, the dispatcher merges it.
+`deps` files the weekly `[deps]` work order as the factory App and fails while one is
+still open, and the workflow starts its build the way it starts a rate build. Once
+required CI passes on the pull request for that exact work order, the dispatcher
+merges it.
 """
 
 import argparse
@@ -241,13 +242,15 @@ major versions included, and fix whatever the upgrade breaks in the code rather 
 than holding a package back. Hold one back only when adopting it is out of reach \
 in this run, and say why in the pull request.
 
-- `v2/uv.lock`: `uv lock --upgrade` in `v2/`; `[tool.uv] exclude-newer` holds the \
-7-day cooldown.
+- `v2/uv.lock`: `uv lock --upgrade` in `v2/`, after moving each `==` pin in \
+`v2/pyproject.toml`, which `--upgrade` won't cross; `[tool.uv] exclude-newer` holds \
+the 7-day cooldown.
 - `v2/package.json` and `v2/lambdas/chat_proxy/package.json`: \
 `npx --yes npm-check-updates@23.1.1 --upgrade --cooldown 7` in each directory, then \
 `npm install --ignore-scripts`.
 - `v2/scripts/loader-requirements.in` and `dashboard/lambda-requirements.in`: each \
-`==` pin, with its `.txt` regenerated with hashes the way it was made.
+`==` pin, with its `.txt` regenerated with hashes the way it was made, passing \
+`--exclude-newer "7 days"`.
 
 Refresh the release manifest with `python3 v2/scripts/update_release_manifest.py`.
 
@@ -336,7 +339,7 @@ class GhCli:
         ).stdout
 
     def issue(self, number: int) -> dict[str, Any]:
-        fields = "number,title,state,author,closedByPullRequestsReferences"
+        fields = "number,title,body,state,author,closedByPullRequestsReferences"
         return json.loads(self.gh("issue", "view", str(number), "--json", fields))
 
     def open_pull_requests(self, issue: dict[str, Any]) -> list[str]:
@@ -1461,7 +1464,7 @@ def run_rate_check(
         archive(client, session_id)
 
 
-def run_deps(*, github: GitHub, tokens: Tokens, factory_login: str) -> int | None:
+def run_deps(*, github: GitHub, tokens: Tokens, factory_login: str) -> int:
     author = app_author(factory_login)
     open_orders = [
         found["number"]
@@ -1469,8 +1472,10 @@ def run_deps(*, github: GitHub, tokens: Tokens, factory_login: str) -> int | Non
         if found["title"].startswith(DEPS_PREFIX)
     ]
     if open_orders:
-        summarize(f"#{open_orders[0]} is still open, so no work order was filed.")
-        return None
+        raise SystemExit(
+            f"#{open_orders[0]} is still open, so no work order was filed; "
+            "merge or close its pull request and close it."
+        )
     issue = github.create_issue(DEPS_TITLE, DEPS_BODY, tokens.refresh())
     summarize(f"Filed #{issue}.")
     write_outputs(filed=str(issue))
@@ -1478,9 +1483,11 @@ def run_deps(*, github: GitHub, tokens: Tokens, factory_login: str) -> int | Non
 
 
 def merges_itself(issue: dict[str, Any], factory_login: str) -> bool:
-    return issue["author"]["login"] == app_author(factory_login) and issue[
-        "title"
-    ].startswith(DEPS_PREFIX)
+    return (
+        issue["author"]["login"] == app_author(factory_login)
+        and issue["title"] == DEPS_TITLE
+        and issue["body"].strip() == DEPS_BODY.strip()
+    )
 
 
 def github_identity_token() -> str:
