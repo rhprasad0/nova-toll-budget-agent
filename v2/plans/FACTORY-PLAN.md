@@ -445,7 +445,7 @@ code keeps both paths and the environment chooses one.
    and `v2/scripts/release_blue_green.py` name it, so a development delivery
    may depend on it.
 2. Choose the export route. `telemetry.py` refuses to start unless ADOT is
-   0.22.0 and `opentelemetry-sdk` is 1.45.1, and production ships the same
+   0.24.0 and `opentelemetry-sdk` is 1.45.2, and production ships the same
    lockfile, so nothing may move those pins. The lockfile already has the
    OTLP HTTP exporter, and Phoenix converts Strands' own GenAI spans on
    arrival, so a plain exporter may need no new dependency and no corpus

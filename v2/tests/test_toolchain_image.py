@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import subprocess
@@ -66,6 +67,14 @@ def test_toolchain_pins_outside_the_image_match_its_args() -> None:
         "python-version": env("UV_PYTHON"),
     }
     uv = arg("UV_VERSION")
+    playwright = json.loads((ROOT / "v2/package.json").read_text())["devDependencies"][
+        "playwright"
+    ]
+    assert playwright == arg("PLAYWRIGHT_VERSION"), (
+        f"v2/package.json pins playwright {playwright}, but the toolchain image's "
+        f"browsers are for {arg('PLAYWRIGHT_VERSION')}; pin that, and move "
+        "PLAYWRIGHT_VERSION in factory/agent/Dockerfile to change it"
+    )
     for path in sorted(WORKFLOWS.glob("*.yml")):
         document: dict[str, Any] = yaml.safe_load(path.read_text())
         steps: list[dict[str, Any]] = [

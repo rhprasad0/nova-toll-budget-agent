@@ -65,7 +65,7 @@ _BLOCKED_AWS_OVERRIDE_VARIABLES = (
 
 
 @pytest.fixture(autouse=True)
-def _system_ca_bundle(  # pyright: ignore[reportUnusedFunction]
+def _system_ca_bundle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(

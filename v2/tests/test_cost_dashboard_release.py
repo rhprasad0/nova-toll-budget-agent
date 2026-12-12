@@ -154,11 +154,11 @@ def test_asset_pins_and_archive_contract() -> None:
             )
 
 
-def test_reviewed_billing_diagnostics_development_transition() -> None:
+def test_reviewed_psycopg_development_transition() -> None:
     reviewed = json.loads(
         (ROOT / "v2/scripts/shared-package-compatibility.json").read_text()
     )
-    baseline = "039323cbd28814c0d4092fec695e24b2495465a0"
+    baseline = "c85513cfb125b392628288da4ade1416ee9b4cd8"
     assert reviewed["development_baseline"] == baseline
     expected = shared_packages.evidence(
         "development", gate.ACCOUNTS["development"], "a" * 40, reviewed["packages"]

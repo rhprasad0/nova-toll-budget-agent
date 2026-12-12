@@ -277,7 +277,7 @@ def test_actual_delivery_evidence_emits_the_validated_canary_once(
         "total_usd": "4.25",
         "elapsed_ms": 1,
         "model": "gpt-6.1-terra",
-        "tool_contract": "1.6.0",
+        "tool_contract": "1.6.1",
         "prompt_version": "2.3.18",
         "renderer_version": "1.0.2",
         "guardrail_blocked": True,
