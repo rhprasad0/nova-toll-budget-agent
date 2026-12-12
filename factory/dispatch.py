@@ -31,8 +31,13 @@ it files an issue as the factory App, and a rate reviewer in a separate session
 re-checks the figures, sending findings back to the checker up to three times. The
 reviewer's approval is written to the step outputs, and the workflow, not the
 factory App, starts the build: GITHUB_TOKEN dispatches factory-dispatch.yml, and
-admission takes `github-actions[bot]` as a requester only for a `[rates]` issue the
-factory App wrote.
+admission takes `github-actions[bot]` as a requester only for a `[rates]` or `[deps]`
+issue the factory App wrote.
+
+`deps` files the weekly `[deps]` work order as the factory App and fails while one is
+still open, and the workflow starts its build the way it starts a rate build. Once
+required CI passes on the pull request for that exact work order, the dispatcher
+merges it.
 """
 
 import argparse
@@ -227,6 +232,39 @@ RATE_SOURCES = {
     ),
 }
 RATES_REQUESTER = "github-actions[bot]"
+DEPS_PREFIX = "[deps] "
+WORKFLOW_PREFIXES = ("[rates] ", DEPS_PREFIX)
+DEPS_TITLE = f"{DEPS_PREFIX}Upgrade dependencies"
+DEPS_BODY = """## Change
+
+Upgrade every dependency below to its newest release that is at least 7 days old, \
+major versions included, and fix whatever the upgrade breaks in the code rather \
+than holding a package back. Hold one back only when adopting it is out of reach \
+in this run, and say why in the pull request.
+
+- `v2/uv.lock`: `uv lock --upgrade` in `v2/`, after moving each `==` pin in \
+`v2/pyproject.toml`, which `--upgrade` won't cross; `[tool.uv] exclude-newer` holds \
+the 7-day cooldown.
+- `v2/package.json` and `v2/lambdas/chat_proxy/package.json`: \
+`npx --yes npm-check-updates@23.1.1 --upgrade --cooldown 7` in each directory, then \
+`npm install --ignore-scripts`.
+- `v2/scripts/loader-requirements.in` and `dashboard/lambda-requirements.in`: each \
+`==` pin, with its `.txt` regenerated with hashes the way it was made, passing \
+`--exclude-newer "7 days"`.
+
+Refresh the release manifest with `python3 v2/scripts/update_release_manifest.py`.
+
+## Done when
+
+The required checks pass, and every file above is at its newest release outside the \
+cooldown, or the pull request names what it held back and why.
+
+## Needs a human
+
+GitHub Actions pins under `.github/`, `factory/uv.lock` and the scripts' inline \
+dependencies under `factory/`, and the toolchain image's pins. Ryan updates those \
+by hand.
+"""
 CLOSING = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+[\w.-]*/?[\w.-]*#\d+",
     re.IGNORECASE,
@@ -272,6 +310,9 @@ class GitHub(Protocol):
     def noreply_email(self, login: str, /) -> str: ...
     def issues_by(self, author: str, /) -> list[dict[str, Any]]: ...
     def add_label(self, issue: int, label: str, token: str, /) -> None: ...
+    def open_issues_by(self, author: str, /) -> list[dict[str, Any]]: ...
+    def create_issue(self, title: str, body: str, token: str, /) -> int: ...
+    def merge(self, pr: int, head: str, token: str, /) -> None: ...
 
 
 class Tokens(Protocol):
@@ -298,7 +339,7 @@ class GhCli:
         ).stdout
 
     def issue(self, number: int) -> dict[str, Any]:
-        fields = "number,title,state,author,closedByPullRequestsReferences"
+        fields = "number,title,body,state,author,closedByPullRequestsReferences"
         return json.loads(self.gh("issue", "view", str(number), "--json", fields))
 
     def open_pull_requests(self, issue: dict[str, Any]) -> list[str]:
@@ -455,6 +496,44 @@ class GhCli:
     def add_label(self, issue: int, label: str, token: str) -> None:
         self.gh("issue", "edit", str(issue), "--add-label", label, token=token)
 
+    def open_issues_by(self, author: str) -> list[dict[str, Any]]:
+        return json.loads(
+            self.gh(
+                "issue",
+                "list",
+                "--state",
+                "open",
+                "--search",
+                f"author:{author}",
+                "--json",
+                "number,title",
+            )
+        )
+
+    def create_issue(self, title: str, body: str, token: str) -> int:
+        url = self.gh(
+            "issue",
+            "create",
+            "--title",
+            title,
+            "--body-file",
+            "-",
+            token=token,
+            stdin=body,
+        )
+        return int(url.strip().rsplit("/", 1)[1])
+
+    def merge(self, pr: int, head: str, token: str) -> None:
+        self.gh(
+            "pr",
+            "merge",
+            str(pr),
+            "--squash",
+            "--match-head-commit",
+            head,
+            token=token,
+        )
+
 
 def app_author(login: str) -> str:
     return f"app/{login.removesuffix('[bot]')}"
@@ -473,7 +552,7 @@ def admission_problem(
     requesters = {owner, f"{alarm_app}[bot]"} if alarm_app else {owner}
     if issue["author"]["login"] == app_author(factory_login) and issue[
         "title"
-    ].startswith("[rates] "):
+    ].startswith(WORKFLOW_PREFIXES):
         requesters.add(RATES_REQUESTER)
     authors = {owner, app_author(factory_login)}
     if alarm_app:
@@ -794,6 +873,7 @@ class Run:
     issue: int
     deadline: float
     clock: Clock
+    merges: bool = False
 
     def wait(self, session_id: str, after: str | None) -> tuple[Sdk, Sdk]:
         return wait_for_idle(
@@ -859,6 +939,14 @@ def ci_rounds(
             status = (
                 f"opened {pr['url']}; required CI passed and it is ready for review"
             )
+            if run.merges:
+                try:
+                    run.github.merge(
+                        pr["number"], pr["headRefOid"], run.tokens.refresh()
+                    )
+                    status = f"merged {pr['url']} once required CI passed"
+                except subprocess.CalledProcessError as error:
+                    status = f"opened {pr['url']}; required CI passed, but merging it failed: {error.stderr.strip()}"
             break
         rounds.append([check["name"] for check in failing])
         if round_number == FEEDBACK_ROUNDS:
@@ -1376,6 +1464,32 @@ def run_rate_check(
         archive(client, session_id)
 
 
+def run_deps(*, github: GitHub, tokens: Tokens, factory_login: str) -> int:
+    author = app_author(factory_login)
+    open_orders = [
+        found["number"]
+        for found in github.open_issues_by(author)
+        if found["title"].startswith(DEPS_PREFIX)
+    ]
+    if open_orders:
+        raise SystemExit(
+            f"#{open_orders[0]} is still open, so no work order was filed; "
+            "merge or close its pull request and close it."
+        )
+    issue = github.create_issue(DEPS_TITLE, DEPS_BODY, tokens.refresh())
+    summarize(f"Filed #{issue}.")
+    write_outputs(filed=str(issue))
+    return issue
+
+
+def merges_itself(issue: dict[str, Any], factory_login: str) -> bool:
+    return (
+        issue["author"]["login"] == app_author(factory_login)
+        and issue["title"] == DEPS_TITLE
+        and issue["body"].strip() == DEPS_BODY.strip()
+    )
+
+
 def github_identity_token() -> str:
     request = urllib.request.Request(
         f"{os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']}&audience={AUDIENCE}",
@@ -1487,6 +1601,7 @@ def run_watch(
     minutes: int,
     review_budget_cents: int,
     clock: Clock,
+    factory_login: str,
 ) -> None:
     report = f"The factory lost track of session {session_link(session_id)}; see the workflow run."
     try:
@@ -1500,6 +1615,7 @@ def run_watch(
             issue=issue,
             deadline=clock.monotonic() + minutes * 60,
             clock=clock,
+            merges=merges_itself(github.issue(issue), factory_login),
         )
         report = watch(run, review_budget_cents)
     finally:
@@ -1534,6 +1650,7 @@ def main(argv: list[str] | None = None) -> None:
     rate_check.add_argument("--budget-cents", type=int, default=500)
     rate_check.add_argument("--review-budget-cents", type=int, default=300)
     rate_check.add_argument("--minutes", type=int, default=40)
+    commands.add_parser("deps")
     start = commands.add_parser("start")
     start.add_argument("--requested-by", required=True)
     start.add_argument("--budget-cents", type=int, default=1000)
@@ -1601,6 +1718,12 @@ def main(argv: list[str] | None = None) -> None:
             minutes=args.minutes,
             clock=Clock(),
         )
+    elif args.command == "deps":
+        run_deps(
+            github=github,
+            tokens=tokens,
+            factory_login=os.environ["FACTORY_GITHUB_LOGIN"],
+        )
     elif args.command == "start":
         run_start(
             client=client,
@@ -1627,6 +1750,7 @@ def main(argv: list[str] | None = None) -> None:
             minutes=args.minutes,
             review_budget_cents=args.review_budget_cents,
             clock=Clock(),
+            factory_login=os.environ["FACTORY_GITHUB_LOGIN"],
         )
 
 
