@@ -73,7 +73,7 @@ def test_runtime_spec_and_generated_contract_match_models() -> None:
 
 def test_generated_contract_matches_versioned_digest() -> None:
     manifest = _manifest()["get_current_toll_price"]
-    assert manifest["current"] == "1.6.0"
+    assert manifest["current"] == "1.6.1"
     digest = _digest(pricing_tool.TOOL_CONTRACT)
     assert digest == manifest["releases"][manifest["current"]], _bump(digest)
 
@@ -103,7 +103,7 @@ def test_ballpark_runtime_contract_matches_models_and_manifest() -> None:
     }
     assert expected == ballpark_tool.TOOL_CONTRACT
     manifest = _manifest()["get_annual_toll_ballpark"]
-    assert manifest["current"] == "3.0.2"
+    assert manifest["current"] == "3.0.3"
     digest = _digest(expected)
     assert digest == manifest["releases"][manifest["current"]], _bump(digest)
 

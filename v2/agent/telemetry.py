@@ -459,8 +459,8 @@ def initialize() -> None:
     protect_console()
     try:
         if (
-            version("aws-opentelemetry-distro") != "0.22.0"
-            or version("opentelemetry-sdk") != "1.45.1"
+            version("aws-opentelemetry-distro") != "0.24.0"
+            or version("opentelemetry-sdk") != "1.45.2"
         ):
             raise RuntimeError("unsupported telemetry version")
         guardrail_id = os.environ["TOLLCHAT_TELEMETRY_GUARDRAIL_ID"]

@@ -24,6 +24,7 @@ import openai
 from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from strands import Agent, ModelRetryStrategy
+from strands.agent.agent_metadata import AgentMetadata
 from strands.hooks import (
     AfterInvocationEvent,
     AfterModelCallEvent,
@@ -38,7 +39,7 @@ from strands.models import Model
 from strands.models.anthropic import AnthropicModel
 from strands.models.openai_responses import OpenAIResponsesModel
 from strands.models.routing import ModelRouter, RoutingCandidate, RoutingContext
-from strands.types.content import Messages
+from strands.types.content import Messages, SystemContentBlock
 from strands.types.exceptions import ModelThrottledException
 from strands.types.streaming import StreamEvent
 from strands.types.tools import ToolChoice, ToolSpec
@@ -203,9 +204,18 @@ class _CachedResponsesModel(OpenAIResponsesModel):
         system_prompt: str | None = None,
         tool_choice: ToolChoice | None = None,
         model_state: dict[str, Any] | None = None,
+        agent_metadata: AgentMetadata | None = None,
+        *,
+        dynamic_trailing_blocks: int = 0,
     ) -> dict[str, Any]:
         request = super()._format_request(
-            messages, tool_specs, None, tool_choice, model_state
+            messages,
+            tool_specs,
+            None,
+            tool_choice,
+            model_state,
+            agent_metadata,
+            dynamic_trailing_blocks=dynamic_trailing_blocks,
         )
         if system_prompt:
             cast(list[dict[str, Any]], request["input"]).insert(
@@ -228,10 +238,10 @@ class _CachedResponsesModel(OpenAIResponsesModel):
     def _format_chunk(self, event: dict[str, Any]) -> StreamEvent:
         chunk = super()._format_chunk(event)
         if event["chunk_type"] == "metadata":
-            details = getattr(event["data"], "input_tokens_details", None)
-            written = getattr(details, "cache_write_tokens", None)
-            if isinstance(written, int) and written > 0:
-                cast(Any, chunk)["metadata"]["usage"]["cacheWriteInputTokens"] = written
+            usage = cast(dict[str, Any], cast(Any, chunk)["metadata"]["usage"])
+            for key in ("cacheReadInputTokens", "cacheWriteInputTokens"):
+                if usage.get(key) == 0:
+                    del usage[key]
         return chunk
 
 
@@ -269,8 +279,18 @@ class _CachedAnthropicModel(AnthropicModel):
         tool_specs: list[ToolSpec] | None = None,
         system_prompt: str | None = None,
         tool_choice: ToolChoice | None = None,
+        dynamic_trailing_blocks: int = 0,
+        *,
+        system_prompt_content: list[SystemContentBlock] | None = None,
     ) -> dict[str, Any]:
-        request = super().format_request(messages, tool_specs, None, tool_choice)
+        request = super().format_request(
+            messages,
+            tool_specs,
+            None,
+            tool_choice,
+            dynamic_trailing_blocks,
+            system_prompt_content=None,
+        )
         if system_prompt:
             request["system"] = [
                 {
