@@ -50,6 +50,8 @@ services:
       - 10.249.0.1:15432:6432
       - 10.249.0.1:15433:6433
       - 10.249.0.1:15434:6434
+      - 10.249.0.1:15435:6435
+      - 10.249.0.1:15436:6436
     extra_hosts:
       - "${FACTORY_RDS_HOST:?}=${FACTORY_RDS_ADDR:?}"
     restart: unless-stopped
@@ -125,6 +127,26 @@ services:
       RELAY_DATABASE: chaos_lab
       RELAY_PORT: "6434"
       RELAY_CONNECTIONS: "8"
+
+  relay-pricing:
+    <<: *relay
+    environment:
+      FACTORY_RDS_HOST: ${FACTORY_RDS_HOST:?}
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: http://127.0.0.1:9911
+      RELAY_USER: pricing_caller_development
+      RELAY_DATABASE: nova_toll_development
+      RELAY_PORT: "6435"
+      RELAY_CONNECTIONS: "4"
+
+  relay-tollchat:
+    <<: *relay
+    environment:
+      FACTORY_RDS_HOST: ${FACTORY_RDS_HOST:?}
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: http://127.0.0.1:9911
+      RELAY_USER: tollchat_agent_development
+      RELAY_DATABASE: nova_toll_development
+      RELAY_PORT: "6436"
+      RELAY_CONNECTIONS: "4"
 
   collector:
     image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b

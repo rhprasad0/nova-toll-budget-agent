@@ -54,6 +54,8 @@ def test_compose_resolves_and_keeps_the_trace_stack_off_the_sandbox_network(
         "15432",
         "15433",
         "15434",
+        "15435",
+        "15436",
     }
     for name in (
         "aws-credentials",
@@ -62,16 +64,26 @@ def test_compose_resolves_and_keeps_the_trace_stack_off_the_sandbox_network(
         "relay",
         "relay-read",
         "relay-chaos-lab",
+        "relay-pricing",
+        "relay-tollchat",
     ):
         assert services[name]["network_mode"] == "service:trace-netns"
     relays = {
         services[name]["environment"]["RELAY_USER"]: services[name]["environment"][
             "RELAY_PORT"
         ]
-        for name in ("relay", "relay-read", "relay-chaos-lab")
+        for name in (
+            "relay",
+            "relay-read",
+            "relay-chaos-lab",
+            "relay-pricing",
+            "relay-tollchat",
+        )
     }
     assert relays == {
         "factory_sandbox": "6432",
         "factory_sandbox_reader": "6433",
         "chaos_lab": "6434",
+        "pricing_caller_development": "6435",
+        "tollchat_agent_development": "6436",
     }

@@ -93,9 +93,11 @@ class FakeClient:
         explanation: str | None = "Criterion 3 failed.",
         after_grading: str | None = None,
         silent: bool = False,
+        verifying: bool = False,
     ) -> None:
         self.after_grading = after_grading
         self.silent = silent
+        self.verifying = verifying
         self.polls = 0
         self.phases = {"sesn_1": list(phases or [])}
         self.review = review or [reviewed()]
@@ -121,6 +123,7 @@ class FakeClient:
                 update=self.update,
                 archive=self.archived.append,
                 events=ns(list=self.events, send=self.send),
+                threads=ns(list=self.threads),
             ),
             vaults=ns(
                 credentials=ns(
@@ -177,6 +180,14 @@ class FakeClient:
         assert kwargs["types"] == ["session.status_idle"]
         idle = self.current[session_id][1]
         return [] if idle is None else [idle]
+
+    def threads(self, session_id: str) -> list[Any]:
+        primary = ns(id="sthr_primary", parent_thread_id=None, status="running")
+        if not self.verifying:
+            return [primary]
+        verifier = ns(id="sthr_verifier", parent_thread_id="sthr_primary",
+                      status="running", updated_at=f"t{self.polls}", usage=None)  # fmt: skip
+        return [primary, verifier]
 
     def message_events(self, session_id: str) -> list[Any]:
         timeline = [
@@ -885,6 +896,13 @@ def test_a_session_that_goes_silent_is_interrupted_long_before_the_deadline() ->
     report = watch(client, FakeGitHub())
     assert client.interrupted == client.archived == ["sesn_1"]
     assert "after 15 minutes" in report and "Outcome: **blocked**" in report
+
+
+def test_a_quiet_coordinator_is_not_stalled_while_its_verifier_works() -> None:
+    client = FakeClient([phase(None, status="running")], silent=True, verifying=True)
+    report = watch(client, FakeGitHub(), minutes=40)
+    assert client.interrupted == ["sesn_1"]
+    assert "after 15 minutes" not in report and "Outcome: **blocked**" in report
 
 
 def test_a_timed_out_session_is_interrupted() -> None:

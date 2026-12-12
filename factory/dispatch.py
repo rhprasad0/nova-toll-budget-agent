@@ -624,7 +624,7 @@ def wait_for_idle(
     deadline: float,
     clock: Clock,
 ) -> tuple[Sdk, Sdk]:
-    seen: str | None = None
+    seen: tuple[object, ...] | None = None
     quiet_since = clock.monotonic()
     while clock.monotonic() < deadline:
         tokens.refresh()
@@ -646,13 +646,9 @@ def wait_for_idle(
                 and idle.stop_reason.type != "requires_action"
             ):
                 return session, idle
-        latest = next(
-            iter(client.beta.sessions.events.list(session_id, order="desc", limit=1)),
-            None,
-        )
-        latest_id = latest.id if latest else None
-        if latest_id != seen:
-            seen, quiet_since = latest_id, clock.monotonic()
+        latest = activity(client, session_id)
+        if latest != seen:
+            seen, quiet_since = latest, clock.monotonic()
         elif clock.monotonic() - quiet_since >= STALL_SECONDS:
             print(
                 f"::warning::Session {session_id} sent no event for {STALL_SECONDS // 60} minutes"
@@ -660,6 +656,19 @@ def wait_for_idle(
             return None, None
         clock.sleep(POLL_SECONDS)
     return None, None
+
+
+def activity(client: Sdk, session_id: str) -> tuple[object, ...]:
+    latest = next(
+        iter(client.beta.sessions.events.list(session_id, order="desc", limit=1)),
+        None,
+    )
+    subagents = (
+        (thread.id, thread.status, thread.updated_at, thread.usage)
+        for thread in client.beta.sessions.threads.list(session_id)
+        if thread.parent_thread_id is not None
+    )
+    return (latest.id if latest else None, *subagents)
 
 
 def final_message(client: Sdk, session_id: str) -> str:

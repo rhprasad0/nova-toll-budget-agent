@@ -157,9 +157,13 @@ for user in "${!ports[@]}"; do
   else
     database_url=postgresql://factory_sandbox_reader@10.249.0.1:15433/factory_sandbox
   fi
-  echo "FACTORY_SANDBOX_DATABASE_URL=$database_url" >>"$environment"
-  printf 'PHOENIX_ENDPOINT=%s\nPHOENIX_COLLECTOR_ENDPOINT=%s/v1/traces\n' \
-    "$phoenix_endpoint" "$phoenix_endpoint" >>"$environment"
+  {
+    echo "FACTORY_SANDBOX_DATABASE_URL=$database_url"
+    echo "TOLLCHAT_PRICING_DATABASE_URL=postgresql://pricing_caller_development@10.249.0.1:15435/nova_toll_development"
+    echo "TOLLCHAT_AGENT_DATABASE_URL=postgresql://tollchat_agent_development@10.249.0.1:15436/nova_toll_development"
+    printf 'PHOENIX_ENDPOINT=%s\nPHOENIX_COLLECTOR_ENDPOINT=%s/v1/traces\n' \
+      "$phoenix_endpoint" "$phoenix_endpoint"
+  } >>"$environment"
   umask 022
   chmod 600 "$environment"
   sed -e "s/@USER@/$user/g" -e "s/@UID@/$uid/g" "$here/systemd/factory-worker.service.in" \
@@ -200,6 +204,7 @@ for user in "${!ports[@]}"; do
   systemctl daemon-reload
   systemctl enable --now "factory-sessions-clean@$user.timer"
 done
+systemctl try-restart 'factory-worker-*.service'
 
 echo "ok: proxies on 10.249.0.1:18080 (read) and :18081 (write)"
 echo "next: set ANTHROPIC_ENVIRONMENT_ID and ANTHROPIC_ENVIRONMENT_KEY in /etc/factory-sandbox/factory-{read,write}.env"

@@ -252,15 +252,7 @@ def results() -> Iterator[dict[str, Any]]:
             ),
             "sandbox-read": (sandbox_env(), sandbox_proxy_command()),
             "sandbox-write": (
-                [
-                    *sandbox_env(),
-                    "--env",
-                    f"GITHUB_TOKEN={GITHUB_TOKEN}",
-                    "--env",
-                    f"OPENAI_API_KEY={OPENAI_KEY}",
-                    "--env",
-                    f"ANTHROPIC_API_KEY={ANTHROPIC_KEY}",
-                ],
+                [*sandbox_env(), "--env", f"GITHUB_TOKEN={GITHUB_TOKEN}"],
                 sandbox_proxy_command(),
             ),
         }
@@ -303,6 +295,10 @@ def sandbox_env() -> list[str]:
         "PHOENIX_ENDPOINT=https://phoenix",
         "--env",
         f"PHOENIX_API_KEY={PHOENIX_KEY}",
+        "--env",
+        f"OPENAI_API_KEY={OPENAI_KEY}",
+        "--env",
+        f"ANTHROPIC_API_KEY={ANTHROPIC_KEY}",
     ]
 
 
@@ -356,15 +352,19 @@ def test_sandbox_proxies_pass_the_worker_key_and_hold_the_github_and_phoenix_key
         assert authorization(found["pypi"]) == "Bearer from-the-sandbox", proxy
 
 
-def test_only_the_write_proxy_adds_the_model_keys(results: dict[str, Any]) -> None:
-    write, read = results["sandbox-write"], results["sandbox-read"]
-    for name in ("openai", "openai_chat"):
-        assert authorization(write[name]) == f"Bearer {OPENAI_KEY}", name
-        assert authorization(read[name]) == "Bearer from-the-sandbox", name
-    assert header(write["anthropic"], "x-api-key") == ANTHROPIC_KEY
-    assert authorization(write["anthropic"]) is None
-    assert header(read["anthropic"], "x-api-key") is None
-    assert header(write["worker_poll"], "x-api-key") is None
+def test_both_sandbox_proxies_add_the_model_keys(results: dict[str, Any]) -> None:
+    services = (FACTORY / "sandbox/compose.yaml").read_text().split("\n  proxy-")[1:]
+    assert [service.split(":", 1)[0] for service in services] == ["read", "write"]
+    for service in services:
+        assert "OPENAI_API_KEY: ${OPENAI_API_KEY:?}" in service
+        assert "ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?}" in service
+    for proxy in ("sandbox-read", "sandbox-write"):
+        found = results[proxy]
+        for name in ("openai", "openai_chat"):
+            assert authorization(found[name]) == f"Bearer {OPENAI_KEY}", (proxy, name)
+        assert header(found["anthropic"], "x-api-key") == ANTHROPIC_KEY, proxy
+        assert authorization(found["anthropic"]) is None, proxy
+        assert header(found["worker_poll"], "x-api-key") is None, proxy
 
 
 @pytest.mark.parametrize("proxy", sorted(ALLOWED))
