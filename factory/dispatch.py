@@ -261,7 +261,8 @@ cooldown, or the pull request names what it held back and why.
 ## Needs a human
 
 GitHub Actions pins under `.github/`, `factory/uv.lock` and the scripts' inline \
-dependencies under `factory/`, the toolchain image's pins, and \
+dependencies under `factory/`, the toolchain image's pins with the `playwright` pin \
+in `v2/package.json` that must match its browsers, and \
 `v2/scripts/loader-requirements.in`, whose `loader.zip` is shared between release \
 slots and needs a reviewed compatibility baseline. Ryan updates those by hand.
 """
