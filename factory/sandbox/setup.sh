@@ -204,6 +204,7 @@ for user in "${!ports[@]}"; do
   systemctl daemon-reload
   systemctl enable --now "factory-sessions-clean@$user.timer"
 done
+systemctl try-restart 'factory-worker-*.service'
 
 echo "ok: proxies on 10.249.0.1:18080 (read) and :18081 (write)"
 echo "next: set ANTHROPIC_ENVIRONMENT_ID and ANTHROPIC_ENVIRONMENT_KEY in /etc/factory-sandbox/factory-{read,write}.env"
