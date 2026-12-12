@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as ns
-from typing import Any
+from typing import Any, cast
 
 import jwt
 import pytest
@@ -149,13 +149,10 @@ class FakeClient:
     def update(self, session_id: str, *, metadata: dict[str, str]) -> None:
         if session_id in self.archived:
             import anthropic
-            import httpx
 
-            request = httpx.Request(
-                "POST", f"https://api.anthropic.com/v1/sessions/{session_id}"
-            )
+            response = ns(request=ns(), status_code=400, headers={})
             raise anthropic.BadRequestError(
-                "archived", response=httpx.Response(400, request=request), body=None
+                "archived", response=cast(Any, response), body=None
             )
         self.updated.append((session_id, metadata))
 
@@ -890,11 +887,8 @@ def test_a_build_still_reports_when_its_outcome_cannot_be_recorded() -> None:
 
     def refuse(session_id: str, *, metadata: dict[str, str] | None = None) -> None:
         import anthropic
-        import httpx
 
-        raise anthropic.APIConnectionError(
-            request=httpx.Request("POST", "https://api.anthropic.com/v1/sessions")
-        )
+        raise anthropic.APIConnectionError(request=cast(Any, ns()))
 
     client.beta.sessions.update = refuse
     client.beta.sessions.archive = refuse
