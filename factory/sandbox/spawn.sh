@@ -53,7 +53,8 @@ docker run --rm --init --name "$name" --network "$name" \
   --env GH_TOKEN=replaced-by-the-proxy \
   --env PGHOST=postgres --env PGPORT=5432 --env PGUSER=postgres \
   --env RETAINED_PGHOST=postgres-retained --env RETAINED_PGPORT=5432 \
-  --env FACTORY_SANDBOX_DATABASE_URL \
+  --env FACTORY_SANDBOX_DATABASE_URL --env TOLLCHAT_PRICING_DATABASE_URL \
+  --env TOLLCHAT_AGENT_DATABASE_URL \
   --env PHOENIX_ENDPOINT --env PHOENIX_COLLECTOR_ENDPOINT \
   --env AWS_ACCESS_KEY_ID --env AWS_SECRET_ACCESS_KEY --env AWS_REGION=us-east-1 \
   --env AWS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \

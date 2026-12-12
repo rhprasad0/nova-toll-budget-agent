@@ -45,6 +45,7 @@ locals {
       effort      = "medium"
       web         = true
       github      = local.github_issue_tools.worker
+      verified    = true
     }
     reviewer = {
       name        = "tollchat-factory-reviewer"
@@ -53,6 +54,7 @@ locals {
       effort      = "medium"
       web         = false
       github      = []
+      verified    = true
     }
     chaos-lab-worker = {
       name        = "chaos-lab-factory-worker"
@@ -141,6 +143,22 @@ locals {
   }
 }
 
+resource "anthropic_beta_agent" "verifier" {
+  name        = "tollchat-factory-verifier"
+  description = "Writes a failing test and an acceptance test for one TollChat issue before the change, then reruns them unchanged after it, for the worker or reviewer that calls it."
+  model       = { id = "claude-sonnet-5-5", effort = "high" }
+  system      = trimspace(file("${path.module}/agents/verifier.md"))
+  tools = [{
+    agent_toolset_20260401 = {
+      default_config = { permission_policy = "always_allow" }
+      configs = [
+        { web_fetch = { enabled = false } },
+        { web_search = { enabled = false } },
+      ]
+    }
+  }]
+}
+
 resource "anthropic_beta_agent" "factory" {
   for_each = local.agents
 
@@ -152,6 +170,19 @@ resource "anthropic_beta_agent" "factory" {
   mcp_servers = length(each.value.github) == 0 ? null : [
     { url = { name = "github", url = "https://api.githubcopilot.com/mcp/" } },
   ]
+
+  multiagent = try(each.value.verified, false) ? {
+    multiagent_20261001 = {
+      subagents = {
+        enabled = {
+          inline_agents     = "disabled"
+          predefined_agents = [{ agent = { id = anthropic_beta_agent.verifier.id } }]
+        }
+      }
+      workflows = { disabled = {} }
+      advisor   = { disabled = {} }
+    }
+  } : null
 
   tools = concat(
     [{

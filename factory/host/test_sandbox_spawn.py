@@ -30,6 +30,8 @@ def test_spawn_runs_one_session_with_its_databases_and_only_work_credentials(
         "ANTHROPIC_ENVIRONMENT_KEY": "environment-key",
         "ANTHROPIC_API_KEY": "must-not-reach-the-sandbox",
         "FACTORY_SANDBOX_DATABASE_URL": "postgresql://factory_sandbox@10.249.0.1:15432/factory_sandbox",
+        "TOLLCHAT_PRICING_DATABASE_URL": "postgresql://pricing_caller_development@10.249.0.1:15435/nova_toll_development",
+        "TOLLCHAT_AGENT_DATABASE_URL": "postgresql://tollchat_agent_development@10.249.0.1:15436/nova_toll_development",
         "PHOENIX_ENDPOINT": "https://phoenix.example",
         "PHOENIX_COLLECTOR_ENDPOINT": "https://phoenix.example/v1/traces",
         "PHOENIX_API_KEY": "must-not-reach-the-sandbox",
@@ -63,7 +65,11 @@ def test_spawn_runs_one_session_with_its_databases_and_only_work_credentials(
     assert "ANTHROPIC_API_KEY" not in " ".join(passed)
     assert "HTTPS_PROXY=http://10.249.0.1:18081" in passed
     assert "GH_TOKEN=replaced-by-the-proxy" in passed
-    assert "FACTORY_SANDBOX_DATABASE_URL" in passed
+    assert {
+        "FACTORY_SANDBOX_DATABASE_URL",
+        "TOLLCHAT_PRICING_DATABASE_URL",
+        "TOLLCHAT_AGENT_DATABASE_URL",
+    } <= passed
     assert {"PHOENIX_ENDPOINT", "PHOENIX_COLLECTOR_ENDPOINT"} <= passed
     assert "PHOENIX_API_KEY" not in " ".join(passed)
     assert {

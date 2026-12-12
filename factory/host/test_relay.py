@@ -24,6 +24,9 @@ ROLES = [
     "CREATE ROLE phoenix_factory LOGIN",
     "CREATE DATABASE phoenix OWNER phoenix_factory",
     "CREATE ROLE factory_sandbox_reader LOGIN",
+    "CREATE ROLE pricing_caller_development LOGIN",
+    "CREATE ROLE tollchat_agent_development LOGIN",
+    "CREATE DATABASE nova_toll_development",
     "CREATE ROLE rds_iam",
     "CREATE ROLE rds_admin LOGIN CREATEROLE CREATEDB",
     "GRANT rds_iam TO rds_admin WITH ADMIN OPTION, INHERIT FALSE, SET FALSE",
@@ -32,11 +35,15 @@ RELAYS = {
     "relay": ("factory_sandbox", "6432", "15"),
     "relay-read": ("factory_sandbox_reader", "6433", "5"),
     "relay-chaos-lab": ("chaos_lab", "6434", "8"),
+    "relay-pricing": ("pricing_caller_development", "6435", "4"),
+    "relay-tollchat": ("tollchat_agent_development", "6436", "4"),
 }
 DATABASES = {
     "relay": "factory_sandbox",
     "relay-read": "factory_sandbox",
     "relay-chaos-lab": "chaos_lab",
+    "relay-pricing": "nova_toll_development",
+    "relay-tollchat": "nova_toll_development",
 }
 
 
@@ -176,6 +183,27 @@ def test_read_relay_serves_only_the_reader(relay: str) -> None:
         check=False,
     )
     assert writer.returncode != 0 and "authentication failed" in writer.stderr
+
+
+@pytest.mark.parametrize(
+    ("alias", "login", "other_login"),
+    [
+        ("relay-pricing", "pricing_caller_development", "tollchat_agent_development"),
+        ("relay-tollchat", "tollchat_agent_development", "pricing_caller_development"),
+    ],
+)
+def test_tollchat_relays_serve_only_their_development_login(
+    relay: str, alias: str, login: str, other_login: str
+) -> None:
+    pinned = docker(*client(relay, login, "nova_toll_development",
+        "select current_user, current_database()", alias))  # fmt: skip
+    assert pinned.stdout.strip() == f"{login}|nova_toll_development"
+    for user, database in (
+        (other_login, "nova_toll_development"),
+        (login, "factory_sandbox"),
+    ):
+        other = docker(*client(relay, user, database, "select 1", alias), check=False)
+        assert other.returncode != 0
 
 
 def test_chaos_lab_relay_owns_only_its_database(relay: str) -> None:
