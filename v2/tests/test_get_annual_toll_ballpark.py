@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from strands.types.tools import ToolResult, ToolUse
 
 from agent_tools import get_annual_toll_ballpark as ballpark
+from agent_tools import rates
 
 type JSON = str | int | float | bool | list[JSON] | dict[str, JSON] | None
 
@@ -429,16 +430,16 @@ def test_compact_response_uses_database_scenarios() -> None:
         "daily_round_trip_miles": "20.00",
         "annual_miles": "2880.00",
     }
-    assert output["vehicle_cost"] == {"daily_usd": "13.70", "annual_usd": "1972.80"}
+    assert output["vehicle_cost"] == {"daily_usd": "17.16", "annual_usd": "2471.04"}
     assert output["scenarios"]["p50"] == {
         "daily_toll_usd": "8.00",
         "annual_toll_usd": "1152.00",
-        "daily_total_tolled_commute_cost_usd": "21.70",
-        "average_monthly_tolled_commute_cost_usd": "260.40",
-        "annual_total_tolled_commute_cost_usd": "3124.80",
-        "estimated_annual_income_after_tax_and_tolled_commute_usd": "76875.20",
-        "tolled_commute_share_of_after_tax_income_percent": "3.9",
-        "additional_gross_income_to_offset_usd": "4687.20",
+        "daily_total_tolled_commute_cost_usd": "25.16",
+        "average_monthly_tolled_commute_cost_usd": "301.92",
+        "annual_total_tolled_commute_cost_usd": "3623.04",
+        "estimated_annual_income_after_tax_and_tolled_commute_usd": "76376.96",
+        "tolled_commute_share_of_after_tax_income_percent": "4.5",
+        "additional_gross_income_to_offset_usd": "5434.56",
     }
     assert output["facilities"][0]["scenarios"]["p25"]["daily_toll_usd"] == "4.00"
     assert not (
@@ -466,7 +467,7 @@ def test_annual_vehicle_cost_rounds_only_after_annualizing() -> None:
         "daily_round_trip_miles": "23.11",
         "annual_miles": "5547.36",
     }
-    assert output["vehicle_cost"] == {"daily_usd": "15.83", "annual_usd": "3799.94"}
+    assert output["vehicle_cost"] == {"daily_usd": "19.83", "annual_usd": "4759.63"}
 
 
 def test_no_complete_response_keeps_compact_coverage() -> None:
@@ -479,7 +480,7 @@ def test_no_complete_response_keeps_compact_coverage() -> None:
     assert isinstance(response, ballpark._NoCompleteResponse)
     assert response.coverage.complete_pair_count == 0
     assert response.facilities == []
-    assert response.vehicle_cost.annual_usd == Decimal("1972.80")
+    assert response.vehicle_cost.annual_usd == Decimal("2471.04")
 
 
 def test_canonical_offer_decision_math() -> None:
@@ -510,16 +511,16 @@ def test_canonical_offer_decision_math() -> None:
 
     assert output["income"]["estimated_tax_usd"] == "40000.00"
     assert output["income"]["estimated_after_tax_usd"] == "80000.00"
-    assert output["vehicle_cost"] == {"daily_usd": "13.70", "annual_usd": "3288.00"}
+    assert output["vehicle_cost"] == {"daily_usd": "17.16", "annual_usd": "4118.40"}
     assert output["scenarios"]["p50"] == {
         "daily_toll_usd": "18.00",
         "annual_toll_usd": "4320.00",
-        "daily_total_tolled_commute_cost_usd": "31.70",
-        "average_monthly_tolled_commute_cost_usd": "634.00",
-        "annual_total_tolled_commute_cost_usd": "7608.00",
-        "estimated_annual_income_after_tax_and_tolled_commute_usd": "72392.00",
-        "tolled_commute_share_of_after_tax_income_percent": "9.5",
-        "additional_gross_income_to_offset_usd": "11412.00",
+        "daily_total_tolled_commute_cost_usd": "35.16",
+        "average_monthly_tolled_commute_cost_usd": "703.20",
+        "annual_total_tolled_commute_cost_usd": "8438.40",
+        "estimated_annual_income_after_tax_and_tolled_commute_usd": "71561.60",
+        "tolled_commute_share_of_after_tax_income_percent": "10.5",
+        "additional_gross_income_to_offset_usd": "12657.60",
     }
 
 
@@ -539,11 +540,11 @@ def test_cost_can_exceed_estimated_after_tax_income() -> None:
         output["scenarios"]["p90"][
             "estimated_annual_income_after_tax_and_tolled_commute_usd"
         ]
-        == "-2602.13"
+        == "-3100.37"
     )
     assert (
         output["scenarios"]["p90"]["tolled_commute_share_of_after_tax_income_percent"]
-        == "490.3"
+        == "565.1"
     )
 
 
@@ -900,3 +901,29 @@ def test_cleanup_failure_is_safe(
     with caplog.at_level("ERROR"):
         asyncio.run(_invoke(_input()))
     assert secret not in caplog.text
+
+
+def test_vehicle_cost_uses_the_aaa_2026_all_vehicle_average() -> None:
+    request = ballpark._BallparkRequest.model_validate(_input())
+
+    output = ballpark._build_ballpark_response(
+        request,
+        datetime(2026, 8, 20, 12, tzinfo=_EASTERN),
+        _summary(),
+        Decimal("20.00"),
+    ).model_dump(mode="json")
+
+    assert output["assumptions"]["vehicle_cost_per_mile_usd"] == "0.858"
+    assert output["vehicle_cost"] == {"daily_usd": "17.16", "annual_usd": "2471.04"}
+    assert output["scenarios"]["p50"]["annual_total_tolled_commute_cost_usd"] == (
+        "3623.04"
+    )
+
+
+def test_vehicle_cost_rate_records_its_basis_source_and_retrieval_date() -> None:
+    assert Decimal("0.858") == rates.VEHICLE_COST_PER_MILE_USD
+    assert "2026 Weighted Average" in rates.VEHICLE_COST_BASIS
+    assert rates.VEHICLE_COST_SOURCE_URL == (
+        "https://newsroom.aaa.com/wp-content/uploads/2026/09/8-YDC-Brochure_2026-1.pdf"
+    )
+    assert date(2026, 12, 11) == rates.VEHICLE_COST_RETRIEVED_AT
