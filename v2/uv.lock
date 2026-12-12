@@ -2579,12 +2579,12 @@ eval = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anthropic", specifier = "<1" },
+    { name = "anthropic" },
     { name = "aws-opentelemetry-distro", specifier = "==0.24.0" },
     { name = "bedrock-agentcore", specifier = ">=1.21.0,<2" },
     { name = "boto3", extras = ["crt"], specifier = ">=1.43.70" },
     { name = "defusedxml", specifier = ">=0.7.1" },
-    { name = "openai", specifier = "<3" },
+    { name = "openai" },
     { name = "opentelemetry-sdk", specifier = "==1.45.2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
     { name = "pydantic", specifier = ">=2.13.4" },
