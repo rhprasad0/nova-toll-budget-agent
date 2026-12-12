@@ -29,6 +29,9 @@ eval = [
     "httpx>=0.28.1",
 ]
 
+[tool.uv]
+exclude-newer = "7 days"
+
 [tool.pyright]
 typeCheckingMode = "strict"
 include = [".", "../infra"]

@@ -1,4 +1,5 @@
 import re
+import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -265,6 +266,10 @@ class FakeGitHub:
         self.authored: list[list[dict[str, Any]]] = [[]]
         self.authors: list[str] = []
         self.labeled: list[tuple[int, str, str]] = []
+        self.open_issues: list[dict[str, Any]] = []
+        self.created: list[tuple[str, str, str]] = []
+        self.merged: list[tuple[int, str, str]] = []
+        self.merge_error: str | None = None
 
     def issue(self, number: int) -> dict[str, Any]:
         return self.issue_data
@@ -323,6 +328,19 @@ class FakeGitHub:
 
     def add_label(self, number: int, label: str, token: str) -> None:
         self.labeled.append((number, label, token))
+
+    def open_issues_by(self, author: str) -> list[dict[str, Any]]:
+        self.authors.append(author)
+        return self.open_issues
+
+    def create_issue(self, title: str, body: str, token: str) -> int:
+        self.created.append((title, body, token))
+        return 900
+
+    def merge(self, pr: int, head: str, token: str) -> None:
+        if self.merge_error:
+            raise subprocess.CalledProcessError(1, "gh", stderr=self.merge_error)
+        self.merged.append((pr, head, token))
 
 
 class FakeTokens:
@@ -397,6 +415,7 @@ def watch(
         minutes=minutes,
         review_budget_cents=300,
         clock=FakeClock(),  # type: ignore[arg-type]
+        factory_login=BOT,
     )
     assert github.deleted == ([] if status_comment_id is None else [55])
     assert github.unlabeled == [(799, "factory")]
@@ -1292,6 +1311,13 @@ def test_findings_left_after_every_review_build_nothing(
         ("app/tollchat-factory", "Loader drops rows", "github-actions[bot]", False),
         (OWNER, "[rates] AAA cost rose", "github-actions[bot]", False),
         ("app/tollchat-factory", "[rates] AAA cost rose", BOT, False),
+        (
+            "app/tollchat-factory",
+            "[deps] Upgrade dependencies",
+            "github-actions[bot]",
+            True,
+        ),
+        (OWNER, "[deps] Upgrade dependencies", "github-actions[bot]", False),
     ],
 )
 def test_the_workflow_starts_only_rate_issues_the_factory_app_wrote(
@@ -1317,3 +1343,60 @@ def test_the_factory_builds_an_issue_its_own_app_filed_only_when_the_owner_label
 def test_start_and_watch_still_need_an_issue(command: list[str]) -> None:
     with pytest.raises(SystemExit):
         dispatch.main(["--repo", REPO, *command])
+
+
+def test_deps_files_one_work_order_as_the_app(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outputs = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+    github = FakeGitHub()
+    github.open_issues = [{"number": 5, "title": "[rates] AAA cost rose"}]
+    assert (
+        dispatch.run_deps(github=github, tokens=FakeTokens(), factory_login=BOT) == 900
+    )
+    ((title, body, token),) = github.created
+    assert title == "[deps] Upgrade dependencies" and token == "ghs_app"
+    assert "## Done when" in body and "--cooldown 7" in body
+    assert github.authors == ["app/tollchat-factory"]
+    assert outputs.read_text() == "filed=900\n"
+
+
+def test_deps_files_nothing_while_a_work_order_is_open() -> None:
+    github = FakeGitHub()
+    github.open_issues = [{"number": 5, "title": "[deps] Upgrade dependencies"}]
+    assert (
+        dispatch.run_deps(github=github, tokens=FakeTokens(), factory_login=BOT) is None
+    )
+    assert github.created == []
+
+
+@pytest.mark.parametrize(
+    ("author", "title", "merged"),
+    [
+        ("app/tollchat-factory", "[deps] Upgrade dependencies", True),
+        (OWNER, "[deps] Upgrade dependencies", False),
+        ("app/tollchat-factory", "[rates] AAA cost rose", False),
+    ],
+)
+def test_the_factory_merges_only_its_own_deps_pull_request_once_ci_passes(
+    author: str, title: str, merged: bool
+) -> None:
+    github = built(checks=[[check("v2-loader", "pending")], PASSING])
+    github.issue_data = {**issue(author), "title": title}
+    report = watch(FakeClient([phase("idle_1")]), github)
+    assert "Outcome: **success**" in report
+    assert github.merged == ([(801, HEAD, "ghs_app")] if merged else [])
+    assert ("merged https://" in report) is merged
+
+
+def test_a_failed_merge_is_reported_and_leaves_the_pull_request_open() -> None:
+    github = built(checks=[PASSING])
+    github.issue_data = {
+        **issue("app/tollchat-factory"),
+        "title": "[deps] Upgrade dependencies",
+    }
+    github.merge_error = "the base branch was modified"
+    report = watch(FakeClient([phase("idle_1")]), github)
+    assert "Outcome: **success**" in report
+    assert "merging it failed: the base branch was modified" in report

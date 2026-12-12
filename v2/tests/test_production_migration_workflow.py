@@ -706,7 +706,7 @@ def test_workflow_expressions_are_executable_and_private_stages_are_fixed() -> N
 def test_third_party_actions_follow_explicit_deploy_credential_clears() -> None:
     workflow: dict[str, Any] = yaml.safe_load(WORKFLOW.read_text())
     steps = workflow["jobs"]["migrate"]["steps"]
-    # Drop the pinned SHA: Dependabot moves it, and only the order matters here.
+    # Drop the pinned SHA: it moves with each bump, and only the order matters here.
     names = [step.get("name", step.get("uses", "").split("@")[0]) for step in steps]
     assert names.index("Clear deploy credentials before Tailscale") < names.index(
         "tailscale/github-action"
