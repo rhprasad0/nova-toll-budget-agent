@@ -155,4 +155,4 @@ const { chromium } = require('playwright');
       assert.equal(await page.locator('#reset').isEnabled(), true); await noOverflow(page);
     });
   } finally { await browser.close(); server.closeAllConnections(); server.close(); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+})().catch(error => { console.error(error); process.exit(1); });

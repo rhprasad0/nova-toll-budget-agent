@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as ns
-from typing import Any
+from typing import Any, cast
 
 import jwt
 import pytest
@@ -149,13 +149,10 @@ class FakeClient:
     def update(self, session_id: str, *, metadata: dict[str, str]) -> None:
         if session_id in self.archived:
             import anthropic
-            import httpx
 
-            request = httpx.Request(
-                "POST", f"https://api.anthropic.com/v1/sessions/{session_id}"
-            )
+            response = ns(request=ns(), status_code=400, headers={})
             raise anthropic.BadRequestError(
-                "archived", response=httpx.Response(400, request=request), body=None
+                "archived", response=cast(Any, response), body=None
             )
         self.updated.append((session_id, metadata))
 
@@ -890,11 +887,8 @@ def test_a_build_still_reports_when_its_outcome_cannot_be_recorded() -> None:
 
     def refuse(session_id: str, *, metadata: dict[str, str] | None = None) -> None:
         import anthropic
-        import httpx
 
-        raise anthropic.APIConnectionError(
-            request=httpx.Request("POST", "https://api.anthropic.com/v1/sessions")
-        )
+        raise anthropic.APIConnectionError(request=cast(Any, ns()))
 
     client.beta.sessions.update = refuse
     client.beta.sessions.archive = refuse
@@ -1402,3 +1396,14 @@ def test_a_failed_merge_is_reported_and_leaves_the_pull_request_open() -> None:
     report = watch(FakeClient([phase("idle_1")]), github)
     assert "Outcome: **success**" in report
     assert "merging it failed: the base branch was modified" in report
+
+
+def test_a_blocked_reply_to_failing_ci_reports_blocked() -> None:
+    github = built(pr=pr(), checks=[failing("development-plan")])
+    client = FakeClient([phase("idle_1"), phase("idle_2")])
+    client.on_send = lambda: client.messages.update(
+        sesn_1="Blocked: Ryan must move the shared-package baseline."
+    )
+    report = watch(client, github)
+    assert "Outcome: **blocked**" in report and "only Ryan can take" in report
+    assert len(client.sent) == 1

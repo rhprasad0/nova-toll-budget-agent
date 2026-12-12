@@ -107,4 +107,4 @@ const { chromium } = require("playwright");
     await browser.close();
     await new Promise(resolve => server.close(() => resolve(undefined)));
   }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+})().catch(error => { console.error(error); process.exit(1); });
