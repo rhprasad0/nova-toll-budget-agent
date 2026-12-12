@@ -1402,3 +1402,14 @@ def test_a_failed_merge_is_reported_and_leaves_the_pull_request_open() -> None:
     report = watch(FakeClient([phase("idle_1")]), github)
     assert "Outcome: **success**" in report
     assert "merging it failed: the base branch was modified" in report
+
+
+def test_a_blocked_reply_to_failing_ci_reports_blocked() -> None:
+    github = built(pr=pr(), checks=[failing("development-plan")])
+    client = FakeClient([phase("idle_1"), phase("idle_2")])
+    client.on_send = lambda: client.messages.update(
+        sesn_1="Blocked: Ryan must move the shared-package baseline."
+    )
+    report = watch(client, github)
+    assert "Outcome: **blocked**" in report and "only Ryan can take" in report
+    assert len(client.sent) == 1

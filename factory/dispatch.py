@@ -248,9 +248,8 @@ the 7-day cooldown.
 - `v2/package.json` and `v2/lambdas/chat_proxy/package.json`: \
 `npx --yes npm-check-updates@23.1.1 --upgrade --cooldown 7` in each directory, then \
 `npm install --ignore-scripts`.
-- `v2/scripts/loader-requirements.in` and `dashboard/lambda-requirements.in`: each \
-`==` pin, with its `.txt` regenerated with hashes the way it was made, passing \
-`--exclude-newer "7 days"`.
+- `dashboard/lambda-requirements.in`: each `==` pin, with its `.txt` regenerated \
+with hashes the way it was made, passing `--exclude-newer "7 days"`.
 
 Refresh the release manifest with `python3 v2/scripts/update_release_manifest.py`.
 
@@ -262,8 +261,9 @@ cooldown, or the pull request names what it held back and why.
 ## Needs a human
 
 GitHub Actions pins under `.github/`, `factory/uv.lock` and the scripts' inline \
-dependencies under `factory/`, and the toolchain image's pins. Ryan updates those \
-by hand.
+dependencies under `factory/`, the toolchain image's pins, and \
+`v2/scripts/loader-requirements.in`, whose `loader.zip` is shared between release \
+slots and needs a reviewed compatibility baseline. Ryan updates those by hand.
 """
 CLOSING = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+[\w.-]*/?[\w.-]*#\d+",
@@ -967,6 +967,9 @@ def ci_rounds(
         if idle.stop_reason.type != "end_turn":
             stop = idle.stop_reason.type
             status = f"left {pr['url']}; a feedback round stopped before it finished"
+            break
+        if final_message(run.client, run.session_id).startswith("Blocked:"):
+            status = f"left {pr['url']}; the worker found failing CI needs a step only Ryan can take"
             break
         refreshed = run.github.factory_pull_request(run.issue)
         if refreshed is None:
