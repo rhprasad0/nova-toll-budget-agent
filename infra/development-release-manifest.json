@@ -164,7 +164,7 @@
     "v2/lambdas/loader/parse_csv.py": "313d5d0843f9e884e7649dc66da3ebc5cdb015e2484899f4152d5ab9fb7b19ac",
     "v2/lambdas/loader/parse_xml.py": "5cd17e7b0e12ecb4a897c3f8fdb1431a3396ad27c1e159f0de10e256ac91cf86",
     "v2/lambdas/publisher/costs.py": "61b82090f88090b0f5742dee2674c8ebc3ce2c38712f9e7dce0b8f2765783abf",
-    "v2/pyproject.toml": "c096227c950d06ddd7138e7a4a79ea648f606ad884d95d2847b5df6441b8702d",
+    "v2/pyproject.toml": "93a5f1a3ea26fbc527b419de41516a38697a416316fb71bf240bf4217c42a0df",
     "v2/scripts/adopt_production_baseline.py": "77d574fc0bab36483224a5f8187cb80f107509e80290ab3cac9a2990f52c6737",
     "v2/scripts/blue_green.py": "0e0bf77e64152097fa99f0e027cdf50455dc9c76df64b3a67bd39e16918e9182",
     "v2/scripts/build_agentcore_zips.sh": "9c76ef918f4d7c21b2d7eb6f51f2db6d3103810c2c618c1b73b2ab41c77684c4",
@@ -188,7 +188,7 @@
     "v2/scripts/shared-package-compatibility.json": "3f634554f713980c37d362c1f69547fd41b431a308a2a33d7ad3a1c39f478e24",
     "v2/scripts/shared_packages.py": "16247f229569e9e89b81e1a36243e183840a38ba4207a61edf227f1222130331",
     "v2/scripts/verify_release_bundle.py": "a0ff16ce79746979c9653b8c71fac4f12f6ca9475f09ebd289b623e66b8483d1",
-    "v2/uv.lock": "25eca8a94dcf505ea40763bc8310a7cdec2bc8da5d315b88e4bff5907613ebf9"
+    "v2/uv.lock": "b0451612009bd4d1d94a5c73f387017d1df52e84eba7b6c9ccf99423592e9850"
   },
   "packages": {
     "agentcore.zip": "919bd1a63b3b1773de7148142fcae0299d6ee92b8d3e4254f53c89b495b4fad9",
