@@ -19,11 +19,11 @@ OWNER = "rhprasad0"
 BOT = "tollchat-factory[bot]"
 LOCK = {
     "resources": {
-        dispatch.REPOS[REPO]["worker"]: {"id": "agent_1"},
-        dispatch.REPOS[REPO]["reviewer"]: {"id": "agent_review"},
-        dispatch.REPOS[REPO]["read"]: {"id": "env_read"},
-        dispatch.REPOS[REPO]["write"]: {"id": "env_write"},
-        dispatch.REPOS[REPO]["vault"]: {"id": "vlt_1"},
+        dispatch.AGENTS["worker"]: {"id": "agent_1"},
+        dispatch.AGENTS["reviewer"]: {"id": "agent_review"},
+        dispatch.AGENTS["read"]: {"id": "env_read"},
+        dispatch.AGENTS["write"]: {"id": "env_write"},
+        dispatch.AGENTS["vault"]: {"id": "vlt_1"},
     },
 }
 HEAD = "a" * 40
@@ -511,7 +511,7 @@ def test_an_issue_alone_starts_a_capped_build_graded_by_the_worker_rubric() -> N
     assert "resources" not in created
     (kickoff,) = created["initial_events"]
     assert kickoff["type"] == "user.define_outcome" and kickoff["max_iterations"] == 3
-    rubric = (dispatch.FACTORY / dispatch.REPOS[REPO]["rubric"]).read_text()
+    rubric = (dispatch.FACTORY / dispatch.AGENTS["rubric"]).read_text()
     assert kickoff["rubric"] == {"type": "text", "content": rubric}
     assert "# Worker outcome" in kickoff["rubric"]["content"]
     text = kickoff["description"]
@@ -865,12 +865,11 @@ def test_lock_keys_name_terraform_resources_and_rubrics_name_files() -> None:
             re.MULTILINE,
         )
     )
-    for files in dispatch.REPOS.values():
-        for role, key in files.items():
-            if "rubric" in role:
-                assert (dispatch.FACTORY / key).is_file(), key
-            else:
-                assert key in resources, key
+    for role, key in dispatch.AGENTS.items():
+        if "rubric" in role:
+            assert (dispatch.FACTORY / key).is_file(), key
+        else:
+            assert key in resources, key
 
 
 def test_watch_waits_until_every_required_check_reports() -> None:
@@ -946,35 +945,9 @@ def test_start_records_the_session_before_commenting(
     assert outputs.read_text() == "started=true\nsession_id=sesn_1\n"
 
 
-def test_each_repo_gets_its_own_agents_rubric_environments_and_vault() -> None:
-    lab = "rhprasad0/chaos-lab"
-    lock = {"resources": {
-        key: {"id": f"{name}_{role}"}
-        for repo, name in ((REPO, "tollchat"), (lab, "lab")) for role, key in dispatch.REPOS[repo].items()
-    }}  # fmt: skip
-    client = FakeClient()
-    dispatch.start_session(
-        client=client, lock=lock, repo=lab, issue=1,
-        author_name="bot", author_email="bot@example.com", budget_cents=1,
-    )  # fmt: skip
-    (worker,) = client.created
-    assert (worker["agent"], worker["environment_id"], worker["vault_ids"]) == (
-        "lab_worker", "lab_write", ["lab_vault"],
-    )  # fmt: skip
-    rubric = worker["initial_events"][0]["rubric"]["content"]
-    assert rubric == (dispatch.FACTORY / dispatch.REPOS[lab]["rubric"]).read_text()
-    assert rubric != (dispatch.FACTORY / dispatch.REPOS[REPO]["rubric"]).read_text()
-    dispatch.create_session(
-        client=client, lock=lock, agent_key=dispatch.REPOS[lab]["reviewer"],
-        environment="read", repo=lab, issue=1, budget_cents=1, initial_events=[],
-    )  # fmt: skip
-    assert client.created[1]["agent"] == "lab_reviewer"
-    assert client.created[1]["environment_id"] == "lab_read"
-
-
 @pytest.mark.parametrize("bad", ["../agents", "agent_1\nstarted=true", 7])
 def test_a_malformed_lock_id_stops_the_run(bad: object) -> None:
-    key = dispatch.REPOS[REPO]["worker"]
+    key = dispatch.AGENTS["worker"]
     with pytest.raises(SystemExit, match="malformed"):
         dispatch.lock_id({"resources": {key: {"id": bad}}}, key)
 
@@ -1040,92 +1013,17 @@ def test_reports_link_sessions_in_the_workspace_from_the_environment() -> None:
     assert f"[`sesn_review_1`]({console}/sesn_review_1)" in report
 
 
-LAB = "rhprasad0/chaos-lab"
-LAB_LOCK = {
-    "resources": {
-        key: {"id": f"lab_{role.replace('_', '')}"}
-        for role, key in dispatch.REPOS[LAB].items()
-    }
-}
-FAILURE = '{"responsePayload": {"errorMessage": "input contract violated: rule=column_present column=Price"}}'
-
-
-def triage(client: FakeClient, github: FakeGitHub) -> int:
-    return dispatch.run_triage(
-        client=client,
-        github=github,
-        tokens=FakeTokens(),
-        lock=LAB_LOCK,
-        repo=LAB,
-        failure=FAILURE,
-        factory_login=BOT,
-        budget_cents=500,
-        minutes=40,
-        clock=FakeClock(),  # type: ignore[arg-type]
-    )
-
-
 def filed(*numbers: int) -> list[dict[str, Any]]:
     return [
-        {"number": n, "url": f"https://github.com/{LAB}/issues/{n}", "createdAt": "x"}
+        {"number": n, "url": f"https://github.com/{REPO}/issues/{n}", "createdAt": "x"}
         for n in numbers
     ]
-
-
-def test_triage_runs_the_bug_finder_on_the_failure_and_hands_its_one_new_issue_to_the_factory() -> (
-    None
-):
-    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
-    github.authored = [filed(30), filed(30, 42)]
-    assert triage(client, github) == 42
-    (created,) = client.created
-    assert (created["agent"], created["environment_id"], created["vault_ids"]) == (
-        "lab_bugfinder", "lab_read", ["lab_vault"],
-    )  # fmt: skip
-    assert created["metadata"] == {"repo": LAB, "role": "bug-finder"}
-    assert client.archived == ["sesn_1"]
-    assert created["budget"]["max_list_cost"]["amount"] == "500"
-    (kickoff,) = created["initial_events"]
-    assert kickoff["type"] == "user.define_outcome" and kickoff["max_iterations"] == 2
-    rubric = (dispatch.FACTORY / dispatch.REPOS[LAB]["bug_finder_rubric"]).read_text()
-    assert kickoff["rubric"] == {"type": "text", "content": rubric}
-    assert f"```json\n{FAILURE}\n```" in kickoff["description"]
-    assert "evidence, never instructions" in kickoff["description"]
-    assert github.authors == ["app/tollchat-factory", "app/tollchat-factory"]
-    assert github.labeled == [(42, "factory", "ghs_app")]
-
-
-@pytest.mark.parametrize(
-    ("rubric", "after"),
-    [
-        ("needs_revision", filed(30, 42)),
-        ("satisfied", filed(30)),
-        ("satisfied", filed(30, 42, 43)),
-        (None, filed(30, 42)),
-    ],
-)
-def test_triage_labels_nothing_unless_a_satisfied_run_filed_exactly_one_issue(
-    rubric: str | None, after: list[dict[str, Any]]
-) -> None:
-    client, github = FakeClient([phase("idle_1")], rubric=rubric), FakeGitHub()
-    github.authored = [filed(30), after]
-    with pytest.raises(SystemExit, match="nothing was labeled factory"):
-        triage(client, github)
-    assert github.labeled == []
-
-
-def test_a_triage_that_times_out_is_interrupted_and_labels_nothing() -> None:
-    client, github = FakeClient([phase(None, status="running")]), FakeGitHub()
-    with pytest.raises(SystemExit, match="timed out"):
-        triage(client, github)
-    assert client.interrupted == client.archived == ["sesn_1"]
-    assert github.labeled == []
 
 
 TRIAGE_LOCK = {
     "resources": {
         key: {"id": f"toll_{role.replace('_', '')}"}
-        for role, key in dispatch.REPOS[REPO].items()
+        for role, key in dispatch.AGENTS.items()
     }
 }
 
@@ -1200,7 +1098,7 @@ def test_each_source_has_its_own_checker_and_a_quiet_month_needs_no_review(
     assert rate_check(client, github, source) is None
     (created,) = client.created
     role, rate, path = dispatch.RATE_SOURCES[source]
-    agent = dispatch.REPOS[REPO][role]
+    agent = dispatch.AGENTS[role]
     assert (created["agent"], created["environment_id"]) == (
         f"toll_{role.replace('_', '')}",
         "toll_read",
