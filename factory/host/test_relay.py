@@ -27,21 +27,16 @@ ROLES = [
     "CREATE ROLE pricing_caller_development LOGIN",
     "CREATE ROLE tollchat_agent_development LOGIN",
     "CREATE DATABASE nova_toll_development",
-    "CREATE ROLE rds_iam",
-    "CREATE ROLE rds_admin LOGIN CREATEROLE CREATEDB",
-    "GRANT rds_iam TO rds_admin WITH ADMIN OPTION, INHERIT FALSE, SET FALSE",
 ]
 RELAYS = {
     "relay": ("factory_sandbox", "6432", "15"),
     "relay-read": ("factory_sandbox_reader", "6433", "5"),
-    "relay-chaos-lab": ("chaos_lab", "6434", "8"),
     "relay-pricing": ("pricing_caller_development", "6435", "4"),
     "relay-tollchat": ("tollchat_agent_development", "6436", "4"),
 }
 DATABASES = {
     "relay": "factory_sandbox",
     "relay-read": "factory_sandbox",
-    "relay-chaos-lab": "chaos_lab",
     "relay-pricing": "nova_toll_development",
     "relay-tollchat": "nova_toll_development",
 }
@@ -87,11 +82,6 @@ def relay(tmp_path: Path) -> Iterator[str]:
         )
         docker("exec", f"{name}-rds", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1",
                *(arg for sql in ROLES for arg in ("-c", sql)))  # fmt: skip
-        docker(
-            "cp", str(FACTORY / "relay/chaos-lab.sql"), f"{name}-rds:/tmp/chaos-lab.sql"
-        )
-        docker("exec", f"{name}-rds", "psql", "-U", "rds_admin", "-d", "postgres",
-               "-v", "ON_ERROR_STOP=1", "-f", "/tmp/chaos-lab.sql")  # fmt: skip
         (tmp_path / "rds").mkdir()
         docker("cp", f"{name}-rds:/tmp/cert", str(tmp_path / "rds/rds-ca.pem"))
         (tmp_path / "rds/rds-ca.pem").chmod(0o644)
@@ -204,29 +194,3 @@ def test_tollchat_relays_serve_only_their_development_login(
     ):
         other = docker(*client(relay, user, database, "select 1", alias), check=False)
         assert other.returncode != 0
-
-
-def test_chaos_lab_relay_owns_only_its_database(relay: str) -> None:
-    owner = docker(*client(relay, "chaos_lab", "chaos_lab",
-        "create table t (n int); insert into t values (1);"
-        " select current_user, current_database(), current_setting('statement_timeout')",
-        "relay-chaos-lab"))  # fmt: skip
-    assert owner.stdout.strip().splitlines()[-1] == "chaos_lab|chaos_lab|15min"
-    for user, database in (
-        ("factory_sandbox", "chaos_lab"),
-        ("chaos_lab", "factory_sandbox"),
-    ):
-        other = docker(
-            *client(relay, user, database, "select 1", "relay-chaos-lab"), check=False
-        )
-        assert other.returncode != 0
-
-
-def test_chaos_lab_setup_leaves_the_admin_out_and_public_off(relay: str) -> None:
-    state = docker("exec", f"{relay}-rds", "psql", "-U", "postgres", "-At", "-c",
-        "select (select count(*) from pg_auth_members m join pg_roles r on r.oid = m.roleid"
-        "  join pg_roles u on u.oid = m.member"
-        "  where r.rolname = 'chaos_lab' and u.rolname = 'rds_admin' and m.set_option),"
-        " has_database_privilege('public', 'chaos_lab', 'connect'),"
-        " pg_has_role('chaos_lab', 'rds_iam', 'member')")  # fmt: skip
-    assert state.stdout.strip() == "0|f|t"

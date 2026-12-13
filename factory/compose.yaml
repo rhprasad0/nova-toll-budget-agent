@@ -49,7 +49,6 @@ services:
       - 127.0.0.1:4318:4318
       - 10.249.0.1:15432:6432
       - 10.249.0.1:15433:6433
-      - 10.249.0.1:15434:6434
       - 10.249.0.1:15435:6435
       - 10.249.0.1:15436:6436
     extra_hosts:
@@ -117,16 +116,6 @@ services:
       RELAY_USER: factory_sandbox_reader
       RELAY_PORT: "6433"
       RELAY_CONNECTIONS: "5"
-
-  relay-chaos-lab:
-    <<: *relay
-    environment:
-      FACTORY_RDS_HOST: ${FACTORY_RDS_HOST:?}
-      AWS_EC2_METADATA_SERVICE_ENDPOINT: http://127.0.0.1:9911
-      RELAY_USER: chaos_lab
-      RELAY_DATABASE: chaos_lab
-      RELAY_PORT: "6434"
-      RELAY_CONNECTIONS: "8"
 
   relay-pricing:
     <<: *relay

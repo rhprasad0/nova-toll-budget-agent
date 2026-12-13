@@ -56,30 +56,6 @@ locals {
       github      = []
       verified    = true
     }
-    chaos-lab-worker = {
-      name        = "chaos-lab-factory-worker"
-      description = "Builds one chaos-lab issue, a pipeline change over the Online Retail II dataset, on a branch for review."
-      prompt      = "chaos-lab-worker"
-      effort      = "medium"
-      web         = true
-      github      = local.github_issue_tools.worker
-    }
-    chaos-lab-reviewer = {
-      name        = "chaos-lab-factory-reviewer"
-      description = "Checks one chaos-lab factory branch against its issue, and reports a verdict without changing anything."
-      prompt      = "chaos-lab-reviewer"
-      effort      = "medium"
-      web         = false
-      github      = []
-    }
-    bug-finder = {
-      name        = "factory-bug-finder"
-      description = "Finds the root cause of one failed run from its failure record and files one GitHub issue that a factory worker can fix it from."
-      prompt      = "bug-finder"
-      effort      = "high"
-      web         = false
-      github      = local.github_issue_tools.filer
-    }
     log-triage = {
       name        = "tollchat-log-triage"
       description = "Reads the errors TollChat's development deployment logged in a day and files one GitHub issue for each new bug."
@@ -131,15 +107,12 @@ locals {
   }
 
   environments = {
-    tollchat-box-read   = "Self-hosted read sandbox on the factory box for TollChat reviews and docs checks; its proxy holds no push credential."
-    tollchat-box-write  = "Self-hosted write sandbox on the factory box for TollChat builds; its proxy pushes to this repository."
-    chaos-lab-box-read  = "Self-hosted read sandbox on the factory box for chaos-lab builds."
-    chaos-lab-box-write = "Self-hosted write sandbox on the factory box for chaos-lab builds."
+    tollchat-box-read  = "Self-hosted read sandbox on the factory box for TollChat reviews and docs checks; its proxy holds no push credential."
+    tollchat-box-write = "Self-hosted write sandbox on the factory box for TollChat builds; its proxy pushes to this repository."
   }
 
   vaults = {
-    tollchat-github  = "tollchat-factory-github"
-    chaos-lab-github = "chaos-lab-factory-github"
+    tollchat-github = "tollchat-factory-github"
   }
 }
 

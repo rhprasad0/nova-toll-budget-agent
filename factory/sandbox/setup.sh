@@ -169,22 +169,6 @@ for user in "${!ports[@]}"; do
   sed -e "s/@USER@/$user/g" -e "s/@UID@/$uid/g" "$here/systemd/factory-worker.service.in" \
     >"/etc/systemd/system/factory-worker-${user#factory-}@.service"
 
-  lab_environment="/etc/factory-sandbox/chaos-lab-${user#factory-}.env"
-  key="$(sed -n 's/^ANTHROPIC_ENVIRONMENT_KEY=//p' "$lab_environment" 2>/dev/null || true)"
-  id="$(sed -n 's/^ANTHROPIC_ENVIRONMENT_ID=//p' "$lab_environment" 2>/dev/null || true)"
-  aws="$(grep -E '^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY)=' "$lab_environment" 2>/dev/null || true)"
-  umask 077
-  lab_database_url=
-  [[ "$user" == factory-write ]] && lab_database_url=postgresql://chaos_lab@10.249.0.1:15434/chaos_lab
-  printf 'ANTHROPIC_ENVIRONMENT_ID=%s\nANTHROPIC_ENVIRONMENT_KEY=%s\nFACTORY_REPO=rhprasad0/chaos-lab\nFACTORY_SANDBOX_DATABASE_URL=\nCHAOS_LAB_DATABASE_URL=%s\n%s\n' \
-    "$id" "$key" "$lab_database_url" "$aws" | sed '/^$/d' >"$lab_environment"
-  umask 022
-  chmod 600 "$lab_environment"
-  sed -e "s/@USER@/$user/g" -e "s/@UID@/$uid/g" -e "s/TollChat factory/chaos-lab factory/" \
-    -e "\|^EnvironmentFile=|a EnvironmentFile=$lab_environment" \
-    "$here/systemd/factory-worker.service.in" \
-    >"/etc/systemd/system/factory-worker-chaos-lab-${user#factory-}@.service"
-
   if ! as_user "$user" docker info >/dev/null 2>&1; then
     as_user "$user" systemctl --user reset-failed docker.service 2>/dev/null || true
     as_user "$user" dockerd-rootless-setuptool.sh install --force >/dev/null
@@ -192,7 +176,6 @@ for user in "${!ports[@]}"; do
   as_user "$user" systemctl --user daemon-reload
   as_user "$user" systemctl --user restart docker.service
   as_user "$user" docker pull --quiet postgis/postgis:17-3.5 >/dev/null
-  as_user "$user" docker pull --quiet "$(sed -n 's/^emulator_image=//p' "$here/spawn.sh")" >/dev/null
   as_user "$user" docker pull --quiet "$(sed -n '1s/^FROM //p' "$here/Dockerfile")" >/dev/null
   build="$(mktemp -d)"
   cp "$here/Dockerfile" "$build/"
@@ -208,7 +191,4 @@ systemctl try-restart 'factory-worker-*.service'
 
 echo "ok: proxies on 10.249.0.1:18080 (read) and :18081 (write)"
 echo "next: set ANTHROPIC_ENVIRONMENT_ID and ANTHROPIC_ENVIRONMENT_KEY in /etc/factory-sandbox/factory-{read,write}.env"
-echo "and /etc/factory-sandbox/chaos-lab-{read,write}.env,"
 echo "then: sudo systemctl enable --now factory-worker-read@{1,2} factory-worker-write@{1,2}"
-echo "and, one slot each:"
-echo "sudo systemctl enable --now factory-worker-chaos-lab-read@1 factory-worker-chaos-lab-write@1"

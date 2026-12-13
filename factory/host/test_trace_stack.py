@@ -53,7 +53,6 @@ def test_compose_resolves_and_keeps_the_trace_stack_off_the_sandbox_network(
     assert {port for ip, port in published if ip == "10.249.0.1"} == {
         "15432",
         "15433",
-        "15434",
         "15435",
         "15436",
     }
@@ -63,7 +62,6 @@ def test_compose_resolves_and_keeps_the_trace_stack_off_the_sandbox_network(
         "collector",
         "relay",
         "relay-read",
-        "relay-chaos-lab",
         "relay-pricing",
         "relay-tollchat",
     ):
@@ -75,7 +73,6 @@ def test_compose_resolves_and_keeps_the_trace_stack_off_the_sandbox_network(
         for name in (
             "relay",
             "relay-read",
-            "relay-chaos-lab",
             "relay-pricing",
             "relay-tollchat",
         )
@@ -83,7 +80,6 @@ def test_compose_resolves_and_keeps_the_trace_stack_off_the_sandbox_network(
     assert relays == {
         "factory_sandbox": "6432",
         "factory_sandbox_reader": "6433",
-        "chaos_lab": "6434",
         "pricing_caller_development": "6435",
         "tollchat_agent_development": "6436",
     }
