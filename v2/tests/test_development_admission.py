@@ -79,7 +79,7 @@ class FakeAPI:
             103: [_job("scan", 103, SHA)],
             900: [_job("Admit exact main delivery", 900, SHA)],
         }
-        self.current = _run(SHA, 900, number=9, event="push")
+        self.current = _run(SHA, 900, number=9, event="schedule")
         self.current.update(status="in_progress", conclusion=None, path=DELIVERY_PATH)
         self.history = [_run(BEFORE, 800, number=8)]
         self.descendant: dict[str, object] | None = None
@@ -136,15 +136,15 @@ def test_exact_sha_evidence_is_admitted() -> None:
 @pytest.mark.parametrize(
     ("event_name", "ref", "accepted"),
     [
-        ("push", "refs/heads/main", True),
+        ("schedule", "refs/heads/main", True),
         ("workflow_dispatch", "refs/heads/main", True),
         ("workflow_dispatch", "refs/heads/feature", False),
-        ("push", "refs/heads/feature", False),
-        ("schedule", "refs/heads/main", False),
+        ("schedule", "refs/heads/feature", False),
+        ("push", "refs/heads/main", False),
         ("pull_request", "refs/pull/1/merge", False),
     ],
 )
-def test_only_pushed_or_dispatched_main_runs_deliver(
+def test_only_scheduled_or_dispatched_main_runs_deliver(
     event_name: str, ref: str, accepted: bool
 ) -> None:
     if accepted:
@@ -516,7 +516,7 @@ def test_main_resolves_predecessor_and_skips_only_when_nothing_deployable_change
     monkeypatch.setattr(admission, "GitHubAPI", fake_api)
     monkeypatch.setattr(admission, "admit", admitted)
 
-    def run(candidate: str, event: str = "push") -> tuple[int, str]:
+    def run(candidate: str, event: str = "schedule") -> tuple[int, str]:
         api.current["head_sha"] = candidate
         api.history = [_run(delivered, 800, number=8)]
         status = admission.main(
@@ -544,16 +544,19 @@ def test_main_resolves_predecessor_and_skips_only_when_nothing_deployable_change
         assert status == 0
         assert _workflow_parse(line) == (delivered, expected)
 
-    assert run(code, "schedule") == (1, "")
+    assert run(code, "push") == (1, "")
     api.compare_status = "diverged"
     assert run(code) == (1, "")
     assert _workflow_parse("development admission accepted: sha=x") is None
 
 
-def test_delivery_runs_only_on_dispatch_one_at_a_time() -> None:
+def test_delivery_runs_nightly_or_on_dispatch_one_at_a_time() -> None:
     workflow = yaml.safe_load((ROOT / DELIVERY_PATH).read_text())
     triggers = workflow[True]  # PyYAML reads the bare `on` key as True.
-    assert triggers == {"workflow_dispatch": None}
+    assert triggers == {
+        "schedule": [{"cron": "17 8 * * *"}],
+        "workflow_dispatch": None,
+    }
     assert workflow["concurrency"] == {
         "group": "v2-development-delivery-${{ github.ref }}",
         "cancel-in-progress": False,
