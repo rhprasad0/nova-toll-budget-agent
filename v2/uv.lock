@@ -2564,6 +2564,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "coverage" },
+    { name = "jsonschema" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pyright" },
     { name = "pytest" },
@@ -2594,6 +2595,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "coverage", extras = ["toml"], specifier = ">=7.15.4" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.0" },
     { name = "pyright" },
     { name = "pytest" },
