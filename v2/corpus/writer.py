@@ -30,7 +30,7 @@ MAX_BYTES = 64 * 1024 * 1024
 DELAY = 2.0
 TIMEOUT = 120
 SCHEMA = json.loads((HERE / "catalog.schema.json").read_text())
-AGENT = "tollchat-corpus-writer/1.0 (portfolio project; github.com/rhprasad0/nova-toll-budget-agent)"
+AGENT = "Mozilla/5.0 (compatible; tollchat-corpus-writer/1.0; portfolio project; +https://github.com/rhprasad0/nova-toll-budget-agent)"
 
 type S3 = Any
 
@@ -131,7 +131,10 @@ def fetch(url: str, publishers: dict[str, dict[str, Any]]) -> tuple[bytes, str, 
         raise Refused(f"larger than {MAX_BYTES} bytes")
     if body.startswith(b"%PDF-"):
         return body, "pdf", final
-    if content_type == "text/html" and body.lstrip()[:1] == b"<":
+    if (
+        content_type == "text/html"
+        and body.removeprefix(b"\xef\xbb\xbf").lstrip()[:1] == b"<"
+    ):
         return body, "html", final
     raise Refused(f"neither a PDF nor an HTML page ({content_type})")
 
@@ -155,7 +158,7 @@ def current_catalog(s3: S3, bucket: str, key: str) -> dict[str, Any] | None:
             Bucket=bucket, Key=key, AnnotationName=ANNOTATION
         )
     except ClientError as error:
-        if error.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404:
+        if error.response.get("Error", {}).get("Code") == "NoSuchAnnotation":
             return None
         raise
     return json.loads(got["AnnotationPayload"].read())
@@ -218,18 +221,18 @@ def write_objects(
         if s3 is None:
             result.object = "fetched"
             continue
-        if current:
-            head = s3.head_object(Bucket=bucket, Key=current["key"])
-            if head["Metadata"].get("sha256") == digest:
-                result.object = "unchanged"
-                continue
-            if not current["key"].endswith(f".{ext}"):
-                result.object = "failed"
-                result.error = (
-                    f"type changed from {current['key'].rsplit('.', 1)[1]} to {ext}"
-                )
-                continue
-        put_document(s3, bucket, result, body, ext, known)
+        try:
+            if current:
+                head = s3.head_object(Bucket=bucket, Key=current["key"])
+                if head["Metadata"].get("sha256") == digest:
+                    result.object = "unchanged"
+                    continue
+                if not current["key"].endswith(f".{ext}"):
+                    raise Refused(f"type changed from {current['key']} to {ext}")
+            put_document(s3, bucket, result, body, ext, known)
+        except (Refused, ClientError) as error:
+            result.object = "failed"
+            result.error = f"{type(error).__name__}: {error}"
     return results
 
 
@@ -275,24 +278,27 @@ def write_catalogs(
             continue
         result.key = target["key"]
         try:
-            current = current_catalog(s3, bucket, target["key"])
+            current = (
+                None
+                if result.object == "written"
+                else current_catalog(s3, bucket, target["key"])
+            )
             catalog = desired_catalog(proposal, current, publishers, known)
-        except (Refused, jsonschema.ValidationError) as error:
+            if catalog == current:
+                continue
+            s3.put_object_annotation(
+                Bucket=bucket,
+                Key=target["key"],
+                AnnotationName=ANNOTATION,
+                AnnotationPayload=json.dumps(
+                    catalog, ensure_ascii=False, sort_keys=True
+                ).encode(),
+                ObjectIfMatch=target["etag"],
+            )
+            result.catalog = "written"
+        except (Refused, jsonschema.ValidationError, ClientError) as error:
             result.catalog = "failed"
             result.error = f"{type(error).__name__}: {error}".splitlines()[0]
-            continue
-        if catalog == current:
-            continue
-        s3.put_object_annotation(
-            Bucket=bucket,
-            Key=target["key"],
-            AnnotationName=ANNOTATION,
-            AnnotationPayload=json.dumps(
-                catalog, ensure_ascii=False, sort_keys=True
-            ).encode(),
-            ObjectIfMatch=target["etag"],
-        )
-        result.catalog = "written"
 
 
 def run(

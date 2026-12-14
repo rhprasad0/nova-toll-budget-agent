@@ -2,9 +2,9 @@ import hashlib
 import io
 import json
 import ssl
-import subprocess
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast
@@ -12,11 +12,15 @@ from urllib.parse import urlsplit
 
 import pytest
 from botocore.exceptions import ClientError
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from corpus import writer
 
 PDF = b"%PDF-1.7 rate order"
-HTML = b"<!doctype html><title>FAQ</title>"
+HTML = b"\xef\xbb\xbf\r\n<!doctype html><title>FAQ</title>"
 PAGES: dict[str, tuple[int, str, bytes]] = {
     "/order.pdf": (200, "application/pdf", PDF),
     "/faq": (200, "text/html; charset=utf-8", HTML),
@@ -44,27 +48,30 @@ class Handler(BaseHTTPRequestHandler):
 def origin(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
     folder = tmp_path_factory.mktemp("tls")
     cert, key = folder / "cert.pem", folder / "key.pem"
-    subprocess.run(
-        [
-            "openssl",
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-days",
-            "1",
-            "-subj",
-            "/CN=localhost",
-            "-addext",
-            "subjectAltName=DNS:localhost",
-            "-keyout",
-            str(key),
-            "-out",
-            str(cert),
-        ],
-        check=True,
-        capture_output=True,
+    private = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(private.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False
+        )
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(private, hashes.SHA256())
+    )
+    cert.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    key.write_bytes(
+        private.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
     )
     server = ThreadingHTTPServer(("localhost", 0), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -327,3 +334,33 @@ def test_seed_proposals_are_valid() -> None:
     assert all(
         set(proposal["catalog"].get("supersedes", [])) <= urls for proposal in seed
     )
+
+
+def test_one_failed_catalog_does_not_stop_the_run(base: str) -> None:
+    s3 = FakeS3()
+    stale, fresh = f"{base}/order.pdf", f"{base}/faq"
+    s3.put_object(
+        Bucket="bucket",
+        Key=key(stale),
+        Body=PDF,
+        ContentType="application/pdf",
+        ChecksumAlgorithm="SHA256",
+        Metadata={},
+    )
+    real = s3.paginate
+
+    def changed_after_listing(Bucket: str, Prefix: str) -> list[dict[str, Any]]:
+        pages = real(Bucket, Prefix)
+        pages[0]["Contents"][0]["ETag"] = '"changed"'
+        return pages
+
+    s3.paginate = changed_after_listing
+    proposals = [
+        {"action": "add", "url": stale, "catalog": catalog()},
+        {"action": "add", "url": fresh, "catalog": catalog()},
+    ]
+
+    results = writer.run(proposals, s3, "bucket", PUBLISHERS)
+
+    assert [r.catalog for r in results] == ["failed", "written"]
+    assert "PreconditionFailed" in results[0].error
