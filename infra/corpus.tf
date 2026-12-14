@@ -52,7 +52,7 @@ locals {
       Sid       = "AllowDevelopmentReplicationToEncryptReplicas"
       Effect    = "Allow"
       Principal = { AWS = "arn:aws:iam::${local.corpus_development}:root" }
-      Action    = ["kms:Encrypt", "kms:GenerateDataKey"]
+      Action    = ["kms:Encrypt", "kms:GenerateDataKey", "kms:Decrypt"]
       Resource  = "*"
       Condition = { ArnEquals = { "aws:PrincipalArn" = local.corpus_replication.role } }
     }] : statement if local.corpus_prod_count == 1],
@@ -253,7 +253,7 @@ data "aws_iam_policy_document" "corpus_replication" {
   }
   statement {
     sid       = "EncryptProductionReplicas"
-    actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
+    actions   = ["kms:Encrypt", "kms:GenerateDataKey", "kms:Decrypt"]
     resources = ["arn:aws:kms:${local.corpus_region}:${local.corpus_production}:key/*"]
   }
 }
