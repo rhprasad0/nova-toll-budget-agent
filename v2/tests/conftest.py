@@ -62,14 +62,24 @@ variables {
 run "development" {
   command = plan
 }
+run "production" {
+  command = plan
+  variables {
+    environment = "production"
+  }
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "920534282028" }
+  }
+}
 """
 
 
 @pytest.fixture(scope="session")
-def foundation_development_plan(
+def foundation_plans(
     tmp_path_factory: pytest.TempPathFactory,
-) -> dict[str, dict[str, Any]]:
-    """What root infra/ plans for development, by address, with mocked providers."""
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """What root infra/ plans for each environment, by address, with mocked providers."""
     from scripts import infrastructure_plan
 
     if not shutil.which("terraform") or not infrastructure_plan.PROVIDERS.is_dir():
@@ -97,14 +107,35 @@ def foundation_development_plan(
     events = [
         json.loads(line) for line in result.stdout.splitlines() if line[:1] == "{"
     ]
-    plans = [event["test_plan"] for event in events if event["type"] == "test_plan"]
-    assert result.returncode == 0 and len(plans) == 1, [
+    plans = {
+        event["@testrun"]: event["test_plan"]
+        for event in events
+        if event["type"] == "test_plan"
+    }
+    assert result.returncode == 0 and len(plans) == 2, [
         event["diagnostic"] for event in events if "diagnostic" in event
     ] or result.stderr
     return {
-        item["address"]: item["change"]["after"]
-        for item in plans[0]["resource_changes"]
+        run: {
+            item["address"]: item["change"]["after"]
+            for item in plan["resource_changes"]
+        }
+        for run, plan in plans.items()
     }
+
+
+@pytest.fixture(scope="session")
+def foundation_development_plan(
+    foundation_plans: dict[str, dict[str, dict[str, Any]]],
+) -> dict[str, dict[str, Any]]:
+    return foundation_plans["development"]
+
+
+@pytest.fixture(scope="session")
+def foundation_production_plan(
+    foundation_plans: dict[str, dict[str, dict[str, Any]]],
+) -> dict[str, dict[str, Any]]:
+    return foundation_plans["production"]
 
 
 @pytest.hookimpl(hookwrapper=True)

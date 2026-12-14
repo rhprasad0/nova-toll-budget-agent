@@ -1,0 +1,270 @@
+"""The document corpus and lakehouse (#963), read from root infra/'s plans."""
+
+import json
+from typing import Any
+
+from tests.infrastructure_support import REPO_ROOT
+
+Plan = dict[str, dict[str, Any]]
+CONTRACT = json.loads((REPO_ROOT / "infra/account-contract.json").read_text())
+(WRITE_PATH,) = CONTRACT["shared_access"]["development_to_production_aws_write_paths"]
+ROLE = WRITE_PATH["role"]
+DEV_BUCKET = "arn:aws:s3:::nova-toll-corpus-903859731897"
+PROD_BUCKET = f"arn:aws:s3:::{WRITE_PATH['bucket']}"
+OBJECT_WRITES = {
+    "s3:PutObject",
+    "s3:DeleteObject",
+    "s3:DeleteObjectVersion",
+    "s3:PutObjectAnnotation",
+    "s3:PutObjectVersionAnnotation",
+    "s3:DeleteObjectAnnotation",
+    "s3:DeleteObjectVersionAnnotation",
+    "s3:PutObjectTagging",
+    "s3:PutObjectVersionTagging",
+    "s3:ReplicateObject",
+    "s3:ReplicateDelete",
+    "s3:ReplicateTags",
+    "s3:ReplicateObjectAnnotation",
+    "s3:ObjectOwnerOverrideToBucketOwner",
+}
+
+
+def statements(plan: Plan, address: str) -> dict[str, dict[str, Any]]:
+    return {s["sid"]: s for s in plan[address]["statement"]}
+
+
+def conditions(statement: dict[str, Any]) -> dict[tuple[str, str], list[str]]:
+    return {(c["test"], c["variable"]): c["values"] for c in statement["condition"]}
+
+
+def policy(
+    plan: Plan, address: str, attribute: str = "policy"
+) -> dict[str, dict[str, Any]]:
+    document = json.loads(plan[address][attribute])
+    return {s["Sid"]: s for s in document["Statement"]}
+
+
+def bucket_policy(plan: Plan) -> dict[str, dict[str, Any]]:
+    return policy(plan, "aws_s3_bucket_policy.corpus")
+
+
+def key_policy(plan: Plan) -> dict[str, dict[str, Any]]:
+    return policy(plan, "aws_kms_key.corpus")
+
+
+def test_contract_names_one_write_path_into_the_production_corpus() -> None:
+    assert WRITE_PATH == {
+        "role": "arn:aws:iam::903859731897:role/nova-toll-corpus-replication",
+        "bucket": "nova-toll-corpus-920534282028",
+        "prefix": "documents/",
+        "purpose": "S3 replication of the document corpus",
+    }
+    assert CONTRACT["shared_access"]["development_to_production_aws_read_paths"] == []
+
+
+def test_both_accounts_get_a_hardened_corpus_and_lakehouse(
+    foundation_plans: dict[str, Plan],
+) -> None:
+    for account, plan in zip(
+        ("903859731897", "920534282028"),
+        (foundation_plans["development"], foundation_plans["production"]),
+        strict=True,
+    ):
+        assert plan["aws_s3_bucket.corpus"]["bucket"] == f"nova-toll-corpus-{account}"
+        assert plan["aws_s3_bucket_versioning.corpus"]["versioning_configuration"] == [
+            {"status": "Enabled"}
+        ]
+        assert plan["aws_s3_bucket_ownership_controls.corpus"]["rule"] == [
+            {"object_ownership": "BucketOwnerEnforced"}
+        ]
+        assert all(
+            plan["aws_s3_bucket_public_access_block.corpus"][setting]
+            for setting in (
+                "block_public_acls",
+                "block_public_policy",
+                "ignore_public_acls",
+                "restrict_public_buckets",
+            )
+        )
+        (rule,) = plan["aws_s3_bucket_server_side_encryption_configuration.corpus"][
+            "rule"
+        ]
+        assert rule["bucket_key_enabled"] is True
+        assert (
+            rule["apply_server_side_encryption_by_default"][0]["sse_algorithm"]
+            == "aws:kms"
+        )
+        assert plan["aws_s3_bucket_notification.corpus"]["eventbridge"] is True
+        (metadata,) = plan["aws_s3_bucket_metadata_configuration.corpus"][
+            "metadata_configuration"
+        ]
+        assert (
+            metadata["inventory_table_configuration"][0]["configuration_state"]
+            == "ENABLED"
+        )
+        assert metadata["journal_table_configuration"]
+        assert plan["aws_kms_alias.corpus"]["name"] == "alias/nova-toll-corpus"
+        lakehouse = plan["aws_s3tables_table_bucket.lakehouse"]
+        assert lakehouse["name"] == f"nova-toll-lakehouse-{account}"
+        assert lakehouse["encryption_configuration"]["sse_algorithm"] == "aws:kms"
+        assert {
+            plan[f'aws_s3tables_namespace.lakehouse["{name}"]']["namespace"]
+            for name in ("silver", "gold")
+        } == {"silver", "gold"}
+        assert not any("s3tables_table." in address for address in plan)
+        denied = bucket_policy(plan)["DenyInsecureTransport"]
+        assert denied["Effect"] == "Deny" and denied["Action"] == "s3:*"
+        assert denied["Condition"] == {"Bool": {"aws:SecureTransport": "false"}}
+
+
+def test_replication_copies_only_documents_with_deletes_to_the_production_key(
+    foundation_development_plan: Plan,
+) -> None:
+    replication = foundation_development_plan[
+        "aws_s3_bucket_replication_configuration.corpus[0]"
+    ]
+    (rule,) = replication["rule"]
+    assert rule["status"] == "Enabled"
+    assert rule["filter"] == [{"and": [], "prefix": "documents/", "tag": []}]
+    assert rule["delete_marker_replication"] == [{"status": "Enabled"}]
+    assert rule["source_selection_criteria"][0]["sse_kms_encrypted_objects"] == [
+        {"status": "Enabled"}
+    ]
+    (destination,) = rule["destination"]
+    assert destination["bucket"] == PROD_BUCKET
+    assert destination["account"] == "920534282028"
+    assert destination["access_control_translation"] == [{"owner": "Destination"}]
+    assert destination["encryption_configuration"] == [
+        {
+            "replica_kms_key_id": "arn:aws:kms:us-east-1:920534282028:alias/nova-toll-corpus"
+        }
+    ]
+    assert destination["metrics"][0]["status"] == "Enabled"
+    assert (
+        foundation_development_plan["aws_iam_role.corpus_replication[0]"]["name"]
+        == (ROLE.split("/")[-1])
+    )
+
+    policy = statements(
+        foundation_development_plan,
+        "data.aws_iam_policy_document.corpus_replication[0]",
+    )
+    assert (
+        "s3:GetObjectVersionAnnotationForReplication"
+        in policy["ReadDocumentsForReplication"]["actions"]
+    )
+    assert policy["ReadDocumentsForReplication"]["resources"] == [
+        f"{DEV_BUCKET}/documents/*"
+    ]
+    replicate = policy["ReplicateDocumentsToProduction"]
+    assert "s3:ReplicateObjectAnnotation" in replicate["actions"]
+    assert replicate["resources"] == [f"{PROD_BUCKET}/documents/*"]
+
+
+def test_production_corpus_admits_only_the_development_replication_role(
+    foundation_production_plan: Plan,
+) -> None:
+    assert not any(
+        "corpus_replication" in address or "factory_corpus" in address
+        for address in foundation_production_plan
+    )
+    assert (
+        "aws_s3_bucket_replication_configuration.corpus[0]"
+        not in foundation_production_plan
+    )
+    policy = bucket_policy(foundation_production_plan)
+    assert set(policy) == {
+        "DenyInsecureTransport",
+        "DenyWritersOtherThanDevelopmentReplication",
+        "AllowDevelopmentReplication",
+        "AllowDevelopmentReplicationToReadVersioning",
+    }
+
+    deny = policy["DenyWritersOtherThanDevelopmentReplication"]
+    assert deny["Effect"] == "Deny" and deny["Principal"] == "*"
+    assert set(deny["Action"]) == OBJECT_WRITES
+    assert deny["Resource"] == f"{PROD_BUCKET}/*"
+    assert deny["Condition"] == {"ArnNotEquals": {"aws:PrincipalArn": ROLE}}
+
+    for sid in (
+        "AllowDevelopmentReplication",
+        "AllowDevelopmentReplicationToReadVersioning",
+    ):
+        allow = policy[sid]
+        assert allow["Effect"] == "Allow"
+        assert allow["Principal"] == {"AWS": "arn:aws:iam::903859731897:root"}
+        assert allow["Condition"] == {"ArnEquals": {"aws:PrincipalArn": ROLE}}
+    assert (
+        policy["AllowDevelopmentReplication"]["Resource"]
+        == f"{PROD_BUCKET}/documents/*"
+    )
+    assert set(policy["AllowDevelopmentReplication"]["Action"]) < OBJECT_WRITES
+
+
+def test_factory_corpus_role_writes_documents_but_never_deletes_annotations(
+    foundation_development_plan: Plan,
+) -> None:
+    trust = foundation_development_plan[
+        "data.aws_iam_policy_document.factory_corpus_assume[0]"
+    ]
+    (statement,) = trust["statement"]
+    assert conditions(statement)[
+        ("StringEquals", "token.actions.githubusercontent.com:job_workflow_ref")
+    ] == [
+        "rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus.yml@refs/heads/main"
+    ]
+    assert conditions(statement)[
+        ("StringEquals", "token.actions.githubusercontent.com:sub")
+    ] == [
+        "repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"
+    ]
+
+    policy = statements(
+        foundation_development_plan, "data.aws_iam_policy_document.factory_corpus[0]"
+    )
+    actions = {action for s in policy.values() for action in s["actions"]}
+    assert not any(action.startswith("s3tables:") for action in actions)
+    assert not actions & {
+        "s3:DeleteObjectAnnotation",
+        "s3:DeleteObjectVersionAnnotation",
+        "s3:DeleteObjectVersion",
+    }
+    assert {"s3:PutObject", "s3:PutObjectAnnotation", "s3:DeleteObject"} <= actions
+    assert policy["WriteDocumentsAndCatalogs"]["resources"] == [
+        f"{DEV_BUCKET}/documents/*"
+    ]
+    assert policy["ListDocuments"]["resources"] == [DEV_BUCKET]
+    assert conditions(policy["ListDocuments"]) == {
+        ("StringLike", "s3:prefix"): ["documents/*"]
+    }
+    assert all(
+        action.startswith("kms:") for action in policy["UseCorpusKey"]["actions"]
+    )
+
+
+def test_only_the_production_key_lets_development_replication_encrypt(
+    foundation_plans: dict[str, Plan],
+) -> None:
+    production = key_policy(foundation_plans["production"])
+    grant = production["AllowDevelopmentReplicationToEncryptReplicas"]
+    assert grant["Principal"] == {"AWS": "arn:aws:iam::903859731897:root"}
+    assert grant["Condition"] == {"ArnEquals": {"aws:PrincipalArn": ROLE}}
+    assert set(grant["Action"]) == {"kms:Encrypt", "kms:GenerateDataKey"}
+    assert "AllowDevelopmentReplicationToEncryptReplicas" not in key_policy(
+        foundation_plans["development"]
+    )
+    for account, run in (
+        ("903859731897", "development"),
+        ("920534282028", "production"),
+    ):
+        maintenance = key_policy(foundation_plans[run])["AllowS3TablesMaintenance"]
+        assert maintenance["Principal"] == {
+            "Service": "maintenance.s3tables.amazonaws.com"
+        }
+        assert maintenance["Condition"] == {
+            "StringLike": {
+                "kms:EncryptionContext:aws:s3:arn": (
+                    f"arn:aws:s3tables:us-east-1:{account}:bucket/nova-toll-lakehouse-{account}/*"
+                )
+            }
+        }

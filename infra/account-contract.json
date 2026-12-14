@@ -29,6 +29,14 @@
   },
   "shared_access": {
     "development_to_production_aws_read_paths": [],
+    "development_to_production_aws_write_paths": [
+      {
+        "role": "arn:aws:iam::903859731897:role/nova-toll-corpus-replication",
+        "bucket": "nova-toll-corpus-920534282028",
+        "prefix": "documents/",
+        "purpose": "S3 replication of the document corpus"
+      }
+    ],
     "cloudflare_dns": "separately trusted foundation workflow; not an AWS shared-read grant"
   }
 }
