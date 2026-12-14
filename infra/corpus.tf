@@ -1,0 +1,404 @@
+locals {
+  corpus_contract    = jsondecode(file("${path.module}/account-contract.json"))
+  corpus_replication = one(local.corpus_contract.shared_access.development_to_production_aws_write_paths)
+  corpus_production  = local.corpus_contract.accounts.production.id
+  corpus_development = local.corpus_contract.accounts.development.id
+  corpus_region      = local.corpus_contract.region
+  corpus_documents   = trimsuffix(local.corpus_replication.prefix, "/")
+  corpus_key_alias   = "alias/nova-toll-corpus"
+  corpus_dev_count   = var.environment == "development" ? 1 : 0
+  corpus_prod_count  = var.environment == "production" ? 1 : 0
+  corpus_lakehouse   = "nova-toll-lakehouse-${local.account_id}"
+  corpus_bucket      = "nova-toll-corpus-${local.account_id}"
+  corpus_bucket_arn  = "arn:aws:s3:::${local.corpus_bucket}"
+  corpus_object_writes = [
+    "s3:PutObject",
+    "s3:DeleteObject",
+    "s3:DeleteObjectVersion",
+    "s3:PutObjectAnnotation",
+    "s3:PutObjectVersionAnnotation",
+    "s3:DeleteObjectAnnotation",
+    "s3:DeleteObjectVersionAnnotation",
+    "s3:PutObjectTagging",
+    "s3:PutObjectVersionTagging",
+    "s3:ReplicateObject",
+    "s3:ReplicateDelete",
+    "s3:ReplicateTags",
+    "s3:ReplicateObjectAnnotation",
+    "s3:ObjectOwnerOverrideToBucketOwner",
+  ]
+}
+
+data "aws_iam_policy_document" "corpus_kms" {
+  statement {
+    sid       = "EnableAccountIamPolicies"
+    actions   = ["kms:*"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${local.account_id}:root"]
+    }
+  }
+
+  statement {
+    sid       = "AllowS3TablesMaintenance"
+    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["maintenance.s3tables.amazonaws.com"]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "kms:EncryptionContext:aws:s3:arn"
+      values   = ["arn:aws:s3tables:${local.corpus_region}:${local.account_id}:bucket/${local.corpus_lakehouse}/*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = local.corpus_prod_count == 1 ? [1] : []
+    content {
+      sid       = "AllowDevelopmentReplicationToEncryptReplicas"
+      actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
+      resources = ["*"]
+      principals {
+        type        = "AWS"
+        identifiers = ["arn:aws:iam::${local.corpus_development}:root"]
+      }
+      condition {
+        test     = "ArnEquals"
+        variable = "aws:PrincipalArn"
+        values   = [local.corpus_replication.role]
+      }
+    }
+  }
+}
+
+resource "aws_kms_key" "corpus" {
+  description             = "Nova Toll document corpus and lakehouse"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  policy                  = data.aws_iam_policy_document.corpus_kms.json
+}
+
+resource "aws_kms_alias" "corpus" {
+  name          = local.corpus_key_alias
+  target_key_id = aws_kms_key.corpus.key_id
+}
+
+resource "aws_s3_bucket" "corpus" {
+  bucket = local.corpus_bucket
+}
+
+resource "aws_s3_bucket_versioning" "corpus" {
+  bucket = aws_s3_bucket.corpus.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "corpus" {
+  bucket = aws_s3_bucket.corpus.id
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "corpus" {
+  bucket                  = aws_s3_bucket.corpus.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "corpus" {
+  bucket = aws_s3_bucket.corpus.id
+  rule {
+    bucket_key_enabled = true
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.corpus.arn
+    }
+  }
+}
+
+locals {
+  corpus_from_replication = {
+    Principal = { AWS = "arn:aws:iam::${local.corpus_development}:root" }
+    Condition = { ArnEquals = { "aws:PrincipalArn" = local.corpus_replication.role } }
+  }
+  corpus_bucket_statements = concat(
+    [{
+      Sid       = "DenyInsecureTransport"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource  = [local.corpus_bucket_arn, "${local.corpus_bucket_arn}/*"]
+      Condition = { Bool = { "aws:SecureTransport" = "false" } }
+    }],
+    [for statement in [
+      {
+        Sid       = "DenyWritersOtherThanDevelopmentReplication"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = local.corpus_object_writes
+        Resource  = "${local.corpus_bucket_arn}/*"
+        Condition = { ArnNotEquals = { "aws:PrincipalArn" = local.corpus_replication.role } }
+      },
+      merge(local.corpus_from_replication, {
+        Sid    = "AllowDevelopmentReplication"
+        Effect = "Allow"
+        Action = [
+          "s3:ReplicateObject",
+          "s3:ReplicateDelete",
+          "s3:ReplicateTags",
+          "s3:ReplicateObjectAnnotation",
+          "s3:ObjectOwnerOverrideToBucketOwner",
+        ]
+        Resource = "${local.corpus_bucket_arn}/${local.corpus_documents}/*"
+      }),
+      merge(local.corpus_from_replication, {
+        Sid      = "AllowDevelopmentReplicationToReadVersioning"
+        Effect   = "Allow"
+        Action   = "s3:GetBucketVersioning"
+        Resource = local.corpus_bucket_arn
+      }),
+    ] : statement if local.corpus_prod_count == 1],
+  )
+}
+
+resource "aws_s3_bucket_policy" "corpus" {
+  bucket = aws_s3_bucket.corpus.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = local.corpus_bucket_statements })
+}
+
+resource "aws_s3_bucket_notification" "corpus" {
+  bucket      = aws_s3_bucket.corpus.id
+  eventbridge = true
+}
+
+resource "aws_s3_bucket_metadata_configuration" "corpus" {
+  bucket = aws_s3_bucket.corpus.id
+  metadata_configuration {
+    journal_table_configuration {
+      record_expiration {
+        expiration = "DISABLED"
+      }
+    }
+    inventory_table_configuration {
+      configuration_state = "ENABLED"
+    }
+  }
+}
+
+resource "aws_s3tables_table_bucket" "lakehouse" {
+  name = local.corpus_lakehouse
+  encryption_configuration = {
+    sse_algorithm = "aws:kms"
+    kms_key_arn   = aws_kms_key.corpus.arn
+  }
+}
+
+resource "aws_s3tables_namespace" "lakehouse" {
+  for_each         = toset(["silver", "gold"])
+  namespace        = each.key
+  table_bucket_arn = aws_s3tables_table_bucket.lakehouse.arn
+}
+
+data "aws_iam_policy_document" "corpus_replication_assume" {
+  count = local.corpus_dev_count
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["s3.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "corpus_replication" {
+  count              = local.corpus_dev_count
+  name               = element(split("/", local.corpus_replication.role), 1)
+  assume_role_policy = data.aws_iam_policy_document.corpus_replication_assume[0].json
+}
+
+data "aws_iam_policy_document" "corpus_replication" {
+  count = local.corpus_dev_count
+  statement {
+    sid       = "ReadReplicationConfiguration"
+    actions   = ["s3:GetReplicationConfiguration", "s3:ListBucket"]
+    resources = [local.corpus_bucket_arn]
+  }
+  statement {
+    sid = "ReadDocumentsForReplication"
+    actions = [
+      "s3:GetObjectVersionForReplication",
+      "s3:GetObjectVersionAcl",
+      "s3:GetObjectVersionTagging",
+      "s3:GetObjectVersionAnnotationForReplication",
+    ]
+    resources = ["${local.corpus_bucket_arn}/${local.corpus_documents}/*"]
+  }
+  statement {
+    sid = "ReplicateDocumentsToProduction"
+    actions = [
+      "s3:ReplicateObject",
+      "s3:ReplicateDelete",
+      "s3:ReplicateTags",
+      "s3:ReplicateObjectAnnotation",
+      "s3:ObjectOwnerOverrideToBucketOwner",
+    ]
+    resources = ["arn:aws:s3:::${local.corpus_replication.bucket}/${local.corpus_documents}/*"]
+  }
+  statement {
+    sid       = "DecryptDevelopmentDocuments"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.corpus.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${local.corpus_region}.amazonaws.com"]
+    }
+  }
+  statement {
+    sid       = "EncryptProductionReplicas"
+    actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
+    resources = ["arn:aws:kms:${local.corpus_region}:${local.corpus_production}:key/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "corpus_replication" {
+  count  = local.corpus_dev_count
+  name   = "replicate-documents"
+  role   = aws_iam_role.corpus_replication[0].id
+  policy = data.aws_iam_policy_document.corpus_replication[0].json
+}
+
+resource "aws_s3_bucket_replication_configuration" "corpus" {
+  count      = local.corpus_dev_count
+  depends_on = [aws_s3_bucket_versioning.corpus]
+  bucket     = aws_s3_bucket.corpus.id
+  role       = aws_iam_role.corpus_replication[0].arn
+
+  rule {
+    id       = local.corpus_documents
+    priority = 1
+    status   = "Enabled"
+    filter {
+      prefix = local.corpus_replication.prefix
+    }
+    delete_marker_replication {
+      status = "Enabled"
+    }
+    source_selection_criteria {
+      sse_kms_encrypted_objects {
+        status = "Enabled"
+      }
+    }
+    destination {
+      bucket  = "arn:aws:s3:::${local.corpus_replication.bucket}"
+      account = local.corpus_production
+      access_control_translation {
+        owner = "Destination"
+      }
+      encryption_configuration {
+        replica_kms_key_id = "arn:aws:kms:${local.corpus_region}:${local.corpus_production}:${local.corpus_key_alias}"
+      }
+      metrics {
+        status = "Enabled"
+      }
+    }
+  }
+}
+
+data "aws_iam_policy_document" "factory_corpus_assume" {
+  count = local.corpus_dev_count
+  statement {
+    sid     = "GitHubFactoryCorpusWorkflow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:job_workflow_ref"
+      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus.yml@refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "factory_corpus" {
+  count                = local.corpus_dev_count
+  name                 = "nova-toll-factory-corpus"
+  assume_role_policy   = data.aws_iam_policy_document.factory_corpus_assume[0].json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "factory_corpus" {
+  count = local.corpus_dev_count
+  statement {
+    sid       = "ListDocuments"
+    actions   = ["s3:ListBucket", "s3:ListBucketVersions"]
+    resources = [local.corpus_bucket_arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${local.corpus_documents}/*"]
+    }
+  }
+  statement {
+    sid = "WriteDocumentsAndCatalogs"
+    actions = [
+      "s3:GetObject",
+      "s3:GetObjectVersion",
+      "s3:PutObject",
+      "s3:DeleteObject",
+      "s3:GetObjectAnnotation",
+      "s3:GetObjectVersionAnnotation",
+      "s3:ListObjectAnnotations",
+      "s3:ListObjectVersionAnnotations",
+      "s3:PutObjectAnnotation",
+      "s3:PutObjectVersionAnnotation",
+    ]
+    resources = ["${local.corpus_bucket_arn}/${local.corpus_documents}/*"]
+  }
+  statement {
+    sid       = "UseCorpusKey"
+    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
+    resources = [aws_kms_key.corpus.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${local.corpus_region}.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:aws:s3:arn"
+      values   = [local.corpus_bucket_arn]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "factory_corpus" {
+  count  = local.corpus_dev_count
+  name   = "write-documents"
+  role   = aws_iam_role.factory_corpus[0].id
+  policy = data.aws_iam_policy_document.factory_corpus[0].json
+}
