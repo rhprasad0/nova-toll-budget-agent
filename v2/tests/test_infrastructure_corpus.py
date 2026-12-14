@@ -159,6 +159,11 @@ def test_replication_copies_only_documents_with_deletes_to_the_production_key(
     replicate = policy["ReplicateDocumentsToProduction"]
     assert "s3:ReplicateObjectAnnotation" in replicate["actions"]
     assert replicate["resources"] == [f"{PROD_BUCKET}/documents/*"]
+    assert set(policy["EncryptProductionReplicas"]["actions"]) == {
+        "kms:Encrypt",
+        "kms:GenerateDataKey",
+        "kms:Decrypt",
+    }
 
 
 def test_production_corpus_admits_only_the_development_replication_role(
@@ -249,7 +254,7 @@ def test_only_the_production_key_lets_development_replication_encrypt(
     grant = production["AllowDevelopmentReplicationToEncryptReplicas"]
     assert grant["Principal"] == {"AWS": "arn:aws:iam::903859731897:root"}
     assert grant["Condition"] == {"ArnEquals": {"aws:PrincipalArn": ROLE}}
-    assert set(grant["Action"]) == {"kms:Encrypt", "kms:GenerateDataKey"}
+    assert set(grant["Action"]) == {"kms:Encrypt", "kms:GenerateDataKey", "kms:Decrypt"}
     assert "AllowDevelopmentReplicationToEncryptReplicas" not in key_policy(
         foundation_plans["development"]
     )
