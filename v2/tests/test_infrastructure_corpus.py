@@ -37,9 +37,19 @@ def conditions(statement: dict[str, Any]) -> dict[tuple[str, str], list[str]]:
     return {(c["test"], c["variable"]): c["values"] for c in statement["condition"]}
 
 
-def bucket_policy(plan: Plan) -> dict[str, dict[str, Any]]:
-    document = json.loads(plan["aws_s3_bucket_policy.corpus"]["policy"])
+def policy(
+    plan: Plan, address: str, attribute: str = "policy"
+) -> dict[str, dict[str, Any]]:
+    document = json.loads(plan[address][attribute])
     return {s["Sid"]: s for s in document["Statement"]}
+
+
+def bucket_policy(plan: Plan) -> dict[str, dict[str, Any]]:
+    return policy(plan, "aws_s3_bucket_policy.corpus")
+
+
+def key_policy(plan: Plan) -> dict[str, dict[str, Any]]:
+    return policy(plan, "aws_kms_key.corpus")
 
 
 def test_contract_names_one_write_path_into_the_production_corpus() -> None:
@@ -230,3 +240,31 @@ def test_factory_corpus_role_writes_documents_but_never_deletes_annotations(
     assert all(
         action.startswith("kms:") for action in policy["UseCorpusKey"]["actions"]
     )
+
+
+def test_only_the_production_key_lets_development_replication_encrypt(
+    foundation_plans: dict[str, Plan],
+) -> None:
+    production = key_policy(foundation_plans["production"])
+    grant = production["AllowDevelopmentReplicationToEncryptReplicas"]
+    assert grant["Principal"] == {"AWS": "arn:aws:iam::903859731897:root"}
+    assert grant["Condition"] == {"ArnEquals": {"aws:PrincipalArn": ROLE}}
+    assert set(grant["Action"]) == {"kms:Encrypt", "kms:GenerateDataKey"}
+    assert "AllowDevelopmentReplicationToEncryptReplicas" not in key_policy(
+        foundation_plans["development"]
+    )
+    for account, run in (
+        ("903859731897", "development"),
+        ("920534282028", "production"),
+    ):
+        maintenance = key_policy(foundation_plans[run])["AllowS3TablesMaintenance"]
+        assert maintenance["Principal"] == {
+            "Service": "maintenance.s3tables.amazonaws.com"
+        }
+        assert maintenance["Condition"] == {
+            "StringLike": {
+                "kms:EncryptionContext:aws:s3:arn": (
+                    f"arn:aws:s3tables:us-east-1:{account}:bucket/nova-toll-lakehouse-{account}/*"
+                )
+            }
+        }

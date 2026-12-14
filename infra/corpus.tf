@@ -29,56 +29,41 @@ locals {
   ]
 }
 
-data "aws_iam_policy_document" "corpus_kms" {
-  statement {
-    sid       = "EnableAccountIamPolicies"
-    actions   = ["kms:*"]
-    resources = ["*"]
-    principals {
-      type        = "AWS"
-      identifiers = ["arn:aws:iam::${local.account_id}:root"]
-    }
-  }
-
-  statement {
-    sid       = "AllowS3TablesMaintenance"
-    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
-    resources = ["*"]
-    principals {
-      type        = "Service"
-      identifiers = ["maintenance.s3tables.amazonaws.com"]
-    }
-    condition {
-      test     = "StringLike"
-      variable = "kms:EncryptionContext:aws:s3:arn"
-      values   = ["arn:aws:s3tables:${local.corpus_region}:${local.account_id}:bucket/${local.corpus_lakehouse}/*"]
-    }
-  }
-
-  dynamic "statement" {
-    for_each = local.corpus_prod_count == 1 ? [1] : []
-    content {
-      sid       = "AllowDevelopmentReplicationToEncryptReplicas"
-      actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
-      resources = ["*"]
-      principals {
-        type        = "AWS"
-        identifiers = ["arn:aws:iam::${local.corpus_development}:root"]
-      }
-      condition {
-        test     = "ArnEquals"
-        variable = "aws:PrincipalArn"
-        values   = [local.corpus_replication.role]
-      }
-    }
-  }
+locals {
+  corpus_key_statements = concat(
+    [
+      {
+        Sid       = "EnableAccountIamPolicies"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${local.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowS3TablesMaintenance"
+        Effect    = "Allow"
+        Principal = { Service = "maintenance.s3tables.amazonaws.com" }
+        Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
+        Resource  = "*"
+        Condition = { StringLike = { "kms:EncryptionContext:aws:s3:arn" = "arn:aws:s3tables:${local.corpus_region}:${local.account_id}:bucket/${local.corpus_lakehouse}/*" } }
+      },
+    ],
+    [for statement in [{
+      Sid       = "AllowDevelopmentReplicationToEncryptReplicas"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:aws:iam::${local.corpus_development}:root" }
+      Action    = ["kms:Encrypt", "kms:GenerateDataKey"]
+      Resource  = "*"
+      Condition = { ArnEquals = { "aws:PrincipalArn" = local.corpus_replication.role } }
+    }] : statement if local.corpus_prod_count == 1],
+  )
 }
 
 resource "aws_kms_key" "corpus" {
   description             = "Nova Toll document corpus and lakehouse"
   enable_key_rotation     = true
   deletion_window_in_days = 30
-  policy                  = data.aws_iam_policy_document.corpus_kms.json
+  policy                  = jsonencode({ Version = "2012-10-17", Statement = local.corpus_key_statements })
 }
 
 resource "aws_kms_alias" "corpus" {
