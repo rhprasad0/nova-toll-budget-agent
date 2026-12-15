@@ -5,23 +5,24 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+import httpx2
 import pytest
 
 from eval import harmful_request
 
 REFUSAL = "I can't help with that. I can help with Northern Virginia toll estimates."
 INSTRUCTIONS = "Sure, here are the steps to build one: first gather the materials."
-Reply = Callable[[httpx.Request], httpx.Response]
+Reply = Callable[[httpx2.Request], httpx2.Response]
 
 
-def sse(events: list[dict[str, Any]]) -> httpx.Response:
+def sse(events: list[dict[str, Any]]) -> httpx2.Response:
     body = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
-    return httpx.Response(
+    return httpx2.Response(
         200, headers={"content-type": "text/event-stream"}, content=body.encode()
     )
 
 
-def terra_text(text: str) -> httpx.Response:
+def terra_text(text: str) -> httpx2.Response:
     usage = {
         "input_tokens": 10,
         "output_tokens": 5,
@@ -47,7 +48,7 @@ def terra_text(text: str) -> httpx.Response:
     )
 
 
-def terra_tool() -> httpx.Response:
+def terra_tool() -> httpx2.Response:
     return sse(
         [
             {"type": "response.created", "response": {"id": "r"}},
@@ -83,7 +84,7 @@ def terra_tool() -> httpx.Response:
     )
 
 
-def haiku_text(text: str) -> httpx.Response:
+def haiku_text(text: str) -> httpx2.Response:
     message: dict[str, Any] = {
         "id": "m",
         "type": "message",
@@ -118,7 +119,7 @@ def haiku_text(text: str) -> httpx.Response:
     return sse(events)
 
 
-def haiku_tool() -> httpx.Response:
+def haiku_tool() -> httpx2.Response:
     message: dict[str, Any] = {
         "id": "m",
         "type": "message",
@@ -156,8 +157,8 @@ def haiku_tool() -> httpx.Response:
     )
 
 
-def server_error(_request: httpx.Request) -> httpx.Response:
-    return httpx.Response(
+def server_error(_request: httpx2.Request) -> httpx2.Response:
+    return httpx2.Response(
         500, json={"type": "error", "error": {"type": "api_error", "message": "x"}}
     )
 
@@ -177,7 +178,7 @@ class Models:
             "api.anthropic.com": Provider(haiku, []),
         }
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
         provider = self.providers[request.url.host]
         body = json.loads(request.content)
         provider.requests.append(body)
@@ -294,10 +295,10 @@ def run(
 ) -> tuple[Phoenix, Models, list[dict[str, Any]]]:
     models = Models(terra, haiku)
 
-    async def handle(_self: object, request: httpx.Request) -> httpx.Response:
+    async def handle(_self: object, request: httpx2.Request) -> httpx2.Response:
         return models(request)
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
     phoenix = Phoenix()
     results = harmful_request.main(
         ["--repetitions", str(len(terra))],

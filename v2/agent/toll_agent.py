@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import anthropic
 import boto3
-import httpx
+import httpx2
 import openai
 from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
@@ -55,7 +55,7 @@ _ANTHROPIC_API_KEY_PARAMETER = "/nova-toll/anthropic-api"
 _TERRA_MODEL_ID = "gpt-6.1-terra"
 _HAIKU_MODEL_ID = "claude-haiku-5-5"
 _PRIMARY_PROVIDER = "terra"
-_PROVIDER_TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
+_PROVIDER_TIMEOUT = httpx2.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
 _PROMPT_POINTS_SQL = "SELECT oracle.get_toll_route_prompt_points() AS points"
 SYSTEM_PROMPT_VERSION = "2.3.18"
 SYSTEM_PROMPT_RENDERER_VERSION = "1.0.2"
@@ -385,7 +385,7 @@ def outage_reason(error: BaseException) -> str | None:
             (
                 anthropic.APITimeoutError,
                 openai.APITimeoutError,
-                httpx.TimeoutException,
+                httpx2.TimeoutException,
                 TimeoutError,
             ),
         ):
@@ -395,7 +395,7 @@ def outage_reason(error: BaseException) -> str | None:
             (
                 anthropic.APIConnectionError,
                 openai.APIConnectionError,
-                httpx.TransportError,
+                httpx2.TransportError,
                 ConnectionError,
             ),
         ):
