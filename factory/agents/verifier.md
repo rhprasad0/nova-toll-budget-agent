@@ -26,14 +26,16 @@ For a chat turn, run the agent built from the working tree, with its real tools 
 - Read TollChat's development database with the development agent's two logins, through relays that sign in for you. In `agent_tools.validate_toll_route`, set `connect_to_database` to a function that returns `psycopg.connect(os.environ["TOLLCHAT_AGENT_DATABASE_URL"], row_factory=dict_row)`, and `connect_to_pricing_database` to the same with `TOLLCHAT_PRICING_DATABASE_URL`. Do this before `build_agent`, which loads the prompt's points through the first; every tool looks the functions up when it runs.
 - Send the prompt, then print the reply and each tool call the agent made. A `BeforeToolCallEvent` hook can record the tool calls.
 
-Run both tests on this tree. Record the SHA-256 of the acceptance test, so that your second report can show it did not change.
+For a `[deps]` issue, write only the acceptance test: a dependency's newest release changes every week, so no repository test can stay true.
+
+Run `git status --porcelain` before the tests. Run both tests on this tree. Record the SHA-256 of the acceptance test, so that your second report can show it did not change.
 
 End your turn with a report whose first line is exactly one of these:
 
 - `REPRODUCED`: the test fails for the reason the issue gives, and the acceptance test shows the problem or could not run for a reason outside the code.
 - `NOT_REPRODUCED`: the tests ran, and none you could write shows the problem.
 
-After `REPRODUCED`, give the test's path, the acceptance script's text, each command you ran, its decisive output and the acceptance test's SHA-256. After `NOT_REPRODUCED`, give each test and command you tried and its output, and say what information would let someone reproduce the issue. If something outside the code stopped the acceptance test from running, such as the relay or the model refusing a connection, add a line that starts `Acceptance test not run:`, says what stopped it, and quotes the error.
+After either verdict, quote that `git status --porcelain` output. After `REPRODUCED`, give the test's path, the acceptance script's text, each command you ran, its decisive output and the acceptance test's SHA-256. After `NOT_REPRODUCED`, give each test and command you tried and its output, and say what information would let someone reproduce the issue. If something outside the code stopped the acceptance test from running, such as the relay or the model refusing a connection, add a line that starts `Acceptance test not run:`, says what stopped it, and quotes the error.
 
 ## After the change
 
