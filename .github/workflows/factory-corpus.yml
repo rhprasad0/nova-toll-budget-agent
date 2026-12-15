@@ -7,7 +7,7 @@ on:
     inputs:
       proposals:
         description: Proposals file, relative to v2
-        default: corpus/seed.json
+        required: true
       dry_run:
         description: Fetch and check every document without writing
         type: boolean

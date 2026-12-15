@@ -328,15 +328,6 @@ def test_refuses_proposals_outside_the_allowlist_or_schema() -> None:
         )
 
 
-def test_seed_proposals_are_valid() -> None:
-    seed = json.loads((Path(writer.HERE) / "seed.json").read_text())
-    writer.check_proposals(seed, writer.load_publishers())
-    urls = {proposal["url"] for proposal in seed}
-    assert all(
-        set(proposal["catalog"].get("supersedes", [])) <= urls for proposal in seed
-    )
-
-
 def test_one_failed_catalog_does_not_stop_the_run(base: str) -> None:
     s3 = FakeS3()
     stale, fresh = f"{base}/order.pdf", f"{base}/faq"
