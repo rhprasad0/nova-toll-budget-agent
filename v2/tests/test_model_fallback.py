@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, cast
 
-import httpx
+import httpx2
 import pytest
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -50,7 +50,7 @@ class FakeClock:
         self.now += seconds
 
 
-class _Stream(httpx.AsyncByteStream):
+class _Stream(httpx2.AsyncByteStream):
     def __init__(self, chunks: list[bytes], error: Exception | None) -> None:
         self.chunks = chunks
         self.error = error
@@ -68,8 +68,8 @@ def _sse(events: list[tuple[str, dict[str, Any]]]) -> list[bytes]:
 
 def _stream_response(
     events: list[tuple[str, dict[str, Any]]], error: Exception | None = None
-) -> httpx.Response:
-    return httpx.Response(
+) -> httpx2.Response:
+    return httpx2.Response(
         200,
         headers={"content-type": "text/event-stream"},
         stream=_Stream(_sse(events), error),
@@ -188,7 +188,7 @@ def _haiku_events(
     return events
 
 
-Behavior = Callable[[httpx.Request], httpx.Response]
+Behavior = Callable[[httpx2.Request], httpx2.Response]
 
 
 def terra_ok(text: str = TERRA_ANSWER) -> Behavior:
@@ -200,10 +200,10 @@ def haiku_ok(text: str = HAIKU_ANSWER, stop_reason: str = "end_turn") -> Behavio
 
 
 def http_error(status: int, clock: FakeClock | None = None) -> Behavior:
-    def respond(_request: httpx.Request) -> httpx.Response:
+    def respond(_request: httpx2.Request) -> httpx2.Response:
         if clock is not None:
             clock.now += 1
-        return httpx.Response(
+        return httpx2.Response(
             status,
             json={
                 "type": "error",
@@ -217,7 +217,7 @@ def http_error(status: int, clock: FakeClock | None = None) -> Behavior:
 def raises(
     error: Exception, seconds: float = 0, clock: FakeClock | None = None
 ) -> Behavior:
-    def respond(_request: httpx.Request) -> httpx.Response:
+    def respond(_request: httpx2.Request) -> httpx2.Response:
         if clock is not None:
             clock.now += seconds
         raise error
@@ -231,7 +231,7 @@ def broken_after_text(provider: str) -> Behavior:
         if provider == "terra"
         else _haiku_events("Partial haiku answer. Still going", partial=True)
     )
-    return lambda _r: _stream_response(events, httpx.ReadError("connection reset"))
+    return lambda _r: _stream_response(events, httpx2.ReadError("connection reset"))
 
 
 @dataclass
@@ -275,7 +275,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
 
     monkeypatch.setattr(toll_agent.boto3, "client", ssm_client)
 
-    async def handle(_self: object, request: httpx.Request) -> httpx.Response:
+    async def handle(_self: object, request: httpx2.Request) -> httpx2.Response:
         provider = {"api.openai.com": terra, "api.anthropic.com": haiku}[
             request.url.host
         ]
@@ -284,7 +284,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
         assert provider.script, f"unexpected call to {request.url.host}"
         return provider.script.pop(0)(request)
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
     return World(clock, terra, haiku, parameters, [])
 
 
@@ -344,11 +344,11 @@ def _status(code: int) -> Callable[[FakeClock], Behavior]:
 
 
 def _refused(_clock: FakeClock) -> Behavior:
-    return raises(httpx.ConnectError("refused"))
+    return raises(httpx2.ConnectError("refused"))
 
 
 def _slow(clock: FakeClock) -> Behavior:
-    return raises(httpx.ReadTimeout("slow"), 5, clock)
+    return raises(httpx2.ReadTimeout("slow"), 5, clock)
 
 
 @pytest.mark.parametrize(
@@ -401,8 +401,8 @@ def test_a_transient_failure_is_retried_on_the_same_provider(world: World) -> No
 
 
 def test_the_turn_stops_attempting_at_the_deadline(world: World) -> None:
-    world.terra.script = [raises(httpx.ReadTimeout("slow"), 30, world.clock)]
-    world.haiku.script = [raises(httpx.ReadTimeout("slow"), 30, world.clock)]
+    world.terra.script = [raises(httpx2.ReadTimeout("slow"), 30, world.clock)]
+    world.haiku.script = [raises(httpx2.ReadTimeout("slow"), 30, world.clock)]
 
     events = _turn(_runtime(world))
 
