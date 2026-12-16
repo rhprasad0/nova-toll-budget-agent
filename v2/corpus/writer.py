@@ -152,10 +152,12 @@ def existing_objects(s3: S3, bucket: str) -> dict[str, dict[str, str]]:
     return found
 
 
-def current_catalog(s3: S3, bucket: str, key: str) -> dict[str, Any] | None:
+def current_catalog(
+    s3: S3, bucket: str, key: str, **version: str
+) -> dict[str, Any] | None:
     try:
         got = s3.get_object_annotation(
-            Bucket=bucket, Key=key, AnnotationName=ANNOTATION
+            Bucket=bucket, Key=key, AnnotationName=ANNOTATION, **version
         )
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") == "NoSuchAnnotation":

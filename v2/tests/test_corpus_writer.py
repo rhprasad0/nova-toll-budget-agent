@@ -16,8 +16,11 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
+from pyiceberg.catalog.sql import SqlCatalog
+from pyiceberg.schema import Schema
+from pyiceberg.types import IcebergType, NestedField
 
-from corpus import writer
+from corpus import silver, writer
 
 PDF = b"%PDF-1.7 rate order"
 HTML = b"\xef\xbb\xbf\r\n<!doctype html><title>FAQ</title>"
@@ -99,21 +102,25 @@ class FakeS3:
     def __init__(self) -> None:
         self.objects: dict[str, dict[str, Any]] = {}
         self.calls: list[str] = []
+        self.listing = ""
 
     def get_paginator(self, name: str) -> "FakeS3":
-        assert name == "list_objects_v2"
+        assert name in ("list_objects_v2", "list_object_versions")
+        self.listing = name
         return self
 
     def paginate(self, Bucket: str, Prefix: str) -> list[dict[str, Any]]:
-        return [
-            {
-                "Contents": [
-                    {"Key": k, "ETag": o["etag"]}
-                    for k, o in self.objects.items()
-                    if k.startswith(Prefix)
-                ]
-            }
-        ]
+        found = [(k, o) for k, o in self.objects.items() if k.startswith(Prefix)]
+        if self.listing == "list_object_versions":
+            return [
+                {
+                    "Versions": [
+                        {"Key": k, "VersionId": o["version"], "IsLatest": True}
+                        for k, o in found
+                    ]
+                }
+            ]
+        return [{"Contents": [{"Key": k, "ETag": o["etag"]} for k, o in found]}]
 
     def head_object(self, Bucket: str, Key: str) -> dict[str, Any]:
         return {"Metadata": self.objects[Key]["metadata"]}
@@ -134,13 +141,15 @@ class FakeS3:
             "type": ContentType,
             "metadata": Metadata,
             "etag": etag,
+            "version": f"v{len(self.calls)}",
             "catalog": None,
         }
         return {"ETag": etag}
 
     def get_object_annotation(
-        self, Bucket: str, Key: str, AnnotationName: str
+        self, Bucket: str, Key: str, AnnotationName: str, VersionId: str = ""
     ) -> dict[str, Any]:
+        assert VersionId in ("", self.objects[Key]["version"])
         payload = self.objects[Key]["catalog"]
         if payload is None:
             raise ClientError(
@@ -364,3 +373,81 @@ def test_one_failed_catalog_does_not_stop_the_run(base: str) -> None:
 
     assert [r.catalog for r in results] == ["failed", "written"]
     assert "PreconditionFailed" in results[0].error
+
+
+def test_silver_holds_the_catalog_of_every_current_document(
+    base: str, tmp_path: Path, foundation_development_plan: dict[str, Any]
+) -> None:
+    table = foundation_development_plan["aws_s3tables_table.silver_documents"]
+    fields = table["metadata"][0]["iceberg"][0]["schema"][0]["field"]
+    lake = SqlCatalog(
+        "lake", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}"
+    )
+    lake.create_namespace(table["namespace"])
+    lake.create_table(
+        f"{table['namespace']}.{table['name']}",
+        Schema(
+            *(
+                NestedField(
+                    i,
+                    f["name"],
+                    IcebergType.model_validate(f["type"]),
+                    required=f["required"],
+                )
+                for i, f in enumerate(fields, 1)
+            )
+        ),
+    )
+    s3 = FakeS3()
+    order, faq = f"{base}/order.pdf", f"{base}/faq"
+    writer.run(
+        [
+            {
+                "action": "add",
+                "url": order,
+                "catalog": catalog(effective_from="2026-01-01"),
+            },
+            {
+                "action": "add",
+                "url": faq,
+                "catalog": catalog(commuter=False, supersedes=[order]),
+            },
+        ],
+        s3,
+        "bucket",
+        PUBLISHERS,
+    )
+    s3.put_object(
+        Bucket="bucket",
+        Key="documents/localhost/0000000000000000.html",
+        Body=b"<p>unwritten</p>",
+        ContentType="text/html",
+        ChecksumAlgorithm="SHA256",
+        Metadata={},
+    )
+
+    silver.publish(s3, "bucket", lake)
+    report = silver.publish(s3, "bucket", lake)
+
+    scanned = lake.load_table(silver.TABLE).scan().to_arrow().to_pylist()
+    rows = {r["key"]: r for r in scanned}
+    assert len(scanned) == 2
+    assert set(rows) == {key(order), key(faq)}
+    assert rows[key(order)] == {
+        "key": key(order),
+        "version_id": s3.objects[key(order)]["version"],
+        "title": "Order",
+        "publisher": "scc",
+        "facilities": '["greenway"]',
+        "status": "in-force",
+        "summary": "An order.",
+        "commuter": True,
+        "effective_from": "2026-01-01",
+        "effective_to": None,
+        "supersedes": None,
+        "citation": None,
+    }
+    assert rows[key(faq)]["commuter"] is False
+    assert json.loads(rows[key(faq)]["supersedes"]) == [key(order)]
+    assert "Wrote 2 documents" in report
+    assert "No catalog yet: documents/localhost/0000000000000000.html" in report
