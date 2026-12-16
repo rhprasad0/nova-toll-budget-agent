@@ -193,6 +193,7 @@ def catalog(**extra: object) -> dict[str, object]:
         "facilities": ["greenway"],
         "status": "in-force",
         "summary": "An order.",
+        "commuter": True,
         **extra,
     }
 
@@ -324,6 +325,13 @@ def test_refuses_proposals_outside_the_allowlist_or_schema() -> None:
                     "catalog": catalog(facilities=["i66-outside"]),
                 }
             ],
+            PUBLISHERS,
+        )
+    unmarked = catalog()
+    del unmarked["commuter"]
+    with pytest.raises(Exception, match="'commuter' is a required property"):
+        writer.check_proposals(
+            [{"action": "add", "url": "https://localhost/x", "catalog": unmarked}],
             PUBLISHERS,
         )
 

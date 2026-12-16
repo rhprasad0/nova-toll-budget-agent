@@ -3,7 +3,7 @@
   "title": "catalog",
   "type": "object",
   "additionalProperties": false,
-  "required": ["title", "publisher", "facilities", "status", "summary"],
+  "required": ["title", "publisher", "facilities", "status", "summary", "commuter"],
   "properties": {
     "title": {"type": "string", "minLength": 1, "maxLength": 300},
     "publisher": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
@@ -15,6 +15,7 @@
     },
     "status": {"enum": ["proposed", "in-force", "superseded"]},
     "summary": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "commuter": {"type": "boolean"},
     "effective_from": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
     "effective_to": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
     "supersedes": {
