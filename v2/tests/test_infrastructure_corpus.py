@@ -5,6 +5,8 @@ from typing import Any
 
 from tests.infrastructure_support import REPO_ROOT
 
+CATALOG = json.loads((REPO_ROOT / "v2/corpus/catalog.schema.json").read_text())
+
 Plan = dict[str, dict[str, Any]]
 CONTRACT = json.loads((REPO_ROOT / "infra/account-contract.json").read_text())
 (WRITE_PATH,) = CONTRACT["shared_access"]["development_to_production_aws_write_paths"]
@@ -111,7 +113,9 @@ def test_both_accounts_get_a_hardened_corpus_and_lakehouse(
             plan[f'aws_s3tables_namespace.lakehouse["{name}"]']["namespace"]
             for name in ("silver", "gold")
         } == {"silver", "gold"}
-        assert not any("s3tables_table." in address for address in plan)
+        assert [a for a in plan if "s3tables_table." in a] == [
+            "aws_s3tables_table.silver_documents"
+        ]
         denied = bucket_policy(plan)["DenyInsecureTransport"]
         assert denied["Effect"] == "Deny" and denied["Action"] == "s3:*"
         assert denied["Condition"] == {"Bool": {"aws:SecureTransport": "false"}}
@@ -170,7 +174,9 @@ def test_production_corpus_admits_only_the_development_replication_role(
     foundation_production_plan: Plan,
 ) -> None:
     assert not any(
-        "corpus_replication" in address or "factory_corpus" in address
+        "corpus_replication" in address
+        or "factory_corpus" in address
+        or "corpus_silver" in address
         for address in foundation_production_plan
     )
     assert (
@@ -273,3 +279,58 @@ def test_only_the_production_key_lets_development_replication_encrypt(
                 )
             }
         }
+
+
+def test_silver_documents_holds_every_catalog_field_and_keeps_a_year_of_snapshots(
+    foundation_plans: dict[str, Plan],
+) -> None:
+    for plan in foundation_plans.values():
+        table = plan["aws_s3tables_table.silver_documents"]
+        assert (table["namespace"], table["name"]) == ("silver", "documents")
+        fields = table["metadata"][0]["iceberg"][0]["schema"][0]["field"]
+        assert [f["name"] for f in fields if f["required"]] == ["key", "version_id"]
+        assert {f["name"] for f in fields} == {
+            "key",
+            "version_id",
+            *CATALOG["properties"],
+        }
+        assert {f["name"]: f["type"] for f in fields}["commuter"] == "boolean"
+        assert table["maintenance_configuration"] == {
+            "iceberg_compaction": {
+                "settings": {"target_file_size_mb": 512},
+                "status": "enabled",
+            },
+            "iceberg_snapshot_management": {
+                "settings": {
+                    "max_snapshot_age_hours": 8760,
+                    "min_snapshots_to_keep": 1,
+                },
+                "status": "enabled",
+            },
+        }
+
+
+def test_corpus_silver_role_reads_catalogs_and_writes_only_silver_documents(
+    foundation_development_plan: Plan,
+) -> None:
+    trust = foundation_development_plan[
+        "data.aws_iam_policy_document.corpus_silver_assume[0]"
+    ]
+    (statement,) = trust["statement"]
+    assert conditions(statement)[
+        ("StringEquals", "token.actions.githubusercontent.com:job_workflow_ref")
+    ] == [
+        "rhprasad0/nova-toll-budget-agent/.github/workflows/corpus-silver.yml@refs/heads/main"
+    ]
+
+    policy = statements(
+        foundation_development_plan, "data.aws_iam_policy_document.corpus_silver[0]"
+    )
+    actions = {action for s in policy.values() for action in s["actions"]}
+    assert {a for a in actions if a.startswith("s3:")} == {
+        "s3:ListBucketVersions",
+        "s3:GetObjectAnnotation",
+        "s3:GetObjectVersionAnnotation",
+    }
+    assert policy["ReadCatalogs"]["resources"] == [f"{DEV_BUCKET}/documents/*"]
+    assert "s3tables:PutTableData" in policy["WriteSilverDocuments"]["actions"]

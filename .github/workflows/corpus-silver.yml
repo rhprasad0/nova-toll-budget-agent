@@ -1,0 +1,41 @@
+name: corpus-silver
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: corpus-silver
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: factory
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.5"
+          checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
+          python-version: "3.13"
+      - name: Assume the silver documents identity
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::903859731897:role/nova-toll-corpus-silver
+          aws-region: us-east-1
+      - name: Rebuild silver.documents
+        working-directory: v2
+        run: >-
+          uv run --locked python -m corpus.silver
+          --bucket nova-toll-corpus-903859731897
+          --table-bucket-arn arn:aws:s3tables:us-east-1:903859731897:bucket/nova-toll-lakehouse-903859731897
+          --summary "$GITHUB_STEP_SUMMARY"
