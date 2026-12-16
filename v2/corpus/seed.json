@@ -24,7 +24,7 @@
    "status": "in-force",
    "summary": "SCC Final Order of April 26, 2021 on TRIP II's application to raise maximum Dulles Greenway tolls over five years. TRIP II asked for two-axle off-peak maximums of $5.00 (Jan 1, 2021), $5.25 (2022), $5.55 (2023), $5.85 (2024), $6.15 (2025) and peak maximums of $6.15, $6.55, $6.95, $7.40, $7.90, with 3-axle tolls at double the 2-axle rate. The Hearing Examiner (report Oct 13, 2020) recommended approving off-peak increases for 2021-2023 only. The Commission found the statutory criteria could be met but used its discretion not to raise peak tolls because of COVID-19 uncertainty, and approved only the proposed off-peak increases for 2021 and 2022. About 730 public comments were received, all but one opposed. Copy hosted by Atlas Arteria.",
    "citation": "SCC PUR-2019-00218",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -38,7 +38,7 @@
    "status": "in-force",
    "summary": "TRIP II's application to the SCC, dated July 11, 2023 (copy hosted by Atlas Arteria), to raise maximum Dulles Greenway tolls beginning January 1, 2024 and to authorize a streamlined process for future increases. It states the then-current 2-axle maximums of $5.25 base (off-peak) and $5.80 congestion-management (peak); that tolls are collected from westbound drivers on entry and eastbound drivers on exit; debt service of about $69.5 million in 2023 rising to $81 million in 2034; nearly $750,000 a year paid to Virginia State Police; and that the April 26, 2021 order approved only off-peak increases for 2021 and 2022. It recites the 2021 amendments: a forward-looking analysis, VDOT comments, 'materially discourage use' meaning a traffic drop of 3 or more points, and at most one year of increases per approval.",
    "citation": "SCC PUR-2023-00089",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -100,7 +100,7 @@
    "summary": "MWAA staff recommendation of June 2022 asking the Board committees to start the process of amending Regulations § 10.1 for Jan. 1, 2023. Proposed tolls (mainline/ramps): 2-axle $4.00/$2.00 (from $3.25/$1.50); 3-axle $8.00/$4.00; 4-axle $9.25/$4.50; 5-axle $10.50/$5.00; 6+ axles $11.75/$5.50. A typical trip rises from $4.75 to $6.00. The bond disclosure assumes further increases every five years ($7.25 in 2028-2032). Schedule: comment July 11 to Aug. 10, 2022; virtual hearing July 12; in-person hearing July 18; Board action Nov. 16, 2022; rates in effect Jan. 1, 2023. The Greenway collects $6.75 ($7.30 at peak) from 2-axle vehicles, including $1.50 remitted to the DTR (except to/from Route 28). DCAC updates 0252 and 0254 show the rates took effect Jan. 1, 2023.",
    "effective_from": "2023-01-01",
    "citation": "MWAA Regulations § 10.1",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -167,7 +167,7 @@
    ],
    "status": "in-force",
    "summary": "Dulles Toll Road toll-setting archive page. Toll rates are set by MWAA through a public process with hearings: 2022 hearings led to 2023 rates, 2018 to 2019 rates, 2012 to 2013 and 2014 rates, 2009 to 2010-2012 rates. Two-axle toll history (main plaza / ramps): 1984 $0.50 / $0.25 ($0.35 at Route 28); 2005 $0.75 / $0.50; 2010 $1.00 / $0.75; 2011 $1.25 / $0.75; 2012 $1.50 / $0.75; 2013 $1.75 / $1.00; 2014 $2.50 / $1.00; 2019 $3.25 / $1.50; 2023 $4.00 / $2.00. Links to 2010 and 2011 public updates.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -222,7 +222,7 @@
    ],
    "status": "superseded",
    "summary": "Older Dulles Toll Road page on paying a missed toll: call the Customer Service Center at 877-762-7824, Monday-Friday 7am-7pm, with the license plate number and issuing state; an administrative fee is charged in addition to the missed tolls, and it says there is no online option. Replaced by the current guidance (How to Pay Tolls; Electronic Payments and Pay By Plate): pay online within six days, or call 1-888-860-9361.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -240,7 +240,7 @@
     "https://www.mwaa.com/sites/mwaa.com/files/legacyfiles/BOD/2018-11/res_18-18.pdf_-_amending_the_metropolitan_washington_airports_authority_regulations_which_establish_toll_rates_for_the_dulles_toll_road_and_related_m.pdf",
     "https://www.dullestollroad.com/sites/dullestollroad.com/files/2022-06/proposed_amendment_to_section_10.1_-_toll_rate_increase.pdf"
    ],
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -257,7 +257,7 @@
    "supersedes": [
     "https://www.dullestollroad.com/sites/dullestollroad.com/files/2022-06/proposed_amendment_to_section_10.3_-_administrative_fees.pdf"
    ],
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -275,7 +275,7 @@
    "supersedes": [
     "https://www.mwaa.com/sites/mwaa.com/files/legacyfiles/res_09-31.pdf_-_amending_the_metropolitan_washington_airports_regulations_to_establish_new_toll_rates_for_use_of_the_dulles_toll_road.pdf"
    ],
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -302,7 +302,7 @@
    "status": "in-force",
    "summary": "MWAA news release of December 27, 2018: effective January 1, 2019, Dulles Toll Road tolls rose 75 cents at the main plaza and 50 cents on ramps. New rates (main plaza / on-off ramps): 2 axles $3.25/$1.50; 3 axles $6.50/$3.00; 4 axles $7.75/$3.50; 5 axles $9.00/$4.00; 6+ axles $10.25/$4.50. The board approved the increase after a 2018 comment period with three public meetings and an online forum. The increases fund road operations and the Dulles Corridor Metrorail Project; MWAA runs the road for 50 years from November 2008 under its agreement with Virginia. These 2019 rates were replaced on January 1, 2023.",
    "effective_from": "2019-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -316,7 +316,7 @@
    "status": "superseded",
    "summary": "Text of MWAA's 2022 proposed amendment to Regulations Section 10.1, with new rates to be effective January 1, 2023 (old rates struck through). Main line / ramps, current to proposed: 2-axle $3.25 to $4.00 / $1.50 to $2.00; 3-axle $6.50 to $8.00 / $3.00 to $4.00; 4-axle $7.75 to $9.25 / $3.50 to $4.50; 5-axle $9.00 to $10.50 / $4.00 to $5.00; 6+ axles $10.25 to $11.75 / $4.50 to $5.50. Using the road without paying is unlawful except for persons granted free use under Va. Code 33.2-613. The board adopted these rates in November 2022 (Resolution 22-31).",
    "effective_from": "2023-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -329,7 +329,7 @@
    ],
    "status": "superseded",
    "summary": "Text of MWAA's 2022 proposed amendment to Regulations Section 10.3. (1) Violators of Section 10.1 owe the unpaid toll plus an administrative fee to recover collection costs, in addition to the Section 10.2 penalty and subject to its first-conviction limit. (2) New: drivers using the Dulles Toll Road without an active, working automatic vehicle identification device (such as E-ZPass) may be charged a pay-by-plate fee on top of the toll, not to exceed double the base toll unless otherwise permitted by the Code of Virginia (cited as Section 32.1-819.3:1). MWAA will post signs about the fee where drivers can still avoid the road. Adopted in November 2022 (Resolution 22-32) with an initial fee of $1.60.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1091,7 +1091,7 @@
    "status": "in-force",
    "summary": "Loudoun County news release posted May 20, 2024. SCC Senior Hearing Examiner Michael Thomas issued a 159-page report recommending that the SCC deny TRIP II's application (Case PUR-2023-00089) to raise maximum Dulles Greenway tolls for most drivers to $8.10 peak (from $5.80) and $6.40 off-peak (from $5.25). He found the increase fails two of the three statutory tests: it would materially discourage use and was not shown reasonable to users relative to the benefit. He rejected TRIP II's forecast of an 8.1% traffic increase and reviewed more than 900 public comments. Parties had until June 5, 2024 to comment; a final SCC decision was expected later in 2024. Loudoun County opposed the increase.",
    "citation": "SCC PUR-2023-00089",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1119,7 +1119,7 @@
    "summary": "MWAA exhibit slides for the 2018 Dulles Toll Road rate-setting public hearings. They proposed amending Regulations § 10.1 effective Jan. 1, 2019: 2-axle mainline $2.50 to $3.25 and ramps $1.00 to $1.50; 3-axle $5.00/$2.00 to $6.50/$3.00; 4-axle $6.25/$2.50 to $7.75/$3.50; 5-axle $7.50/$3.00 to $9.00/$4.00; 6+ axles $8.75/$3.50 to $10.25/$4.50. A typical trip would rise $1.25 to $4.75. The public was also asked about converting cash lanes to E-ZPass only and accepting credit cards. Other facts: over 107,000 vehicles a workday through the mainline plaza; 112 lane miles; Safety Service Patrol at #77; MWAA operates the road under a 50-year permit through 2058. A comparison table lists 2018 tolls on other roads. The Board adopted these rates in Nov. 2018 (0093), and the Jan. 1, 2023 rates later replaced them.",
    "effective_from": "2019-01-01",
    "citation": "MWAA Regulations § 10.1",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1132,7 +1132,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA news release of Aug. 17, 2012 opening comment on proposed Dulles Toll Road increases. The combined mainline-plus-ramp toll for 2-axle vehicles, then $2.25, would rise to $2.75 in 2013, $3.50 in 2014 and $4.50 in 2015. Comments were accepted online or by mail through Sept. 16, 2012, or at open-house hearings from 5 to 8 p.m.: Sept. 6 at Stone Bridge High School, Ashburn; Sept. 12 at South Lakes High School, Reston; and Sept. 13 at Spring Hill Elementary School, McLean. Tolls fund toll road operations, Metrorail construction and corridor improvements. Virginia transferred the road to MWAA in 2008 under a 50-year permit. The Board later adopted only the 2013 and 2014 steps (see 0094).",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1158,7 +1158,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA news release of Nov. 14, 2018. The Board voted to raise Dulles Toll Road tolls beginning January 2019 from $2.50 to $3.25 at the main toll plaza and from $1.00 to $1.50 on ramps, the first increase since 2014. The increase mainly finances Phase 2 of the Metrorail Silver Line. It followed three public hearings, online comments and the recommendation of the Dulles Corridor Advisory Committee. The next planned increase is not until 2023. No taxpayer money is used to operate the toll road.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1171,7 +1171,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA news release of Nov. 14, 2012. The Board raised Dulles Toll Road tolls beginning January 2013 from $1.50 to $1.75 at the main plaza and from 75 cents to $1.00 on ramps, with a further increase in January 2014 to $2.50 at the main plaza. It deferred a decision on 2015 rates pending TIFIA loan and state funding for Silver Line Phase 2. If it revisited 2015 before June 30, 2013, rates could not exceed the advisory committee's recommendation of $3.00 at the main plaza and $1.50 on ramps. The decision followed three public hearings, online comments and the Dulles Corridor Advisory Committee's recommendation.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1185,7 +1185,7 @@
    "status": "in-force",
    "summary": "MWAA press release of Nov. 4, 2009. The Board approved Dulles Toll Road increases of 25 cents at the Main Toll Plaza and 25 cents at the ramps effective Jan. 1, 2010. Further 25-cent increases at the Main Toll Plaza only take effect Jan. 1, 2011 and Jan. 1, 2012, with no ramp increases in 2011 or 2012. The increases fund Dulles Corridor Metrorail construction and toll road improvements. The public comment period ran Aug. 14 to Sept. 14, 2009 and included three hearings. Under its agreement with Virginia, MWAA operates and improves the toll road for 50 years.",
    "effective_from": "2010-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1198,7 +1198,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA staff report of June 2022 on converting the Dulles Toll Road to all-electronic tolling. The road had 59 toll lanes at 21 locations and was the last toll facility in the region accepting coins. Manual collection was suspended in April 2020, but coin baskets stayed. In 2022, 94% of transactions were electronic. After conversion, payment would be by E-ZPass, a mobile app or pay-by-plate (a monthly invoice from license-plate images) with no coins. Staff estimated a $1.60 per-transaction administrative fee for pay-by-plate. A typical trip ($3.25 mainline plus $1.50 ramp) costs $4.75 by E-ZPass, $5.60 by the GoToll app and $7.95 by pay-by-plate, and unpaid invoices lead to violation fees. The planned go-live, with coins eliminated, was January 2023. E-ZPass can be bought with cash at Giant, Wegmans, AAA and commuter centers.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1213,7 +1213,7 @@
    "summary": "MWAA information paper of September 2022 reporting public comment on the proposed amendment to Regulations § 10.1, effective Jan. 1, 2023. The proposal raises 2-axle tolls from $3.25 to $4.00 at the mainline and from $1.50 to $2.00 on ramps, with higher multi-axle rates. Free use is allowed under Va. Code § 33.2-613. Notice ran in The Washington Post on June 29, 2022, and comments were taken July 11 to Aug. 10. The virtual hearing on July 12 drew 41 people; the in-person hearing on July 18 at the Washington Dulles Airport Marriott drew 8. In all, 94 individuals and one organization sent 105 comments: 54 cited affordability, 21 unfairness and 14 general opposition, while 2 gave qualified support. Comments on carpool or off-peak incentives included 7 asking for free HOV travel. The DCAC was briefed Sept. 22, 2022, and its consent is not required. Verbatim comments are attached.",
    "effective_from": "2023-01-01",
    "citation": "MWAA Regulations § 10.1",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1227,7 +1227,7 @@
    "status": "in-force",
    "summary": "MWAA report of September 2022 on public comment on adding § 10.3(2) to MWAA's Regulations. It would let MWAA charge pay-by-plate users, meaning drivers without a working transponder, a fee to recover collection costs. The fee may not exceed double the base toll (Va. Code § 46.2-819.3:1), and signs must let drivers avoid it. With all-electronic tolling, cash at the exact-change machines ends. Pay-by-plate users get an invoice and have 30 days to pay; unpaid invoices become toll violations, and the existing violation fee continues. Hearings were held July 12 (virtual) and July 18, 2022. Of 45 comments, 15 supported the fee, 13 cited cost to individuals, 9 opposed it, 6 called it unfair and 2 suggested alternatives. Board action was expected Nov. 16, 2022, with a proposed Jan. 1, 2023 start. DCAC updates 0252 and 0254 show the $1.60 fee began with pay-by-plate on March 1, 2023.",
    "citation": "MWAA Regulations § 10.3",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1240,7 +1240,7 @@
    ],
    "status": "in-force",
    "summary": "Dulles Toll Road (MWAA) event page. The public comment period on proposed Dulles Toll Road toll increases ran from July 2 to Aug. 3, 2018, with three public hearings and an online open house. The Board adopted the 2019 rates in November 2018 (see 0093).",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1255,7 +1255,7 @@
    "summary": "MWAA briefing to the Dulles Corridor Advisory Committee, May 20, 2022, on the process and schedule for the planned 2023 Dulles Toll Road increase. It gives the toll history (mainline/ramp, 2-axle): 1984-2004 $0.50/$0.25-0.35; 2005 $0.75/$0.50; 2010 $1.00/$0.75; 2011 $1.25; 2012 $1.50; 2013 $1.75/$1.00; 2014-2018 $2.50/$1.00; 2019-2022 $3.25/$1.50. It shows the proposed § 10.1 rates effective Jan. 1, 2023 ($4.00 mainline, $2.00 ramps for 2-axle) and bond-disclosure projections ($4.75/$2.50 for 2028-2032). Board action was planned for Nov. 16, 2022. Staff also planned to propose ending coin-drop baskets and billing drivers without E-ZPass by license plate, with an administrative fee. DCAC consent is not required.",
    "effective_from": "2023-01-01",
    "citation": "MWAA Regulations § 10.1",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1269,7 +1269,7 @@
    "status": "in-force",
    "summary": "MWAA briefing to the Dulles Corridor Advisory Committee, Sept. 22, 2022, on public comment on the proposed pay-by-plate administrative fee (new § 10.3(2) of the Regulations, under Va. Code § 46.2-819.3:1). With all-electronic tolling planned for January 2023, cash at exact-change machines ends. Drivers without E-ZPass or an app would be invoiced and have 30 days to pay. The fee would start at $1.60, recover costs only, and not change toll rates or violation penalties. Of 45 comments, 15 supported, 13 cited cost to individuals, 9 opposed, 6 called it unfair and 2 suggested alternatives such as credit card readers. Board action was expected in November 2022, with a proposed start of Jan. 1, 2023.",
    "citation": "MWAA Regulations § 10.3",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1284,7 +1284,7 @@
    "summary": "MWAA briefing to the Dulles Corridor Advisory Committee, Sept. 22, 2022, on public comment on the proposed Dulles Toll Road increase effective Jan. 1, 2023. Proposed tolls (mainline/ramps): 2-axle $4.00/$2.00 (from $3.25/$1.50), up to $11.75/$5.50 for 6+ axles. Notice was published June 29, 2022, comments were taken July 11 to Aug. 10, and hearings were held July 12 (virtual) and July 18. In all, 94 individuals and one organization sent 105 comments (53 from Fairfax and 9 from Loudoun residents). Themes: 54 affordability, 21 unfairness, 14 general opposition, 5 alternative funding and 2 qualified support. Suggestions included replacing booths with gantries, lower off-peak tolls and free HOV travel. Board action was anticipated Nov. 16, 2022.",
    "effective_from": "2023-01-01",
    "citation": "MWAA Regulations § 10.1",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1298,7 +1298,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA briefing to the Dulles Corridor Advisory Committee, May 2018. It covers the Metrorail finance plan: the toll road's share is $2.845 billion (49.4%) of the $5.76 billion project, about $2.8 billion after NVTA funding, and $2.96 billion of DTR debt was outstanding as of May 1, 2018. Projected trip costs were $4.75 for 2019-2022 and $6.00 for 2023-2027. The history: DTR opened 1984; first increase by the CTB in 2005; MWAA took over in 2008; increases followed in 2010-2014. Resolution 12-29 (Nov. 14, 2012) reserved an option to raise 2015 tolls up to $3.00 mainline and $1.50 ramps, which was not exercised. Then-current 2-axle tolls were $2.50 mainline and $1.00 ramps. The Greenway collected $5.65 ($6.65 at peak), including $1.00 remitted to the DTR (except to/from Route 28). It also gives trip shares by type and the 2018 schedule leading to Board action and 2019 implementation.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1312,7 +1312,7 @@
    "status": "in-force",
    "summary": "MWAA report to the Dulles Corridor Advisory Committee, October 2018, on the proposed 2019 increase. Proposed tolls (mainline/ramps): 2-axle $3.25/$1.50 (from $2.50/$1.00), up to $10.25/$4.50 for 6+ axles, effective Jan. 1, 2019. Notice was published June 25, 2018, and comments were taken July 2 to Aug. 3. Hearings were held July 11 (Spring Hill ES, McLean), July 17 (South Lakes HS, Reston) and July 19 (Stone Bridge HS, Ashburn), with 52 attendees. In all, 181 individuals and 3 organizations sent 190 comments; 109 said tolls would be unaffordable and divert traffic. On cash lanes, 19 favored full E-ZPass-only conversion; on credit cards, 20 favored accepting them and ending cash. Staff proposed adopting the increase while reserving an option to change specific ramp tolls in 2020 (such as lower Spring Hill Road or new Route 7 ramp tolls). Board action was set for Nov. 14, 2018.",
    "effective_from": "2019-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1327,7 +1327,7 @@
    "summary": "MWAA staff recommendation of June 2018 asking committees to start amending Regulations § 10.1. The proposal raised 2-axle Dulles Toll Road tolls from $2.50 to $3.25 at the mainline plaza and from $1.00 to $1.50 at ramps effective Jan. 1, 2019, raising a typical trip by $1.25 to $4.75. It also invited comment on the mainline/ramp split, converting cash lanes to E-ZPass only, and accepting credit cards. CDM Smith estimated 2019 transactions down 6.4% to 91.7 million and toll revenue up 29.6% to $198.7 million, keeping debt coverage at least 1.20x. Three hearings in Ashburn, Reston and McLean and a roughly 30-day comment period were planned. It attaches the Comprehensive Traffic and Revenue Study 2018 Update and a Fall 2017 independent economic assessment. The rates were adopted in Nov. 2018 (0093) and replaced on Jan. 1, 2023 (0252, 0254).",
    "effective_from": "2019-01-01",
    "citation": "MWAA Regulations § 10.1",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1381,7 +1381,7 @@
    "status": "in-force",
    "summary": "MWAA question-and-answer sheet for the 2018 Dulles Toll Road rate setting. Virginia accepted MWAA's proposal in March 2006, and MWAA took over the road on Nov. 1, 2008 for 50 years. MWAA's 17-member Board sets tolls after consulting the eight-member Dulles Corridor Advisory Committee. Tolls rose in 2005 and each year from 2010 to 2014, then held flat thanks to project savings, a federal loan, $300 million from Virginia and another $150 million. Proposed tolls effective Jan. 1, 2019 (mainline/ramps): 2-axle $3.25/$1.50 (from $2.50/$1.00); 3-axle $6.50/$3.00; 4-axle $7.75/$3.50; 5-axle $9.00/$4.00; 6+ axles $10.25/$4.50, with none expected before Jan. 1, 2023. No congestion-based tolls were planned. Comments ran July 2 to Aug. 3, with hearings July 11, 17 and 19. Translation: 703-253-5899, 72 hours ahead. Adopted Nov. 2018 (0093); replaced Jan. 1, 2023 (0252, 0254).",
    "effective_from": "2019-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1394,7 +1394,7 @@
    ],
    "status": "in-force",
    "summary": "Dulles Toll Road archive page for the 2018 toll-setting process. MWAA sets Dulles Toll Road tolls only after public hearings, public comment and consultation with the Dulles Corridor Advisory Committee. Hearings were held July 11, 2018 (Spring Hill Elementary, McLean), July 17 (South Lakes High School, Reston) and July 19 (Stone Bridge High School, Ashburn), 5-8 p.m. The comment period ran July 2 to 11:59 p.m. Aug. 3, 2018. The DCAC met Oct. 11, 2018, and the Board adopted new toll rates on Nov. 14, 2018. The page links the press releases, proposed amendment and traffic study, brochure, exhibits, Q&A, comment report and resolution.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1423,7 +1423,7 @@
    "summary": "MWAA presentation for the July 12, 2022 virtual hearing (in-person hearing July 18, 6:30-8:30 p.m., Washington Dulles Airport Marriott) on two proposals. (1) Regulations § 10.3(2) authorizes a pay-by-plate administrative fee with all-electronic tolling from January 2023. Coins end; drivers without E-ZPass or an app get an invoice for the toll plus $1.60 per transaction and have 30 days to pay; the fee may not exceed double the base toll. (2) The § 10.1 rates effective Jan. 1, 2023: 2-axle $4.00 mainline and $2.00 ramps (from $3.25/$1.50). Comments ran July 11 to Aug. 10 (dtrcomments2022@hntb.com). Also: where to buy or reload E-ZPass with cash; the Greenway's $6.75 ($7.30 peak) includes $1.50 remitted to the DTR; Safety Service Patrol #77; over $100 million in 2022-2026 capital work; WMATA declared Phase 2 operationally ready June 23, 2022.",
    "effective_from": "2023-01-01",
    "citation": "MWAA Regulations §§ 10.1, 10.3",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1436,7 +1436,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA news release of Dec. 16, 2020. Coins (exact change only) would still be accepted on the Dulles Toll Road into early 2021 before the move to all-electronic tolling. Manual toll collection was suspended April 6, 2020 with VDOT's COVID-19 response. Every lane accepts E-ZPass. The E-ZPass minimum opening balance was temporarily cut to $20 per transponder (from $35) for online and phone applications (877-762-7824), and reload cards are sold at CVS and 7-Eleven. The GoToll, Slora, Uproad and Peasy Drive apps are accepted. Drivers who pass without electronic or exact-change payment get a violation notice by mail and can pay missed tolls on VDOT's toll violation site. DCAC update 0254 shows cash actually ended March 1, 2023.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1463,7 +1463,7 @@
    "status": "in-force",
    "summary": "MWAA news release of Dec. 16, 2011. Effective Jan. 1, 2012, the Dulles Toll Road Main Toll Plaza toll rises 25 cents to $1.50; on/off ramps stay 75 cents. Rates (main plaza/ramps): 2 axles $1.50/75 cents; 3 axles $1.75/$1.00; 4 axles $2.00/$1.25; 5 axles $2.25/$1.50; 6+ axles (maximum) $2.50/$1.75. This was the last step of the three-year schedule the Board approved in November 2009, and later changes require public hearings and Board action. MWAA operates the road for a 50-year period beginning November 2008. The Dulles Greenway is privately owned and MWAA does not set its tolls.",
    "effective_from": "2012-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1477,7 +1477,7 @@
    "status": "in-force",
    "summary": "MWAA news release of Dec. 8, 2010. Effective Jan. 1, 2011, the Dulles Toll Road Main Toll Plaza toll rises 25 cents to $1.25; on/off ramps stay 75 cents. Rates (main plaza/ramps): 2 axles $1.25/75 cents; 3 axles $1.50/$1.00; 4 axles $1.75/$1.25; 5 axles $2.00/$1.50; 6+ axles (maximum) $2.25/$1.75. This is part of the three-year schedule approved in November 2009, which also covered Jan. 1, 2010 and a third increase on Jan. 1, 2012. The increases fund toll road operations and the Dulles Corridor Metrorail Project.",
    "effective_from": "2011-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1491,7 +1491,7 @@
    "status": "in-force",
    "summary": "MWAA news release of Dec. 18, 2013. Effective Jan. 1, 2014, the passenger-car toll at the Dulles Toll Road Main Toll Plaza rises 75 cents to $2.50; ramps stay $1.00. Rates (main plaza/ramps): 2 axles $2.50/$1.00; 3 axles $5.00/$2.00; 4 axles $6.25/$2.50; 5 axles $7.50/$3.00; 6+ axles (maximum) $8.75/$3.50. No increase was planned for 2015. The increase was adopted after the 2012 comment period and helps fund the Silver Line. Phase 2 construction by Capital Rail Constructors began in July 2013.",
    "effective_from": "2014-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1505,7 +1505,7 @@
    "status": "in-force",
    "summary": "MWAA news release of Dec. 14, 2012. Effective Jan. 1, 2013, the Dulles Toll Road Main Toll Plaza toll rises 25 cents to $1.75 and on/off ramps rise 25 cents to $1.00. Rates (main plaza/ramps): 2 axles $1.75/$1.00; 3 axles $3.50/$2.00; 4 axles $4.50/$2.50; 5 axles $5.25/$3.00; 6+ axles (maximum) $6.25/$3.50. The Board approved a two-year schedule in November 2012 and deferred a third year while a low-interest federal loan application was pending.",
    "effective_from": "2013-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1518,7 +1518,7 @@
    ],
    "status": "in-force",
    "summary": "dullestollroad.com 'Toll Rates' section listing page with teasers of related posts. It states that on January 1, 2023 two-axle tolls rose from $3.25 to $4.00 at the main plaza and from $1.50 to $2.00 at ramps, and that motorcycles, hybrids and HOV vehicles all pay; motorcycles pay the 2-axle rate. An older (May 2018) teaser says to pay a missed toll by calling 877-762-7824, Monday-Friday 7am-7pm, with an administrative fee, and that no online option existed then; current guidance is on the Electronic Payments and Pay By Plate page. Also lists 2022 public hearing notices, E-ZPass purchase options and the 2010 public update.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1589,7 +1589,7 @@
    "supersedes": [
     "https://www.mwaa.com/sites/mwaa.com/files/legacyfiles/res_09-31.pdf_-_amending_the_metropolitan_washington_airports_regulations_to_establish_new_toll_rates_for_use_of_the_dulles_toll_road.pdf"
    ],
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1606,7 +1606,7 @@
    "supersedes": [
     "https://www.mwaa.com/sites/mwaa.com/files/Res_12-29.pdf%20-%20Amending%20the%20Metropolitan%20Washington%20Airports%20Regulations%20Which%20Establish%20Toll%20Rates%20for%20the%20Dulles%20Toll%20Road.pdf"
    ],
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1647,7 +1647,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA formal notice of public hearing, issued June 29, 2022 under Va. Code 5.1-157 and D.C. Code 9-906, proposing (1) to amend Regulations Section 10.1 to raise Dulles Toll Road tolls for each vehicle class effective January 1, 2023, and (2) to add Section 10.3(2) authorizing the Va. Code 46.2-819.3:1 fee to recover pay-by-plate costs once the road goes all-electronic. Hearings: virtual Tuesday, July 12, 2022, 7:00-8:30 pm (Zoom); in person Monday, July 18, 2022, 6:30-8:30 pm at the Washington Dulles Airport Marriott. Written comments by mail, email or online form (from July 11) were due by August 10, 2022. Only the board can adopt the amendments; it did so in November 2022 (Resolutions 22-31 and 22-32).",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1660,7 +1660,7 @@
    ],
    "status": "in-force",
    "summary": "Dulles Toll Road news post of December 21, 2021: MWAA proposed amendments to four sections of its Regulations: Sections 7.5 and 7.6 (permits and terminal locations for demonstrations and literature), Section 9.11 (criminal background checks of employees), and Section 10.2 (enforcement process for collecting unpaid Dulles Toll Road tolls). A public hearing was set for January 5, 2022. The Section 10.2 change was adopted as Resolution 22-5 on February 16, 2022.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1743,7 +1743,7 @@
    "status": "in-force",
    "summary": "SCC news release, August 7, 2023. TRIP II asked the SCC to raise maximum Dulles Greenway tolls for most drivers to $8.10 peak (from $5.80) and $6.40 off-peak (from $5.25), and to authorize a streamlined process for future increases (Case PUR-2023-00089). A telephone public witness session was set for 10 a.m. January 30, 2024 (pre-register by 5 p.m. January 24, 2024; five minutes per witness) and an evidentiary hearing for 10 a.m. January 31, 2024 at 1300 East Main Street, Richmond. Written comments were due by January 24, 2024 via the SCC website or by mail to the Clerk, P.O. Box 2118, Richmond, VA 23218-2118.",
    "citation": "SCC PUR-2023-00089",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1757,7 +1757,7 @@
    "status": "in-force",
    "summary": "SCC news release, November 21, 2023. The SCC scheduled a local public hearing on TRIP II's request to raise maximum Dulles Greenway tolls for most drivers to $8.10 peak (from $5.80) and $6.40 off-peak (from $5.25): January 9, 2024, 6-10 p.m., Freedom-South Riding High School auditorium, 25450 Riding Center Drive, Chantilly (arrive 15 minutes early to register; five minutes per witness). The hearing resumed January 30, 2024 at 10 a.m. in Richmond by telephone (pre-register by 5 p.m. January 24). Written comments were due January 10, 2024. Case PUR-2023-00089.",
    "citation": "SCC PUR-2023-00089",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1771,7 +1771,7 @@
    "status": "in-force",
    "summary": "SCC news release, January 2, 2024. Reminder that the SCC would hold a public hearing on January 9, 2024, 6-10 p.m., at Freedom-South Riding High School auditorium, 25450 Riding Center Drive, Chantilly, on TRIP II's request to raise maximum Dulles Greenway tolls for most drivers to $8.10 peak (from $5.80) and $6.40 off-peak (from $5.25) and to streamline future increases. Witnesses register with the bailiff 15 minutes early; five minutes each. Written comments could be filed on the SCC website by January 24, 2024 or by mail. Case PUR-2023-00089.",
    "citation": "SCC PUR-2023-00089",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1784,7 +1784,7 @@
    ],
    "status": "in-force",
    "summary": "Transurban news release, 17 November 2019: the US$475M, 8-mile 395 Express Lanes extension of the 95 Express Lanes to Washington DC is open, delivered on schedule and budget with VDOT, with an estimated 30 minutes of time savings. Includes US$15 million a year from toll revenues for transit in the 395/95 corridor (new bus service moving 700 more people a day), Pentagon circulation improvements opened in June 2019, and ongoing bridge, drainage, sound wall and regular-lane work.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1797,7 +1797,7 @@
    ],
    "status": "superseded",
    "summary": "Transurban 495 Express Lanes enforcement fact sheet dated 1/20/15. About 96% of trips were tolled, HOV or exempt; about 4% unpaid. Per-trip administrative fees at that time: Missed a Toll $1.50 within 5 days; first invoice $12.50 (6-35 days); second invoice $25 (36-65 days); collections $100 (66+ days); court at 180+ days with $100 plus court fees and judge-assessed civil penalties. Self-imposed $2,200 cap on administrative fees and civil penalties. Compares enforcement fees with other facilities, including the Dulles Greenway ($25 stage 1, $50 minimum court).",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1810,7 +1810,7 @@
    ],
    "status": "in-force",
    "summary": "Transurban news release, 24 November 2025: the 495 Express Lanes Northern Extension (Project NEXT) has opened to traffic, extending the 495 Express Lanes 2.5 miles (4 km) north toward the Maryland border and improving connections to Tysons and the Dulles Corridor. Delivered with VDOT; opening celebrated with Governor Glenn Youngkin and regional officials.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1823,7 +1823,7 @@
    ],
    "status": "in-force",
    "summary": "Transurban news release, 22 August 2023: the mainline of the US$670 million, 10-mile 95 Express Lanes Fredericksburg Extension opened to traffic on 17 August 2023 after a 16 August ribbon cutting, creating a nearly 50-mile express lanes system from Washington DC to Fredericksburg. Estimated 35 minutes saved end to end in the morning rush. More access points, including near Marine Corps Base Quantico, to open in late 2023. Notes US$15 million a year from 395 Express Lanes tolls to the NVTC Commuter Choice program (more than US$60 million to date), including over US$15 million for Fredericksburg and Stafford transit.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1836,7 +1836,7 @@
    ],
    "status": "superseded",
    "summary": "Older Transurban infographic on 495 Express Lanes enforcement. Entering without a valid E-ZPass (or as HOV-3+ with Flex) triggers a license plate image and trip record. Pay within 5 days via Missed a Toll on 495ExpressLanes.com. Per-trip administrative fees as defined by Virginia law: Missed a Toll $1.50, first invoice $12.50, second invoice $25.00, collections $100.00. The earlier you pay, the less you pay.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -1895,7 +1895,7 @@
    "supersedes": [
     "https://www.expresslanes.com/sites/default/files/inline-files/874-495_Express_Lanes_Enforcement.pdf"
    ],
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -2039,7 +2039,7 @@
    ],
    "status": "in-force",
    "summary": "VDOT Northern Virginia District news release, November 22, 2025: the 495 Express Lanes Extension, 2.5 miles from near the Dulles Corridor Interchange to just before the American Legion Bridge with new connecting ramps, opens Sunday morning, Nov. 23, 2025. Overnight closures ran 8 p.m. Saturday to 6 a.m. Sunday: northbound 495 Express Lanes closed north of Route 7 with a detour to the Route 7 exit; entries from Westpark Drive, Scotts Crossing Road and the Dulles Toll Road closed; ramp and lane closures on the eastbound and westbound Dulles Toll Road and the GW Parkway. The old northernmost exit to northbound general-purpose lanes and the northernmost entry from general-purpose lanes to southbound Express Lanes closed permanently. An entry is open when wayfinding signs show, toll pricing is active and barriers are removed.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -2356,7 +2356,7 @@
    "status": "in-force",
    "summary": "Supreme Court of Virginia opinion by Justice McClanahan, September 8, 2016 (Record Nos. 151976 and 160002), in consolidated appeals by the Loudoun County Board of Supervisors and Delegate David Ramadan. The SCC opened a Code § 56-542(D) investigation of Dulles Greenway tolls in January 2013 after Ramadan's complaint and in 2015 concluded it without lowering tolls. The Court assumed subsection (D) applied and affirmed: the SCC did not abuse its discretion in finding the tolls reasonable to users in relation to the benefit, not materially discouraging use, and giving TRIP II no more than a reasonable return. Background: the 2007 order set increases through 2012, and § 56-542(I) required annual increases from 2013 to 2020 at the greater of CPI plus 1%, GDP growth or 2.8%; a CPI-based increase took effect January 21, 2013.",
    "citation": "Bd. of Supervisors v. State Corp. Comm'n, 292 Va. 444 (2016)",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3032,7 +3032,7 @@
    ],
    "status": "in-force",
    "summary": "Ashburn District Supervisor Mike Turner's newsletter of January 4, 2024. It urged residents to attend the SCC public hearing on the Dulles Greenway rate case (PUR-2023-00089) on Tuesday, January 9, 2024, 6:00-10:00 p.m., at Freedom High School in South Riding. Speakers had to register by 5:45 p.m. and got five minutes. TRIP II sought to raise peak tolls for most drivers from $5.80 to $8.10 and off-peak tolls from $5.25 to $6.40, a 40% increase in the peak maximum. Written comments were accepted through January 24, 2024. Loudoun County opposed the increase, filed a notice of participation in September 2023, and supports distance-based tolling.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3045,7 +3045,7 @@
    ],
    "status": "in-force",
    "summary": "Statement from Dulles District Supervisor Matt Letourneau's newsletter (2015). It reacts to the SCC ruling for TRIP II in the toll investigation brought by Delegate David Ramadan and Loudoun County. The ruling found the Greenway's tolls reasonable to users and not materially discouraging use. Ramadan called the ruling disappointing and said he would consider legal next steps. Letourneau said the county spends millions on alternatives to the Greenway because tolls are excessive and would weigh its legal options.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3058,7 +3058,7 @@
    ],
    "status": "in-force",
    "summary": "Catoctin District Supervisor Caleb Kershner's newsletter from spring 2021. On April 26, 2021 the SCC denied TRIP II's request to raise Dulles Greenway tolls by about 35% over five years. It allowed only off-peak increases of $0.25 in 2021 and another $0.25 in 2022. This was the first time the SCC denied a TRIP II increase, and it found that increases are discretionary, not mandatory. Over 800 residents took part. Governor Northam signed a law setting objective criteria for future Greenway toll increases, effective July 1, 2021. The rest of the newsletter covers unrelated county news (COVID-19 vaccines, Waterford Telephone, White's Ferry, Route 15 and Route 9 projects).",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3098,7 +3098,7 @@
    ],
    "status": "in-force",
    "summary": "Loudoun County news release of September 25, 2023. On September 19, 2023 the Board of Supervisors voted to file a notice of participation in SCC Case PUR-2023-00089. TRIP II asked to raise peak tolls for most drivers from $5.80 to $8.10 (40%) and off-peak from $5.25 to $6.40 (22%). Written comments were due by January 24, 2024. A telephone public witness hearing was set for January 30, 2024 at 10:00 a.m., with registration by 5:00 p.m. January 24 (804-371-9141), and the evidentiary hearing for January 31, 2024. The county opposes the increase and supports distance-based tolling.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3124,7 +3124,7 @@
    ],
    "status": "in-force",
    "summary": "Newsletter of Loudoun Vice Chair and Algonkian District Supervisor Juli E. Briskman, January 11, 2024. Its lead item reports that the SCC held a public meeting in South Riding on the Tuesday evening before, on the Dulles Greenway's proposed toll increase to $8.10 peak (up from $5.80) and $6.40 off-peak (up from $5.25), which she and Loudoun County oppose, arguing hikes would push traffic onto roads such as Route 7. The rest of the newsletter covers unrelated county items (a childcare sign plan, Philomont fire station, board vacancies, meetings).",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3137,7 +3137,7 @@
    ],
    "status": "in-force",
    "summary": "Dulles Toll Road archive page (MWAA) for the 2009 toll-setting process. A Notice of Public Hearings was issued Aug. 6, 2009, and three hearings were held: Aug. 24, 2009 in Ashburn, Sept. 3 in McLean and Sept. 9 in Reston. Hearing exhibits covered the Metrorail project, corridor improvements, the finance plan, the toll rate proposal and toll road operations. MWAA's Dulles Corridor and Finance Committees met Oct. 21, 2009 and forwarded the staff recommendation; the Board accepted it on Nov. 4, 2009. New toll rates took effect Jan. 1, 2010, Jan. 1, 2011 and Jan. 1, 2012. The page links press releases of Nov. 4, 2009, Dec. 17, 2009, Dec. 8, 2010 and Dec. 16, 2011.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3150,7 +3150,7 @@
    ],
    "status": "in-force",
    "summary": "Archived MWAA notice for the Dulles Toll Road 2010 Public Update, an open house on Monday, Oct. 25, 2010, 5-8 p.m., at South Lakes High School cafeteria in Reston. It gave information on toll road finances, operations and planned improvements, revenue raised by the 2010 toll increase, future approved increases, and financing of part of the Dulles Metrorail Project. Exhibits covered corridor improvements, toll road operations, the Metrorail finance plan and toll rates. Accessibility requests: (703) 934-4639 at least 10 days ahead.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3163,7 +3163,7 @@
    ],
    "status": "in-force",
    "summary": "Archived MWAA notice for the Dulles Toll Road 2011 Public Update, an open house on Tuesday, Dec. 6, 2011, 5-8 p.m., at South Lakes High School cafeteria in Reston. It covered toll road finances, operations and planned improvements, revenue from the 2011 toll increase, the approved 2012 increase, and financing of part of the Dulles Metrorail Project. Exhibits included corridor improvements, operations, the Metrorail finance plan, toll rates and transit-oriented development in Tysons Corner.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3202,7 +3202,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA news release of Apr. 16, 2014. MWAA reiterated its intention to hold Dulles Toll Road tolls at current rates through 2018. This depended on a low-interest federal TIFIA loan and Virginia's $300 million commitment to offset toll increases. The Board also authorized $450 million of Dulles Toll Road Revenue Refunding Bonds, expected in May, to fund the rest of the toll road's share of the Silver Line. The release also covers Silver Line Phase 1 completion review, a new vice president for public safety and February 2014 airport traffic.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3217,7 +3217,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA slides presented to the Dulles Corridor Advisory Committee on Dec. 12, 2024 by Richard Golinowski. The Dulles Toll Road has 49 toll collection points at 21 locations, with new toll rates from Jan. 1, 2023. Under an agreement, the Greenway collects a $2.00 toll for traffic entering the DTR from the Greenway or leaving the DTR through the Greenway plaza. Pay-by-plate began March 1, 2023, making tolling all-electronic. Drivers pay by E-ZPass, a mobile app (EZ Tolls VA, GoToll, Slora, Uproad or Peasy Drive, each with its own fees) or an invoice for the toll plus a $1.60 administrative fee per transaction. VDOT's 495 NEXT express lanes extension was projected to finish in 2026. Other items: VDOT inspection, two gated slip ramps for emergency vehicles only, Reston erosion work, a 2025 Route 7 traffic study, and plaza removal planning at Spring Hill Road eastbound.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3231,7 +3231,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA slides presented to the Dulles Corridor Advisory Committee on Dec. 22, 2025 by Richard Golinowski. The Dulles Toll Road is 14 miles long, 8 lanes, with 21 toll collection points (11 eastbound, 10 westbound plazas). VDOT's 495 NEXT express lanes opened in November 2025 after about 6,000 lane closures and 400 road closures; punch-list work continues to affect the DTR. Bridge rehabilitation: Reston Parkway under construction, Route 123 awarded, 495-north design complete, Hunter Mill in design and Wolf Trap in planning. About 700 feet of stormwater swales near Reston Parkway were replaced. Toll booths were removed in 2023, and removal of plaza structures, including Spring Hill Road eastbound, is being planned. Two gated slip ramps are for emergency vehicles.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3246,7 +3246,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA slides presented to the Dulles Corridor Advisory Committee on Dec. 6, 2023. New toll rates took effect Jan. 1, 2023. The Greenway collects a $2.00 toll for traffic entering the DTR from the Greenway or leaving the DTR through the Greenway plaza. Pay-by-plate began March 1, 2023 ('no more cash for toll'), making tolling all-electronic. Drivers pay by E-ZPass, a private mobile app (EZ Tolls VA, GoToll, Slora, Uproad, Peasy Drive) or an invoice for the toll plus a $1.60 administrative fee per transaction. All 26 toll booths were removed by June 30, 2023. On July 10, 2023, a truck on the ramp from southbound Reston Parkway to the eastbound DTR struck the Reston Parkway bridge (14.1 ft clearance), damaging I-beams. 495 NEXT was projected to finish in 2026. The DTR turns 40 on Oct. 1, 2024.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3259,7 +3259,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA slides by Richard Golinowski for the Dulles Corridor Advisory Committee, May 20, 2022, on moving the Dulles Toll Road to all-electronic tolling. The road had 59 toll lanes at 21 locations, 26 of them accepting coins, and was the only toll facility in the region taking cash or coins. Manual collection was suspended in April 2020 with coin baskets kept, and 95% of transactions were electronic. Future payment options are E-ZPass, mobile apps (such as GoToll) and pay-by-plate, which creates a virtual account with a monthly invoice and an administrative fee on each trip. Coins would end. The timeline set pay-by-plate go-live and coin elimination for January 2023, alongside the base toll increase. E-ZPass can be bought with cash at Giant, Wegmans, AAA and commuter centers.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3289,7 +3289,7 @@
    "status": "in-force",
    "summary": "Dulles Toll Road archive page for the 2012 toll-setting process. Three open-house hearings ran 5-8 p.m.: Sept. 6, 2012 at Stone Bridge High School, Ashburn; Sept. 12 at South Lakes High School, Reston; and Sept. 13 at Spring Hill Elementary School, McLean. The comment period ran Aug. 17 to Sept. 16, 2012, with an online open house and mail to 3900 Jermantown Road, Suite 300, Fairfax. New toll rates were adopted into MWAA Regulations by Board Resolution 12-29 at the Nov. 14, 2012 Board meeting. The page links the resolution, press releases on adoption and on the 2013 and 2014 rates, the October 2012 report on public comments, and the Oct. 17 staff presentation.",
    "citation": "MWAA Resolution 12-29",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3316,7 +3316,7 @@
    "status": "in-force",
    "summary": "MWAA brochure for the July 2018 Dulles Toll Road rate hearings: July 11 (Spring Hill ES, McLean), July 17 (South Lakes HS, Reston) and July 19 (Stone Bridge HS, Ashburn), 5-8 p.m. Comments were due by midnight Aug. 3, 2018, by mail c/o HNTB, by email to dtrcomments@hntb.com or online. Proposed tolls effective Jan. 1, 2019 (mainline/ramps, 2-axle): $3.25/$1.50, up from $2.50/$1.00, and up to $10.25/$4.50 for 6+ axles, with no further increase expected before Jan. 1, 2023. Road facts then: 14 miles; 4 lanes each way, one of them HOV; 112 lane miles; 17 exit ramps; 25 full-service, 6 exact-change and 28 E-ZPass-only lanes. Main-plaza full-service booths ran 24 hours; ramp booths ran 5:30 a.m. to 9:30 p.m., then exact coins or E-ZPass only. The rates were adopted Nov. 2018 (0093) and replaced Jan. 1, 2023; cash ended March 1, 2023 (0254).",
    "effective_from": "2019-01-01",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3342,7 +3342,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA news release of June 30, 2022 announcing two public hearings on proposed regulation amendments that would, effective January 1, 2023, raise Dulles Toll Road toll rates and authorize administrative fees for pay-by-plate (license plate imaging) invoices. Public comments were accepted July 11 through August 10, 2022. Virtual hearing: Tuesday, July 12, 2022, 7:00-8:30 pm (Zoom). In-person open house: Monday, July 18, 2022, 6:30-8:30 pm at the Washington Dulles Airport Marriott, 45020 Aviation Drive, Dulles. MWAA also sought comments on environmental initiatives and on toll credits or incentives for carpooling or off-peak travel.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3356,7 +3356,7 @@
    "status": "in-force",
    "summary": "MWAA news release of April 3, 2020: due to COVID-19, effective Monday, April 6, 2020 at 12:01 a.m. the Dulles Toll Road removed all personnel from toll booths and suspended cash-exchange collection. Only electronic payment and exact-change coins were accepted: $3.25 at the Main Plaza and $1.50 at each ramp exit. Drivers without E-ZPass, other electronic payment or exact change were mailed a payment notice; these were labeled violations but administrative fees were waived. If cameras matched a plate to an E-ZPass account, that account was charged. Coin payment later ended with all-electronic tolling in March 2023.",
    "effective_from": "2020-04-06",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3382,7 +3382,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA report of October 2018 on public comments about the proposed 2019 Dulles Toll Road increase. Proposed two-axle tolls: main line $2.50 to $3.25, ramps $1.00 to $1.50; 3-axle $5.00 to $6.50 and $2.00 to $3.00; 4-axle $6.25 to $7.75 and $2.50 to $3.50; 5-axle $7.50 to $9.00 and $3.00 to $4.00; 6+ axles $8.75 to $10.25 and $3.50 to $4.50. Hearings were held July 11 (McLean), July 17 (Reston) and July 19, 2018 (Ashburn); comments ran July 2 to August 3, 2018. 181 individuals and 3 organizations sent 190 comments, mostly opposed (unfair Silver Line burden, personal cost, cut-through traffic near Spring Hill Road). Questions also covered converting cash lanes to E-ZPass only (19 for full conversion, 12 against, 13 partial) and accepting credit cards. Verbatim comments are in Exhibit B.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3395,7 +3395,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA news release of August 20, 2014: 19 unattended exact-change toll lanes at the main plaza and exit ramps would be converted to E-ZPass only over about a year, starting Tuesday, September 2, 2014 with the far-right westbound Fairfax County Parkway exit lane, then westbound Sully Road South. Lanes were converted one at a time (two to four weeks each), and every plaza kept at least one full-service cash lane. About 90 percent of drivers in those lanes already used E-ZPass. The road is funded by toll revenue, not taxes.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3408,7 +3408,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA FAQ on the 2009 Dulles Toll Road toll-setting process, updated November 27, 2009. After August-September 2009 hearings the board approved increases, the first effective January 1, 2010, to help fund the Dulles Corridor Metrorail (Silver Line) and corridor improvements. VDOT and MWAA signed the Permit and Operating Agreement on December 29, 2006; MWAA took over the road on November 1, 2008 under a 50-year permit running to October 31, 2058, when control reverts to Virginia. Funding shares on a $5.25 billion project: toll road 52.6%, federal 17.1%, Virginia 5.2%, MWAA 4.1%. MWAA does not set Dulles Greenway tolls. E-ZPass was about 70% of transactions; no E-ZPass discount then. 2009 revenue was about $66 million, $87 million expected in 2010. No toll booth at the Route 7 westbound exit, carried over from VDOT's layout.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3421,7 +3421,7 @@
    ],
    "status": "in-force",
    "summary": "Dulles Toll Road history page. The road opened in 1984 and celebrated its 30th anniversary on October 1, 2014 and its 40th anniversary on October 1, 2024. The page otherwise embeds a history video with interviews; no other facts are in the text.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3435,7 +3435,7 @@
    "status": "superseded",
    "summary": "MWAA board resolution adopted August 8, 2007 adding Part 10 to the Metropolitan Washington Airports Regulations to set user tolls on the Dulles Toll Road, effective on transfer of the road from VDOT, keeping the tolls VDOT was charging. Resolution 09-31 rescinded and replaced that Part 10 in November 2009. The 2-page copy is a scanned image.",
    "citation": "MWAA Resolution 07-24",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3453,7 +3453,7 @@
    "supersedes": [
     "https://www.mwaa.com/sites/mwaa.com/files/legacyfiles/res_07-24.pdf_-_amendment_to_the_metropolitan_washington_airports_regulations_to_establish_user_tolls_applicable_to_the_dulles_toll_road.pdf"
    ],
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3480,7 +3480,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA staff recommendation of November 2018 asking the committees to recommend that the board adopt the 2019 Dulles Toll Road increase, effective January 1, 2019. Main line / ramp tolls: 2-axle $2.50 to $3.25 / $1.00 to $1.50; 3-axle $5.00 to $6.50 / $2.00 to $3.00; 4-axle $6.25 to $7.75 / $2.50 to $3.50; 5-axle $7.50 to $9.00 / $3.00 to $4.00; 6+ $8.75 to $10.25 / $3.50 to $4.50. Summarizes July 2018 hearings and 190 public comments. The DCAC, meeting October 11, 2018, concurred and backed reserving an option to change specific ramp tolls in 2020 (such as lowering Spring Hill Road or tolling the untolled Route 7 ramps) and working with VDOT and the counties on corridor mobility. Projected 2-axle rates (order of magnitude): $4.00/$2.00 for 2023-2027, $4.75/$2.50 for 2028-2032. Minimum debt service coverage is 1.20x.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3493,7 +3493,7 @@
    ],
    "status": "in-force",
    "summary": "Dulles Toll Road notice that infrastructure work starting September 2018 would replace the 30-year-old toll collection system and add digital lane signs, better violation cameras and upgraded vehicle classification readers and antennas. Expect lane closures over about five months, limited to one lane eastbound and one westbound, with at least two full-service lanes open at the Mainline Toll Plaza in each direction. Two crews worked flexible hours seven days a week; updates were posted on the website and social media.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3506,7 +3506,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA staff recommendation of October 2009 that the board adopt a regulation raising two-axle Dulles Toll Road tolls: January 1, 2010 main line $0.75 to $1.00 and ramps $0.50 to $0.75; January 1, 2011 main line to $1.25; January 1, 2012 main line to $1.50. Hearings: August 24 (Ashburn, 40 attendees), September 3 (McLean, 33) and September 9, 2009 (Reston, 75); comments August 14 to September 14, 2009: 221 submissions from 210 people, 299 comments (fairness 32%, impacts 20%, alternatives 19%, support 18%). Staff responses cite the Permit and Operating Agreement and the 1990 and 1995 Acts of Assembly allowing surplus DTR revenue to fund corridor transit including rail. Attached exhibits note that in 2009 E-ZPass and cash tolls were equal and the Dulles Greenway main plaza charged $3.90 ($4.50 peak), remitting $0.50 to the DTR.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3519,7 +3519,7 @@
    ],
    "status": "in-force",
    "summary": "MWAA report of September 2022 on public comments about the proposed 2023 Dulles Toll Road increase and pay-by-plate administrative fee. Proposed rates (main line / ramps): 2-axle $3.25 to $4.00 / $1.50 to $2.00; 3-axle $6.50 to $8.00 / $3.00 to $4.00; 4-axle $7.75 to $9.25 / $3.50 to $4.50; 5-axle $9.00 to $10.50 / $4.00 to $5.00; 6+ $10.25 to $11.75 / $4.50 to $5.50. Hearings July 12, 2022 (virtual, 41 attendees) and July 18, 2022 (in person, 8); comments July 11 to August 10, 2022. 94 individuals and 1 organization sent 105 comments (206 views: 97 on rates, 45 on the fee, 64 on sustainability and carpool incentives). Most opposed the increase (54 on personal impact, 21 on unfairness); on the fee, 15 supported, 9 opposed and 13 cited cost impacts. Verbatim comments are in Exhibit B.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3767,7 +3767,7 @@
    ],
    "status": "in-force",
    "summary": "Pre-construction project brochure for the 395 Express Lanes (VDOT and private partners). Construction to begin summer 2017, lanes to open fall 2019, final completion spring 2020. The project extends the 95 Express Lanes 8 miles north to the DC line by adding a third reversible lane within the I-395 HOV footprint, with full shoulders and Eads Street interchange improvements for Pentagon and Crystal City access. Buses, motorcycles and carpools of three or more ride free; others may pay a toll at any time of day. Funds a $15M annual transit payment from toll revenues. Said the Seminary Road ramp would remain HOV only (later converted to a toll ramp in September 2022).",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3819,7 +3819,7 @@
    ],
    "status": "in-force",
    "summary": "Transurban press release, May 2, 2022: revised opening of the 95 Express Lanes Fredericksburg Extension (Fred Ex) to late 2023, citing resourcing constraints and Potomac Formation soils; construction (Branch-Flatiron JV, begun 2019) was 60% complete and financed 100% by Transurban and partners. The 10-mile project adds two reversible HOT lanes, seven bridges and access to Route 17, Old Courthouse Road and Marine Corps Base Quantico, 66% more peak capacity, and creates a 49-mile reversible system from Stafford County to Washington DC.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3832,7 +3832,7 @@
    ],
    "status": "in-force",
    "summary": "VDOT and Transurban announcement, July 21, 2023: the 10-mile 95 Express Lanes extension from south of Route 610 (Garrisonville Road) to near Route 17 (Warrenton Road) in Stafford County would partially open in August 2023. Northbound through travelers enter by a left ramp near Route 17; southbound users exit to local I-95 lanes near the Rappahannock River. Two reversible lanes follow the 95 Express Lanes schedule. Motorcycles and buses ride free, HOV-3+ free with E-ZPass Flex set to HOV ON; one or two occupants pay a variable toll. Quantico and Courthouse Road access to open late 2023; $670 million project to complete in spring 2024.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3874,7 +3874,7 @@
    ],
    "status": "in-force",
    "summary": "VDOT and Transurban announcement, October 30, 2025: the 495 Express Lanes northern extension (495 NEXT) was scheduled to open in late November 2025. It adds two express lanes each way for 2.5 miles between the Dulles Corridor interchange and the George Washington Memorial Parkway, with ramps from westbound Dulles Toll Road and to and from the GWMP. Free for HOV-3+ and buses; solo drivers pay dynamic tolls. Supports Fairfax Connector route 798 Tysons-Bethesda, with Transurban transit payments starting at $2.2 million a year. The $660 million project includes new bridges, noise walls and a shared-use path; construction began March 2022 and final completion is expected mid-2026.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -3968,7 +3968,7 @@
    ],
    "status": "in-force",
    "summary": "One-page fall 2019 fact sheet on the 395 Express Lanes opening in November 2019. The lanes run 8 miles from near Edsall Road to the 14th Street Bridge with 3 reversible lanes operating 24/7; drivers need an E-ZPass or E-ZPass Flex at all times. Vehicles with 3 or more people and an E-ZPass Flex set to HOV ON ride free; motorcycles (no E-ZPass needed) and buses always ride free. Existing I-395 HOV entry and exit points become Express Lanes access points, except the south-facing Seminary Road ramp, which stays HOV only. Transurban will give $15 million a year for transit in the 95 and 395 corridors, administered by NVTC and PRTC. A fourth southbound regular lane between Duke Street and Edsall Road was due in summer 2020; Eads Street interchange and Pentagon South Parking improvements were also delivered.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -4056,7 +4056,7 @@
    ],
    "status": "in-force",
    "summary": "VDOT two-page fact sheet from March 2008 on electronic tolling. It lists Virginia E-ZPass toll roads, including the Dulles Greenway (VA 267, Dulles Airport to US 15) and the Dulles Toll Road (VA 267, I-495 to Dulles Airport), and says E-ZPass is accepted on all Virginia toll roads except the Jordan Bridge. It recounts the history from Fastoll (1996) to Smart Tag to E-ZPass, and explains congestion pricing and HOT lanes, which Virginia was about to adopt: solo drivers pay a variable toll, carpools, vanpools, buses, motorcycles and emergency vehicles ride free or at reduced rates, and the posted price does not change after entry. It contains no toll rates despite its classification.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -4116,7 +4116,7 @@
    ],
    "status": "in-force",
    "summary": "VDOT/Governor's Office news release, Aug. 16, 2023: the 10-mile 95 Express Lanes Fredericksburg Extension opens to mainline traffic late on Aug. 17, 2023. The $670 million VDOT-Transurban public-private partnership broke ground in 2019 and was built by Branch Flatiron. With it, the 95 and 395 Express Lanes form the longest reversible roadway in the U.S., from the Potomac River to the Rappahannock River; rush-hour capacity on the new section rises 66% and trips from Washington to Fredericksburg can be up to 35 minutes shorter. Additional access at Route 17, Courthouse Road and Russell Road was to open in late 2023. Since 2019 a share of 395 Express Lanes tolls funds NVTC's Commuter Choice program; Transurban has contributed over $60 million to transit, $15 million+ for Stafford and Fredericksburg.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -4169,7 +4169,7 @@
    ],
    "status": "in-force",
    "summary": "E-ZPass Virginia news post: the 495 Express Lanes Extension opened on November 22, extending the lanes 2.5 miles in the Tysons-McLean area with new connections at the Dulles Toll Road and the George Washington Memorial Parkway. Drivers should expect new traffic patterns on the Express Lanes, the general-purpose lanes and the Dulles Toll Road and GW Parkway interchanges. In an emergency on the Extension, move to the left shoulder. Drivers who enter the Extension by mistake should continue until they can exit safely and contact the 495 Express Lanes operator at 855-495-9777 or CustomerCare@ExpressLanes.com.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
@@ -4414,7 +4414,7 @@
    ],
    "status": "in-force",
    "summary": "VDOT page (last updated October 22, 2026) on its Tolling Operations Division, which oversees the Virginia E-ZPass Customer Service Center, VDOT's toll facilities, E-ZPass conformity of all Virginia toll facilities and dealings with the E-ZPass Interagency Group, and is the main liaison on customer toll disputes. It describes VDOT's facilities: the Powhite Parkway Extension near Richmond; the 66 Express Lanes, a 9-mile HOT facility between the Capital Beltway and Route 29 in Rosslyn, opened December 2017, tolled eastbound 5:30-9:30 a.m. and westbound 3-7 p.m., described as HOT-2 (two or more occupants free with E-ZPass Flex set to HOV, solo drivers pay a real-time dynamic toll); and the 23-mile 64 Express Lanes in Hampton Roads.",
-   "commuter": true
+   "commuter": false
   }
  },
  {
