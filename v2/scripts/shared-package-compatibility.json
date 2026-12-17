@@ -7,7 +7,7 @@
   },
   "schemas": {
     "application-schemas.json": "7db6fcb374162aaa157116b4107dab3160854ffeb5603557771043faf0dce85d",
-    "oracle/schema.sql": "285fa560c3d3c1bbc99f8d82311d0008c5758f1de3045ed9d4ae5ceced015dad",
+    "oracle/schema.sql": "aecbb7a4d53332b7d441b2b18fa3875483bb0017442702c2b3c3efa35a3256aa",
     "schema.sql": "e6efe171a8257a6ce69667ab97a451772435e768101b2d3d13dc7a88beb4c7cb"
   }
 }

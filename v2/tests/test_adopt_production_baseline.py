@@ -106,7 +106,7 @@ def test_adoption_selects_only_current_canonical_rows() -> None:
     assert {
         (baseline.schema, baseline.version)
         for baseline in adopt.load_baseline_manifest()
-    } == {("pricing", "1.5.0"), ("oracle", "1.16.0")}
+    } == {("pricing", "1.5.0"), ("oracle", "1.16.1")}
 
 
 @pytest.mark.parametrize(

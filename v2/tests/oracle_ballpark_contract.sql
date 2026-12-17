@@ -126,6 +126,39 @@ END $$;
 
 DO $$
 DECLARE
+    route record;
+    actual numeric;
+    expected numeric;
+BEGIN
+    SELECT * INTO STRICT route
+    FROM oracle.validate_ballpark_route('dtr:10:entry:EB', 'dtr:17:exit:EB');
+    IF jsonb_array_length(route.facility_legs) < 2
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(route.facility_legs) AS leg(value)
+           WHERE leg.value->'point_ids'
+               <> jsonb_build_array('dtr:10:entry:EB', 'dtr:17:exit:EB')
+       ) THEN
+        RAISE EXCEPTION 'multi-charge DTR route no longer repeats one segment: %',
+            route.facility_legs;
+    END IF;
+
+    SELECT oracle.get_priced_route_distance_miles(route.facility_legs) INTO actual;
+    SELECT oracle.ST_Distance(origin.location, destination.location, true)
+               / 1609.344
+    INTO expected
+    FROM oracle.toll_route_point AS origin
+    CROSS JOIN oracle.toll_route_point AS destination
+    WHERE origin.point_id = 'dtr:10:entry:EB'
+      AND destination.point_id = 'dtr:17:exit:EB';
+
+    IF abs(actual - expected) > 0.000001 THEN
+        RAISE EXCEPTION 'multi-charge DTR distance counted per charge: % instead of %',
+            actual, expected;
+    END IF;
+END $$;
+
+DO $$
+DECLARE
     ballpark_route record;
     current_route record;
 BEGIN

@@ -63,9 +63,9 @@ def test_main_rejects_arguments_before_runner(monkeypatch: pytest.MonkeyPatch) -
 def test_migration_candidates_are_registered_and_exclude_bootstrap_files() -> None:
     schemas, _ = runner._registry()
     migrations: Any = runner._migration_candidates(schemas)
-    assert len(migrations) == 35
+    assert len(migrations) == 36
     assert migrations[0].number == 2
-    assert migrations[-1].number == 37
+    assert migrations[-1].number == 38
     assert all("rollback" not in migration.path for migration in migrations)
     assert all(
         re.fullmatch(r"[0-9a-f]{64}", migration.source_sha256)
@@ -172,7 +172,7 @@ def test_baseline_manifest_is_shared_and_matches_canonical_bytes() -> None:
         runner.bootstrap.baseline_for_canonical(
             "oracle", "v2/db/oracle/schema.sql"
         ).version
-        == "1.16.0"
+        == "1.16.1"
     )
 
 
@@ -348,6 +348,10 @@ def test_production_preflight_recognizes_each_immutable_oracle_baseline() -> Non
         (
             "1.16.0",
             "285fa560c3d3c1bbc99f8d82311d0008c5758f1de3045ed9d4ae5ceced015dad",
+        ),
+        (
+            "1.16.1",
+            "aecbb7a4d53332b7d441b2b18fa3875483bb0017442702c2b3c3efa35a3256aa",
         ),
     }
     assert all(baseline.source_sha256 in sql for baseline in baselines)

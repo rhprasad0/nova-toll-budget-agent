@@ -1,5 +1,5 @@
 -- TollChat v2 PostgreSQL routing oracle bootstrap.
--- oracle schema version: 1.16.0
+-- oracle schema version: 1.16.1
 
 \set ON_ERROR_STOP on
 
@@ -150,7 +150,7 @@ CREATE TABLE oracle.schema_version (
     installed_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );
 
-INSERT INTO oracle.schema_version (version) VALUES ('1.16.0');
+INSERT INTO oracle.schema_version (version) VALUES ('1.16.1');
 
 CREATE TABLE oracle.toll_route_point (
     point_id text PRIMARY KEY,
@@ -1312,6 +1312,7 @@ SET search_path = pg_catalog, pg_temp
 AS $function$
 DECLARE
     leg_count integer;
+    segment_count integer;
     distance_count integer;
     distance_miles numeric;
 BEGIN
@@ -1334,17 +1335,21 @@ BEGIN
     END IF;
 
     SELECT
+        count(*),
         count(oracle.ST_Distance(origin.location, destination.location, true)),
         sum(oracle.ST_Distance(origin.location, destination.location, true))
             / 1609.344
-    INTO distance_count, distance_miles
-    FROM jsonb_array_elements(facility_legs) AS leg(value)
+    INTO segment_count, distance_count, distance_miles
+    FROM (
+        SELECT DISTINCT leg.value->'point_ids' AS point_ids
+        FROM jsonb_array_elements(facility_legs) AS leg(value)
+    ) AS segment
     LEFT JOIN oracle.toll_route_point AS origin
-      ON origin.point_id = leg.value->'point_ids'->>0
+      ON origin.point_id = segment.point_ids->>0
     LEFT JOIN oracle.toll_route_point AS destination
-      ON destination.point_id = leg.value->'point_ids'->>1;
+      ON destination.point_id = segment.point_ids->>1;
 
-    RETURN CASE WHEN distance_count = leg_count THEN distance_miles ELSE NULL END;
+    RETURN CASE WHEN distance_count = segment_count THEN distance_miles ELSE NULL END;
 END
 $function$;
 
