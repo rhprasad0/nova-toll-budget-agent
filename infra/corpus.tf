@@ -1,16 +1,18 @@
 locals {
-  corpus_contract    = jsondecode(file("${path.module}/account-contract.json"))
-  corpus_replication = one(local.corpus_contract.shared_access.development_to_production_aws_write_paths)
-  corpus_production  = local.corpus_contract.accounts.production.id
-  corpus_development = local.corpus_contract.accounts.development.id
-  corpus_region      = local.corpus_contract.region
-  corpus_documents   = trimsuffix(local.corpus_replication.prefix, "/")
-  corpus_key_alias   = "alias/nova-toll-corpus"
-  corpus_dev_count   = var.environment == "development" ? 1 : 0
-  corpus_prod_count  = var.environment == "production" ? 1 : 0
-  corpus_lakehouse   = "nova-toll-lakehouse-${local.account_id}"
-  corpus_bucket      = "nova-toll-corpus-${local.account_id}"
-  corpus_bucket_arn  = "arn:aws:s3:::${local.corpus_bucket}"
+  corpus_contract          = jsondecode(file("${path.module}/account-contract.json"))
+  corpus_replication       = one([for path in local.corpus_contract.shared_access.development_to_production_aws_write_paths : path if try(path.prefix, null) != null])
+  lakehouse_replica        = one([for path in local.corpus_contract.shared_access.development_to_production_aws_write_paths : path if try(path.table_bucket, null) != null])
+  lakehouse_replica_bucket = "arn:aws:s3tables:${local.corpus_contract.region}:${local.corpus_contract.accounts.production.id}:bucket/${local.lakehouse_replica.table_bucket}"
+  corpus_production        = local.corpus_contract.accounts.production.id
+  corpus_development       = local.corpus_contract.accounts.development.id
+  corpus_region            = local.corpus_contract.region
+  corpus_documents         = trimsuffix(local.corpus_replication.prefix, "/")
+  corpus_key_alias         = "alias/nova-toll-corpus"
+  corpus_dev_count         = var.environment == "development" ? 1 : 0
+  corpus_prod_count        = var.environment == "production" ? 1 : 0
+  corpus_lakehouse         = "nova-toll-lakehouse-${local.account_id}"
+  corpus_bucket            = "nova-toll-corpus-${local.account_id}"
+  corpus_bucket_arn        = "arn:aws:s3:::${local.corpus_bucket}"
   corpus_object_writes = [
     "s3:PutObject",
     "s3:DeleteObject",
@@ -30,6 +32,20 @@ locals {
 }
 
 locals {
+  corpus_document_fields = [
+    { name = "key", type = "string", required = true },
+    { name = "version_id", type = "string", required = true },
+    { name = "title", type = "string", required = false },
+    { name = "publisher", type = "string", required = false },
+    { name = "facilities", type = "string", required = false },
+    { name = "status", type = "string", required = false },
+    { name = "summary", type = "string", required = false },
+    { name = "commuter", type = "boolean", required = false },
+    { name = "effective_from", type = "string", required = false },
+    { name = "effective_to", type = "string", required = false },
+    { name = "supersedes", type = "string", required = false },
+    { name = "citation", type = "string", required = false },
+  ]
   corpus_key_statements = concat(
     [
       {
@@ -54,7 +70,7 @@ locals {
       Principal = { AWS = "arn:aws:iam::${local.corpus_development}:root" }
       Action    = ["kms:Encrypt", "kms:GenerateDataKey", "kms:Decrypt"]
       Resource  = "*"
-      Condition = { ArnEquals = { "aws:PrincipalArn" = local.corpus_replication.role } }
+      Condition = { ArnEquals = { "aws:PrincipalArn" = [local.corpus_replication.role, local.lakehouse_replica.role] } }
     }] : statement if local.corpus_prod_count == 1],
   )
 }
@@ -206,20 +222,7 @@ resource "aws_s3tables_table" "silver_documents" {
     iceberg {
       schema {
         dynamic "field" {
-          for_each = [
-            { name = "key", type = "string", required = true },
-            { name = "version_id", type = "string", required = true },
-            { name = "title", type = "string", required = false },
-            { name = "publisher", type = "string", required = false },
-            { name = "facilities", type = "string", required = false },
-            { name = "status", type = "string", required = false },
-            { name = "summary", type = "string", required = false },
-            { name = "commuter", type = "boolean", required = false },
-            { name = "effective_from", type = "string", required = false },
-            { name = "effective_to", type = "string", required = false },
-            { name = "supersedes", type = "string", required = false },
-            { name = "citation", type = "string", required = false },
-          ]
+          for_each = local.corpus_document_fields
           content {
             name     = field.value.name
             type     = field.value.type
@@ -271,6 +274,168 @@ resource "aws_s3tables_table" "silver_quarantine" {
       settings = { max_snapshot_age_hours = 8760, min_snapshots_to_keep = 1 }
     }
   }
+}
+
+resource "aws_s3tables_table" "gold_documents" {
+  count            = local.corpus_dev_count
+  name             = "documents"
+  namespace        = aws_s3tables_namespace.lakehouse["gold"].namespace
+  table_bucket_arn = aws_s3tables_table_bucket.lakehouse.arn
+  format           = "ICEBERG"
+  metadata {
+    iceberg {
+      schema {
+        dynamic "field" {
+          for_each = concat(local.corpus_document_fields, [{ name = "silver_snapshot_id", type = "long", required = true }])
+          content {
+            name     = field.value.name
+            type     = field.value.type
+            required = field.value.required
+          }
+        }
+      }
+    }
+  }
+  maintenance_configuration = {
+    iceberg_compaction = {
+      status   = "enabled"
+      settings = { target_file_size_mb = 512 }
+    }
+    iceberg_snapshot_management = {
+      status   = "enabled"
+      settings = { max_snapshot_age_hours = 8760, min_snapshots_to_keep = 1 }
+    }
+  }
+}
+
+data "aws_iam_policy_document" "lakehouse_replication_assume" {
+  count = local.corpus_dev_count
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["replication.s3tables.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "lakehouse_replication" {
+  count              = local.corpus_dev_count
+  name               = element(split("/", local.lakehouse_replica.role), 1)
+  assume_role_policy = data.aws_iam_policy_document.lakehouse_replication_assume[0].json
+}
+
+data "aws_iam_policy_document" "lakehouse_replication" {
+  count = local.corpus_dev_count
+  statement {
+    sid = "ReadSourceTables"
+    actions = [
+      "s3tables:GetTable",
+      "s3tables:GetTableMetadataLocation",
+      "s3tables:GetTableMaintenanceConfiguration",
+      "s3tables:GetTableData",
+    ]
+    resources = [aws_s3tables_table.silver_documents[0].arn, aws_s3tables_table.gold_documents[0].arn]
+  }
+  statement {
+    sid       = "ListSourceTables"
+    actions   = ["s3tables:ListTables"]
+    resources = [aws_s3tables_table_bucket.lakehouse.arn]
+  }
+  statement {
+    sid       = "CreateProductionReplicas"
+    actions   = ["s3tables:CreateTable", "s3tables:CreateNamespace"]
+    resources = [local.lakehouse_replica_bucket]
+  }
+  statement {
+    sid = "WriteProductionReplicas"
+    actions = [
+      "s3tables:PutTableData",
+      "s3tables:GetTableData",
+      "s3tables:UpdateTableMetadataLocation",
+      "s3tables:PutTableMaintenanceConfiguration",
+    ]
+    resources = ["${local.lakehouse_replica_bucket}/table/*"]
+  }
+  statement {
+    sid       = "DecryptSourceTables"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [aws_kms_key.corpus.arn]
+    condition {
+      test     = "StringLike"
+      variable = "kms:EncryptionContext:aws:s3:arn"
+      values   = ["${aws_s3tables_table_bucket.lakehouse.arn}/*"]
+    }
+  }
+  statement {
+    sid       = "EncryptProductionReplicas"
+    actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"]
+    resources = ["arn:aws:kms:${local.corpus_region}:${local.corpus_production}:key/*"]
+    condition {
+      test     = "StringLike"
+      variable = "kms:EncryptionContext:aws:s3:arn"
+      values   = ["${local.lakehouse_replica_bucket}/*"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "lakehouse_replication" {
+  count  = local.corpus_dev_count
+  name   = "replicate-silver-and-gold"
+  role   = aws_iam_role.lakehouse_replication[0].id
+  policy = data.aws_iam_policy_document.lakehouse_replication[0].json
+}
+
+resource "aws_s3tables_table_replication" "lakehouse" {
+  for_each = local.corpus_dev_count == 1 ? {
+    silver = aws_s3tables_table.silver_documents[0].arn
+    gold   = aws_s3tables_table.gold_documents[0].arn
+  } : {}
+  table_arn = each.value
+  role      = aws_iam_role.lakehouse_replication[0].arn
+  rule {
+    destination {
+      destination_table_bucket_arn = local.lakehouse_replica_bucket
+    }
+  }
+}
+
+data "aws_iam_policy_document" "lakehouse_replicas" {
+  count = local.corpus_prod_count
+  statement {
+    sid       = "DevelopmentCreatesReplicas"
+    actions   = ["s3tables:CreateTable", "s3tables:CreateNamespace"]
+    resources = [aws_s3tables_table_bucket.lakehouse.arn]
+    principals {
+      type        = "AWS"
+      identifiers = [local.lakehouse_replica.role]
+    }
+  }
+  statement {
+    sid = "DevelopmentWritesReplicas"
+    actions = [
+      "s3tables:PutTableData",
+      "s3tables:GetTableData",
+      "s3tables:UpdateTableMetadataLocation",
+      "s3tables:PutTableMaintenanceConfiguration",
+    ]
+    resources = ["${aws_s3tables_table_bucket.lakehouse.arn}/table/*"]
+    principals {
+      type        = "AWS"
+      identifiers = [local.lakehouse_replica.role]
+    }
+  }
+}
+
+resource "aws_s3tables_table_bucket_policy" "lakehouse" {
+  count            = local.corpus_prod_count
+  table_bucket_arn = aws_s3tables_table_bucket.lakehouse.arn
+  resource_policy  = data.aws_iam_policy_document.lakehouse_replicas[0].json
 }
 
 data "aws_iam_policy_document" "corpus_replication_assume" {
@@ -532,7 +697,7 @@ data "aws_iam_policy_document" "corpus_silver" {
     resources = [aws_s3tables_table_bucket.lakehouse.arn]
   }
   statement {
-    sid = "WriteSilverTables"
+    sid = "WriteLakehouseTables"
     actions = [
       "s3tables:GetTable",
       "s3tables:GetTableMetadataLocation",
@@ -540,7 +705,7 @@ data "aws_iam_policy_document" "corpus_silver" {
       "s3tables:GetTableData",
       "s3tables:PutTableData",
     ]
-    resources = [aws_s3tables_table.silver_documents[0].arn, aws_s3tables_table.silver_quarantine[0].arn]
+    resources = [aws_s3tables_table.silver_documents[0].arn, aws_s3tables_table.silver_quarantine[0].arn, aws_s3tables_table.gold_documents[0].arn]
   }
   statement {
     sid       = "ReadCatalogsWithCorpusKey"
@@ -566,7 +731,7 @@ data "aws_iam_policy_document" "corpus_silver" {
 
 resource "aws_iam_role_policy" "corpus_silver" {
   count  = local.corpus_dev_count
-  name   = "audit-silver-tables"
+  name   = "audit-silver-and-promote-gold"
   role   = aws_iam_role.corpus_silver[0].id
   policy = data.aws_iam_policy_document.corpus_silver[0].json
 }

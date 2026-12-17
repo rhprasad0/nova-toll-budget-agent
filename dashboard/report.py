@@ -138,7 +138,7 @@ LANES = {
     ),
     "silver": Lane(
         "Silver audit",
-        "Each day, audits every current bronze document: complete catalogs go to silver.documents and the rest to silver.quarantine, published only once the audit passes.",
+        "Each day, audits every current bronze document: complete catalogs go to silver.documents and the rest to silver.quarantine, and the commuter documents are promoted to gold.documents.",
         ".github/workflows/factory-corpus-silver.yml",
         "Every day",
         (
@@ -146,7 +146,11 @@ LANES = {
             ("check", "Checks each document's catalog and provenance"),
             ("bot", "Writes silver.documents and silver.quarantine on an audit branch"),
             ("check", "Checks every current document landed in exactly one table"),
-            ("ship", "Publishes both tables"),
+            ("bot", "Publishes both tables"),
+            (
+                "ship",
+                "Promotes commuter documents to gold.documents, replicated to production",
+            ),
         ),
     ),
     "guard": Lane(
