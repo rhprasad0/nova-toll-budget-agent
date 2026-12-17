@@ -2,7 +2,7 @@
 
 The factory turns a GitHub issue into a pull request. Ryan labels an issue `factory`; a worker agent builds it on a branch in a sandbox, a grader checks the branch against a rubric, a separate reviewer checks it again for up to three rounds, the dispatcher opens the pull request and feeds failing CI back to the worker, and Ryan merges. The exceptions are `[deps]` and `[cves]` work orders the factory filed itself, which the dispatcher merges once required CI passes. The factory never pushes to `main` or moves tags.
 
-[factory.tollchat.ai](https://factory.tollchat.ai/) shows each lane's sessions, pull requests, merges and cost.
+[factory.tollchat.ai](https://factory.tollchat.ai/) opens on what each automation ran this month, explains each one with a diagram, and shows each lane's pull requests, merges and cost.
 
 The agents run on Claude Managed Agents. Their tools run in self-hosted sandboxes on a small machine at home, the factory box. GitHub Actions runs the dispatcher.
 

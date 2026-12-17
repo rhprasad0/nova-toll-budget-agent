@@ -678,10 +678,10 @@ def render(report: Report) -> str:
         else "never"
     )
     header = (
-        _pages("overview") + "<header><div><h1>TollChat software factory</h1>"
-        "<p class='lede'>One engineer and a team of Claude agents. The agents find work in logs, alarms, published rates and vulnerability scans, build each change test first, review it in a separate session and open a pull request that CI checks. "
-        f'Ryan merges everything except dependency and CVE fixes. <a href="https://github.com/{GITHUB_REPOSITORY}#how-the-factory-works">How it works</a>.</p>'
-        f"<p class='sub'>{RANGES[report.range_key]}: {report.first_day} to {report.last_day} (UTC) · "
+        _pages("overview")
+        + "<header><div><h1>TollChat software factory</h1>"
+        + PITCH
+        + f"<p class='sub'>{RANGES[report.range_key]}: {report.first_day} to {report.last_day} (UTC) · "
         f"Anthropic data refreshed <time {_attr('refreshed-at')}>{escape(refreshed)}</time> · "
         f"GitHub data refreshed <time {_attr('github-refreshed-at')}>{escape(github_refreshed)}</time></p></div>"
         f"<nav aria-label='Time range'>{nav}</nav></header>"
@@ -787,10 +787,16 @@ def _document(title: str, body: str) -> str:
     )
 
 
+PITCH = (
+    "<p class='lede'>One engineer and a team of Claude agents. The agents find work in logs, alarms, published rates and vulnerability scans, build each change test first, review it in a separate session and open a pull request that CI checks. "
+    f'Ryan merges everything except dependency and CVE fixes. <a href="https://github.com/{GITHUB_REPOSITORY}#how-the-factory-works">How it works</a>.</p>'
+)
+
+
 def _pages(current: str) -> str:
     links = {
-        "overview": ("/", "Overview"),
-        "automations": ("/automations", "Automations"),
+        "automations": ("/", "Automations"),
+        "overview": ("/spending", "Spending"),
     }
     return (
         "<nav class='pages' aria-label='Pages'>"
@@ -858,13 +864,13 @@ def render_month(data: Month, earliest: date, today: date) -> str:
     )
     body = (
         _pages("automations")
-        + f"<header><div><h1>Automations in {data.first:%B %Y}</h1>"
-        "<p class='lede'>What the factory ran each day. Each row is one automation; open it to see how it works. Numbers are workflow runs, or agent sessions for work that starts from an issue.</p>"
-        f"<p class='sub'>GitHub data refreshed {escape(refreshed)}</p></div>"
+        + "<header><div><h1>TollChat software factory</h1>"
+        + PITCH
+        + f"<p class='sub'>GitHub data refreshed {escape(refreshed)}</p></div>"
         f"<nav aria-label='Month'>{steps}</nav></header>"
         + _panel(
-            "Each day",
-            "Days run in UTC. Open a square for its workflow run.",
+            f"Automations in {data.first:%B %Y}",
+            "Each row is one automation; open its name to see how it works. Numbers are workflow runs, or agent sessions for work that starts from an issue. Days in UTC.",
             legend
             + "<div class='scroll'><table class='month'><thead><tr><th scope='col'>Automation</th>"
             + "".join(f"<th scope='col'>{day.day}</th>" for day in data.days)
@@ -894,7 +900,7 @@ def render_lane(page: LanePage) -> str:
     ]
     body = (
         _pages("automations")
-        + "<p><a href='/automations'>&larr; All automations</a></p>"
+        + "<p><a href='/'>&larr; All automations</a></p>"
         + f"<h1>{escape(lane.name)}</h1><p class='big'>{escape(lane.description)}</p>"
         + f"<span class='chip'>Runs: {escape(trigger)}</span>"
         + f"<ol class='flow' aria-label='How it works'>{flow}</ol>"

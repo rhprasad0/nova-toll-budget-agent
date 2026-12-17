@@ -407,7 +407,7 @@ def test_ingest_then_page_shows_every_number(
     fake = make_fake(page_size=2, expire_cursor_once=True)
     ingest(database, fake)
 
-    status, page = get("/")
+    status, page = get("/spending")
     assert status == 200
     assert page.lower().count("<script") == 1
     assert "<script src" not in page.lower()
@@ -557,7 +557,7 @@ def test_charts_name_the_costliest_agents_and_fold_the_rest_into_other(
         fake,
         agents=FakeManagedAgents([agent(a, f"name-{a}") for a in ids], []),
     )
-    values = cells(get("/")[1])
+    values = cells(get("/spending")[1])
     named = [a for a in ids if f"cost:name-{a}" in values]
     assert named == ids[2:]
     assert values["cost:other"] == "$3.00"
@@ -640,16 +640,16 @@ def test_rerun_replaces_revised_values_and_keeps_history_outside_window(
         github=make_github(unreachable=True),
     )
     assert (unreachable.issues, unreachable.pulls) == (None, None)
-    before = cells(get("/?range=all")[1])
+    before = cells(get("/spending?range=all")[1])
     assert before["total-cost"] == "$1.00"
     assert before["github-refreshed-at"] == "never"
     assert before["lane:issue:sessions"] == "3"
     assert "lane:alarm:sessions" in before and before["lane:alarm:sessions"] == "0"
 
     ingest(database, make_fake())
-    assert cells(get("/?range=all")[1])["lane:alarm:sessions"] == "1"
+    assert cells(get("/spending?range=all")[1])["lane:alarm:sessions"] == "1"
     ingest(database, make_fake())
-    first = cells(get("/")[1])
+    first = cells(get("/spending")[1])
     assert first["total-cost"] == "$80.90"
 
     revised_usage = usage_rows()
@@ -660,12 +660,12 @@ def test_rerun_replaces_revised_values_and_keeps_history_outside_window(
     )
     ingest(database, FakeAnalytics(revised_usage, revised_cost))
 
-    second = cells(get("/")[1])
+    second = cells(get("/spending")[1])
     assert second["total-cost"] == "$90.90"
     assert second["total-tokens"] == "22,365"
     assert second["cost:worker"] == "$65.50"
 
-    everything = cells(get("/?range=all")[1])
+    everything = cells(get("/spending?range=all")[1])
     assert everything["total-cost"] == "$91.90"
     assert everything["total-tokens"] == "22,372"
 
@@ -699,7 +699,7 @@ def test_load_fixtures_command_matches_the_recorded_files(
         row["usage"]["total_tokens"] for row in recorded_usage["data"]
     )
 
-    values = cells(get("/?range=all")[1])
+    values = cells(get("/spending?range=all")[1])
     assert values["total-cost"] == f"${expected_cents / 100:,.2f}"
     assert values["total-tokens"] == f"{expected_tokens:,}"
     assert values["cost:tollchat-factory-worker"] != "$0.00"
@@ -734,11 +734,11 @@ def test_page_without_data_and_unknown_range(
 
     with psycopg.connect(database) as connection:
         migrate.apply(connection)
-    status, page = get("/")
+    status, page = get("/spending")
     assert status == 200
     assert cells(page)["total-cost"] == "$0.00"
     assert cells(page)["refreshed-at"] == "never"
-    assert get("/?range=bogus")[0] == 400
+    assert get("/spending?range=bogus")[0] == 400
     assert get("/healthz")[0] == 200
     assert get("/nope")[0] == 404
     status, page = get("/automations")
@@ -784,6 +784,7 @@ def test_automation_pages_show_each_day_and_explain_each_lane(
     assert 'href="/automations/2026-10"' in page
     assert 'href="/automations/2026-12"' not in page
     assert get("/automations/2026-11")[1] == page
+    assert get("/")[1] == page
     assert page.count("cell future") == 7 * 6
 
     october = cells(get("/automations/2026-10")[1])
@@ -1005,7 +1006,9 @@ def exercise_lambdas(
     assert keys == ["sk-ant-admin-x", "sk-ant-api-x"]
     assert all(params["workspace_ids[]"] == [WORKSPACE] for _, params in fake.requests)
 
-    response = aws.web_handler({"rawPath": "/", "rawQueryString": "range=all"}, None)
+    response = aws.web_handler(
+        {"rawPath": "/spending", "rawQueryString": "range=all"}, None
+    )
     assert response["statusCode"] == 200
     assert response["headers"]["content-type"] == "text/html; charset=utf-8"
     assert response["headers"]["cache-control"] == "max-age=300"

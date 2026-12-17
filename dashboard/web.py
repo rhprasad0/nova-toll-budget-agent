@@ -22,12 +22,12 @@ def respond(
     today = now.astimezone(UTC).date()
     latest = today.replace(day=1)
     page: Callable[[psycopg.Connection], str]
-    if path == "/":
+    if path == "/spending":
         range_key = parse_qs(query).get("range", ["30d"])[0]
         if range_key not in report.RANGES:
             return 400, "range must be 30d or all\n", "text/plain"
         page = partial(_overview, range_key=range_key, now=now)
-    elif (match := MONTH.fullmatch(path)) or path == "/automations":
+    elif (match := MONTH.fullmatch(path)) or path in ("/", "/automations"):
         first = date(int(match[1]), int(match[2]), 1) if match else latest
         if not report.SINCE <= first <= latest:
             return 404, "no such month\n", "text/plain"
