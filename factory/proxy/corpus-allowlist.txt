@@ -8,7 +8,9 @@ api.anthropic.com/v1/skills/
 # Web search; the proxy adds the key:
 api.exa.ai/search
 api.exa.ai/contents
-# The development corpus bucket, the only S3 endpoint:
+# The development corpus bucket, the only S3 endpoint, by the global host the SDKs use
+# in us-east-1 and by its regional host:
+nova-toll-corpus-903859731897.s3.amazonaws.com
 nova-toll-corpus-903859731897.s3.us-east-1.amazonaws.com
 # This repository over git smart HTTP, for the session's clone:
 github.com/rhprasad0/nova-toll-budget-agent/
