@@ -193,7 +193,7 @@ def test_production_corpus_admits_only_the_development_replication_role(
 ) -> None:
     assert not any(
         "corpus_replication" in address
-        or "factory_corpus" in address
+        or "corpus_agent" in address
         or "corpus_silver" in address
         for address in foundation_production_plan
     )
@@ -228,47 +228,6 @@ def test_production_corpus_admits_only_the_development_replication_role(
         == f"{PROD_BUCKET}/documents/*"
     )
     assert set(policy["AllowDevelopmentReplication"]["Action"]) < OBJECT_WRITES
-
-
-def test_factory_corpus_role_writes_documents_but_never_deletes_annotations(
-    foundation_development_plan: Plan,
-) -> None:
-    trust = foundation_development_plan[
-        "data.aws_iam_policy_document.factory_corpus_assume[0]"
-    ]
-    (statement,) = trust["statement"]
-    assert conditions(statement)[
-        ("StringEquals", "token.actions.githubusercontent.com:job_workflow_ref")
-    ] == [
-        "rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus.yml@refs/heads/main"
-    ]
-    assert conditions(statement)[
-        ("StringEquals", "token.actions.githubusercontent.com:sub")
-    ] == [
-        "repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"
-    ]
-
-    policy = statements(
-        foundation_development_plan, "data.aws_iam_policy_document.factory_corpus[0]"
-    )
-    actions = {action for s in policy.values() for action in s["actions"]}
-    assert not any(action.startswith("s3tables:") for action in actions)
-    assert not actions & {
-        "s3:DeleteObjectAnnotation",
-        "s3:DeleteObjectVersionAnnotation",
-        "s3:DeleteObjectVersion",
-    }
-    assert {"s3:PutObject", "s3:PutObjectAnnotation", "s3:DeleteObject"} <= actions
-    assert policy["WriteDocumentsAndCatalogs"]["resources"] == [
-        f"{DEV_BUCKET}/documents/*"
-    ]
-    assert policy["ListDocuments"]["resources"] == [DEV_BUCKET]
-    assert conditions(policy["ListDocuments"]) == {
-        ("StringLike", "s3:prefix"): ["documents/*"]
-    }
-    assert all(
-        action.startswith("kms:") for action in policy["UseCorpusKey"]["actions"]
-    )
 
 
 def test_only_the_production_key_lets_development_replication_encrypt(

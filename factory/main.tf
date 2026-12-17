@@ -104,6 +104,14 @@ locals {
       web         = false
       github      = []
     }
+    corpus-research = {
+      name        = "tollchat-corpus-research"
+      description = "Each week, searches for new or changed public toll documents and writes them with their catalogs into the development corpus, retiring the ones they replace."
+      prompt      = "corpus-research"
+      effort      = "high"
+      web         = false
+      github      = []
+    }
     rate-review = {
       name        = "tollchat-rate-review"
       description = "Independently re-reads the publisher's figures behind one rate issue and approves it or sends findings back, without changing anything."
