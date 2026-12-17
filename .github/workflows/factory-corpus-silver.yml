@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "0 11 * * *"
   workflow_dispatch:
+    inputs:
+      repaired:
+        description: JSON list of the key and version_id of each document factory-corpus-quarantine was given
+        required: false
+        default: ""
 
 concurrency:
   group: factory-corpus-silver
@@ -18,8 +23,13 @@ jobs:
     environment: factory
     timeout-minutes: 30
     permissions:
+      actions: write
       contents: read
       id-token: write
+      issues: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,8 +46,49 @@ jobs:
           aws-region: us-east-1
       - name: Audit bronze into silver
         working-directory: v2
-        run: >-
-          uv run --locked python -m corpus.silver
-          --bucket nova-toll-corpus-903859731897
-          --table-bucket-arn arn:aws:s3tables:us-east-1:903859731897:bucket/nova-toll-lakehouse-903859731897
-          --summary "$GITHUB_STEP_SUMMARY"
+        env:
+          REPAIRED: ${{ inputs.repaired }}
+        run: |
+          repaired=()
+          if [[ -n "$REPAIRED" ]]; then
+            printf '%s' "$REPAIRED" >"$RUNNER_TEMP/repaired.json"
+            repaired=(--repaired "$RUNNER_TEMP/repaired.json")
+          fi
+          uv run --locked python -m corpus.silver \
+            --bucket nova-toll-corpus-903859731897 \
+            --table-bucket-arn arn:aws:s3tables:us-east-1:903859731897:bucket/nova-toll-lakehouse-903859731897 \
+            --summary "$GITHUB_STEP_SUMMARY" --outcome "$RUNNER_TEMP/outcome.json" "${repaired[@]}"
+      - name: Send catalog problems to the quarantine agent
+        run: |
+          if jq -e '.repair | length > 0' "$RUNNER_TEMP/outcome.json" >/dev/null; then
+            jq -c '{documents: (.repair | tojson)}' "$RUNNER_TEMP/outcome.json" |
+              gh workflow run factory-corpus-quarantine.yml --ref main --json
+          fi
+      - name: Post documents a person must fix
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if jq -e '.person | length > 0' "$RUNNER_TEMP/outcome.json" >/dev/null; then
+            {
+              echo "The silver audit quarantined these corpus documents, and the quarantine agent cannot fix them or did not. Fix each catalog through \`v2/corpus/writer.py\` or replace the document; the next audit picks it up."
+              echo
+              jq -r '.person[] | "- `\(.key)` (version `\(.version_id)`): \(.problems | join("; "))"' "$RUNNER_TEMP/outcome.json"
+              echo
+              echo "Audit run: $RUN_URL"
+            } >"$RUNNER_TEMP/issue.md"
+            gh issue create --title "[corpus] $(jq '.person | length' "$RUNNER_TEMP/outcome.json") quarantined documents need a person" --body-file "$RUNNER_TEMP/issue.md"
+          fi
+      - name: Post a failed repair audit
+        if: failure() && inputs.repaired != ''
+        env:
+          REPAIRED: ${{ inputs.repaired }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The audit after a quarantine repair failed, so nothing was published and these documents may still be quarantined. The run log says why, such as a document the repair should not have changed. Fix it, then rerun factory-corpus-silver."
+            echo
+            printf '%s' "$REPAIRED" | jq -r '.[] | "- `\(.key)` (version `\(.version_id)`)"'
+            echo
+            echo "Audit run: $RUN_URL"
+          } >"$RUNNER_TEMP/failed.md"
+          gh issue create --title "[corpus] A quarantine repair audit failed" --body-file "$RUNNER_TEMP/failed.md"

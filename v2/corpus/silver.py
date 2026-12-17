@@ -6,6 +6,12 @@ A document passes when its catalog meets the full schema and its provenance
 agrees with the object; otherwise it is quarantined with its problems.
 gold.documents is then rebuilt from the published silver.documents rows that a
 commuter would ask about, recording the silver snapshot it came from.
+
+--outcome writes the documents quarantined since the last published run: those
+whose problems are all in the catalog go to the quarantine agent, and the rest
+to a person. --repaired names the documents the agent was given; that run
+publishes nothing if any other document changed or a repaired one got a new
+version, and sends repaired documents still quarantined to a person.
 """
 
 import argparse
@@ -142,10 +148,62 @@ def promote(catalog: Catalog, silver: Table, passed: list[dict[str, Any]]) -> st
     )
 
 
-def publish(s3: S3, bucket: str, catalog: Catalog, publishers: dict[str, Any]) -> str:
+def states(
+    tables: dict[str, list[dict[str, Any]]],
+) -> dict[str, tuple[str, dict[str, Any]]]:
+    return {
+        row["key"]: (name, {k: v for k, v in row.items() if v is not None})
+        for name, rows in tables.items()
+        for row in rows
+    }
+
+
+def published(table: Table) -> list[dict[str, Any]]:
+    if table.current_snapshot() is None:
+        return []
+    return table.scan().to_arrow().to_pylist()
+
+
+def changes(
+    before: dict[str, tuple[str, dict[str, Any]]],
+    after: dict[str, tuple[str, dict[str, Any]]],
+    repaired: dict[str, str],
+) -> list[str]:
+    found: list[str] = []
+    for key in sorted(set(before) | set(after) | set(repaired)):
+        if key in repaired:
+            version = after.get(key, ("", {}))[1].get("version_id")
+            if version != repaired[key]:
+                found.append(f"{key}: version {repaired[key]} is now {version}")
+        elif before.get(key) != after.get(key):
+            found.append(
+                f"{key}: changed, but it was not given to the quarantine agent"
+            )
+    return found
+
+
+def handoff(row: dict[str, Any]) -> dict[str, Any]:
+    return {**row, "problems": json.loads(row["problems"])}
+
+
+def publish(
+    s3: S3,
+    bucket: str,
+    catalog: Catalog,
+    publishers: dict[str, Any],
+    repaired: dict[str, str] | None = None,
+) -> tuple[str, dict[str, list[dict[str, Any]]]]:
     passed, quarantined = documents(s3, bucket, publishers)
     tables = {TABLE: passed, QUARANTINE: quarantined}
     loaded = {name: catalog.load_table(name) for name in tables}
+    previous = {name: published(table) for name, table in loaded.items()}
+    if repaired is not None:
+        changed = changes(states(previous), states(tables), repaired)
+        if changed:
+            raise SystemExit(
+                "Audit failed: the repair run changed documents it should not have. "
+                "Nothing was published.\n" + "\n".join(f"- {line}" for line in changed)
+            )
     for name, rows in tables.items():
         stage(loaded[name], rows)
     written = [pair for table in loaded.values() for pair in staged_keys(table)]
@@ -177,7 +235,28 @@ def publish(s3: S3, bucket: str, catalog: Catalog, publishers: dict[str, Any]) -
         f"- {row['key']}: {'; '.join(json.loads(row['problems']))}"
         for row in quarantined
     ]
-    return "\n".join(lines) + "\n"
+    seen = {(row["key"], row["version_id"]) for row in previous[QUARANTINE]}
+    new = [
+        handoff(row)
+        for row in quarantined
+        if (row["key"], row["version_id"]) not in seen
+    ]
+    outcome: dict[str, list[dict[str, Any]]] = {
+        "repair": [
+            row
+            for row in new
+            if all(p.startswith("catalog: ") for p in row["problems"])
+        ],
+        "person": [
+            row
+            for row in new
+            if not all(p.startswith("catalog: ") for p in row["problems"])
+        ],
+    }
+    outcome["person"] += [
+        handoff(row) for row in quarantined if row["key"] in (repaired or {})
+    ]
+    return "\n".join(lines) + "\n", outcome
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -185,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bucket", required=True)
     parser.add_argument("--table-bucket-arn", required=True)
     parser.add_argument("--summary", type=Path)
+    parser.add_argument("--repaired", type=Path)
+    parser.add_argument("--outcome", type=Path)
     args = parser.parse_args(argv)
     catalog = load_catalog(
         "s3tables",
@@ -198,7 +279,14 @@ def main(argv: list[str] | None = None) -> int:
         },
     )
     s3 = boto3.client("s3", region_name=REGION)  # pyright: ignore[reportUnknownMemberType]
-    report = publish(s3, args.bucket, catalog, load_publishers())
+    repaired = (
+        {row["key"]: row["version_id"] for row in json.loads(args.repaired.read_text())}
+        if args.repaired
+        else None
+    )
+    report, outcome = publish(s3, args.bucket, catalog, load_publishers(), repaired)
+    if args.outcome:
+        args.outcome.write_text(json.dumps(outcome, indent=2) + "\n")
     if args.summary:
         with args.summary.open("a") as handle:
             handle.write(report)

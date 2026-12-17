@@ -96,6 +96,14 @@ locals {
       web         = true
       github      = local.github_issue_tools.filer
     }
+    corpus-quarantine = {
+      name        = "tollchat-corpus-quarantine"
+      description = "Reads each quarantined corpus document and rewrites its catalog so it passes the silver audit, changing nothing else."
+      prompt      = "corpus-quarantine"
+      effort      = "high"
+      web         = false
+      github      = []
+    }
     rate-review = {
       name        = "tollchat-rate-review"
       description = "Independently re-reads the publisher's figures behind one rate issue and approves it or sends findings back, without changing anything."

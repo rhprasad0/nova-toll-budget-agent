@@ -1,0 +1,62 @@
+name: factory-corpus-quarantine
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      documents:
+        description: JSON list of quarantined documents with key, version_id and problems, from factory-corpus-silver
+        required: true
+
+concurrency:
+  group: factory-corpus-quarantine
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: factory
+    timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
+      id-token: write
+      issues: read
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      FACTORY_APP_CLIENT_ID: ${{ vars.FACTORY_APP_CLIENT_ID }}
+      FACTORY_GITHUB_LOGIN: ${{ vars.FACTORY_GITHUB_LOGIN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
+          python-version: "3.13"
+      - name: Save the documents
+        id: save
+        env:
+          DOCUMENTS: ${{ inputs.documents }}
+        run: printf '%s' "$DOCUMENTS" | jq -e 'type == "array" and length > 0' >/dev/null && printf '%s' "$DOCUMENTS" >"$RUNNER_TEMP/documents.json"
+      - name: Read the lock from the state branch
+        run: |
+          git fetch --quiet --depth=1 origin factory-state
+          git show FETCH_HEAD:claude-lock.json >factory/claude-lock.json
+      - name: Repair catalogs
+        env:
+          FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+        run: uv run --locked --script factory/dispatch.py --repo "$GH_REPO" corpus-quarantine --documents "$RUNNER_TEMP/documents.json"
+      - name: Audit the repairs
+        if: always() && steps.save.outcome == 'success'
+        run: |
+          jq -c '{repaired: (map({key, version_id}) | tojson)}' "$RUNNER_TEMP/documents.json" |
+            gh workflow run factory-corpus-silver.yml --ref main --json
