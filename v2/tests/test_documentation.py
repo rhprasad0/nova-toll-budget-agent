@@ -141,39 +141,33 @@ def test_readme_leads_with_the_factory() -> None:
         assert f"]({path})" in readme, f"Link {path} from the factory section."
 
 
-def test_scheduled_factory_lanes_are_on_the_readme_and_dashboard() -> None:
-    """A factory workflow that runs on its own is shown where people look for it."""
+def test_factory_lanes_are_on_the_readme_and_dashboard() -> None:
+    """Every factory workflow is shown where people look for it."""
     from dashboard.report import LANES
 
     readme = (REPO_ROOT / "README.md").read_text()
     section = readme.split("\n## What runs without me\n", 1)[1].split("\n## ", 1)[0]
-    sources = {lane.source for lane in LANES.values()}
+    lanes = {lane.source: lane for lane in LANES.values()}
     for path in sorted((REPO_ROOT / ".github/workflows").glob("factory-*.yml")):
-        triggers = yaml.safe_load(path.read_text())[True]
-        if "schedule" not in triggers:
-            continue
         workflow = f".github/workflows/{path.name}"
-        assert f"]({workflow})" in section, (
-            f"{workflow} runs on a schedule: add a bullet linking it under "
-            "'What runs without me' in README.md."
+        scheduled = "schedule" in yaml.safe_load(path.read_text())[True]
+        assert f"]({workflow})" in (section if scheduled else readme), (
+            f"Link {workflow} from README.md"
+            + (", in a bullet under 'What runs without me'." if scheduled else ".")
         )
-        assert workflow in sources, (
-            f"{workflow} runs on a schedule: add a Lane whose source is it to "
-            "LANES in dashboard/report.py, and a title prefix to PREFIXES if its "
-            "issues have one."
+        assert workflow in lanes, (
+            f"Add a Lane whose source is {workflow} to LANES in "
+            "dashboard/report.py, and a title prefix to PREFIXES if its issues have one."
         )
-        assert any(
-            lane.source == workflow and lane.schedule for lane in LANES.values()
-        ), (
-            f"{workflow} runs on a schedule: set its Lane's schedule in "
-            "dashboard/report.py so the automations month view shows its runs."
+        assert lanes[workflow].trigger, (
+            f"Say when {workflow} runs in its Lane's trigger in dashboard/report.py."
         )
     for key, lane in LANES.items():
         assert key == "other" or lane.steps, (
             f"Give LANES[{key!r}] in dashboard/report.py its steps for the "
             "automation's explainer diagram."
         )
-    for source in sources - {""}:
+    for source in set(lanes) - {""}:
         assert (REPO_ROOT / source).exists(), (
             f"LANES in dashboard/report.py names {source}, which no longer exists: "
             "remove or update that lane and its README bullet."

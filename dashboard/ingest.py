@@ -228,7 +228,7 @@ def fetch_runs(
             row["html_url"],
         )
         for lane in LANES.values()
-        if lane.schedule
+        if lane.unit == "runs"
         for row in _github_pages(
             github,
             f"/repos/{repo}/actions/workflows/{lane.source.rsplit('/', 1)[1]}/runs"

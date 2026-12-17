@@ -34,8 +34,9 @@ class Lane:
     name: str
     description: str
     source: str
-    schedule: str = ""
+    trigger: str = ""
     steps: tuple[tuple[str, str], ...] = ()
+    unit: str = "runs"
 
 
 BUILD = (
@@ -47,6 +48,8 @@ LANES = {
         "Labelled issues",
         "Ryan labels an issue; a worker writes a failing test, builds the change, is graded, then an independent reviewer checks it before a pull request.",
         ".github/workflows/factory-dispatch.yml",
+        "When Ryan labels an issue",
+        unit="sessions",
         steps=(
             ("human", "Ryan writes an issue and labels it factory"),
             *BUILD,
@@ -71,6 +74,8 @@ LANES = {
         "Alarms",
         "A CloudWatch alarm on this dashboard files an issue, and the factory starts on it without waiting for Ryan.",
         "dashboard/alarm_issues.py",
+        "When an alarm fires",
+        unit="sessions",
         steps=(
             ("when", "A CloudWatch alarm on this dashboard fires"),
             ("bot", "The alarm app files an issue and labels it factory"),
@@ -120,10 +125,45 @@ LANES = {
             ("ship", "The factory merges it"),
         ),
     ),
+    "corpus": Lane(
+        "Document corpus",
+        "Writes public toll documents and their catalogs into the development data lake, fetching each file itself.",
+        ".github/workflows/factory-corpus.yml",
+        "When Ryan runs it",
+        (
+            ("human", "Ryan runs it with a file of proposed documents"),
+            ("check", "Checks each publisher, file type, size and catalog"),
+            ("bot", "Fetches each document and writes it and its catalog to bronze"),
+        ),
+    ),
+    "guard": Lane(
+        "Guard",
+        "On every factory pull request, checks that the factory changed no protected path, wrote no closing keyword and committed no secret.",
+        ".github/workflows/factory-guard.yml",
+        "When the factory opens or updates a pull request",
+        (
+            ("when", "The factory opens or updates a pull request"),
+            ("check", "Rejects changes to protected paths and closing keywords"),
+            ("check", "Scans the change for secrets"),
+            ("ship", "The pull request can merge only if it passes"),
+        ),
+    ),
+    "sync": Lane(
+        "Factory sync",
+        "When a merge changes an agent, environment or vault, applies factory/main.tf so the running agents match main.",
+        ".github/workflows/factory-sync.yml",
+        "When a merge changes an agent",
+        (
+            ("when", "A merge to main changes factory/agents or factory/main.tf"),
+            ("bot", "Terraform applies factory/main.tf"),
+            ("ship", "The running agents match main"),
+        ),
+    ),
     "other": Lane(
         "Other",
         "Sessions outside these lanes, such as withdrawn issues, other repositories and agents that are not part of the factory.",
         "",
+        unit="sessions",
     ),
 }
 PREFIXES = {
@@ -610,7 +650,7 @@ def month(connection: psycopg.Connection, first: date) -> Month:
     workflows = {
         lane.source.rsplit("/", 1)[1]: key
         for key, lane in LANES.items()
-        if lane.schedule
+        if lane.unit == "runs"
     }
     runs: dict[str, dict[date, list[tuple[str, str | None, str]]]] = defaultdict(
         lambda: defaultdict(list)
@@ -644,13 +684,13 @@ def month(connection: psycopg.Connection, first: date) -> Month:
                         conclusion not in (None, "success")
                         for _, conclusion, _ in found
                     ),
-                    sum(event != "schedule" for event, _, _ in found),
+                    sum(event == "workflow_dispatch" for event, _, _ in found),
                     found[0][2],
                 )
                 for day, found in runs[key].items()
             },
         )
-        if lane.schedule
+        if lane.unit == "runs"
         else MonthRow(
             key,
             lane,
@@ -688,7 +728,7 @@ def lane_page(connection: psycopg.Connection, key: str, now: datetime) -> LanePa
         item for item in build(connection, "30d", now).lanes if item.key == key
     )
     last = summary.last_active
-    if lane.schedule:
+    if lane.unit == "runs":
         found = connection.execute(
             "SELECT max(created_at) FROM dashboard.workflow_run WHERE workflow = %s",
             (lane.source.rsplit("/", 1)[1],),
