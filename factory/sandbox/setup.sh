@@ -169,8 +169,8 @@ for user in "${!ports[@]}"; do
   chown "$user:$user" "$units/docker.service.d/proxy.conf" "$home/.docker/config.json"
 
   environment="/etc/factory-sandbox/$user.env"
-  key="$(sed -n 's/^ANTHROPIC_ENVIRONMENT_KEY=//p' "$environment" 2>/dev/null || true)"
-  id="$(sed -n 's/^ANTHROPIC_ENVIRONMENT_ID=//p' "$environment" 2>/dev/null || true)"
+  key="$(sed -n 's/^ANTHROPIC_ENVIRONMENT_KEY=\(..*\)/\1/p' "$environment" 2>/dev/null | tail -n 1 || true)"
+  id="$(sed -n 's/^ANTHROPIC_ENVIRONMENT_ID=\(..*\)/\1/p' "$environment" 2>/dev/null | tail -n 1 || true)"
   umask 077
   printf 'FACTORY_PROXY=%s\nHTTPS_PROXY=%s\nNO_PROXY=localhost,127.0.0.1\nANTHROPIC_ENVIRONMENT_ID=%s\nANTHROPIC_ENVIRONMENT_KEY=%s\n' \
     "$proxy" "$proxy" "$id" "$key" >"$environment"
