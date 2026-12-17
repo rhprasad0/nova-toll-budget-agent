@@ -1,6 +1,7 @@
 """Checks that need no Docker: the toolchain image and the proxy allowlists keep their shape."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -87,3 +88,20 @@ def test_corpus_allowlist_has_no_wildcard_and_reads_only_publishers() -> None:
         "github.com/rhprasad0/nova-toll-budget-agent/",
         "github.com/rhprasad0/nova-toll-budget-agent.git/",
     }
+
+
+def test_setup_keeps_one_environment_key_from_an_edited_file(tmp_path: Path) -> None:
+    setup = (FACTORY / "sandbox/setup.sh").read_text().splitlines()
+    reads = [line.strip() for line in setup if line.strip().startswith(("key=", "id="))]
+    environment = tmp_path / "factory-corpus.env"
+    environment.write_text(
+        "ANTHROPIC_ENVIRONMENT_ID=env_1\nANTHROPIC_ENVIRONMENT_KEY=\n"
+        "ANTHROPIC_ENVIRONMENT_KEY=sk-ant-oat01-test\n"
+    )
+    script = "\n".join(
+        [f"environment={environment}", *reads, 'printf "%s|%s" "$id" "$key"']
+    )
+    result = subprocess.run(
+        ["bash", "-c", script], capture_output=True, text=True, check=True
+    )
+    assert result.stdout == "env_1|sk-ant-oat01-test"
