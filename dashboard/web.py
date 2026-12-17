@@ -1,6 +1,8 @@
+import re
 import sys
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -9,6 +11,7 @@ import psycopg
 from dashboard import render, report
 
 Response = tuple[int, str, str]
+MONTH = re.compile(r"/automations/(\d{4})-(0[1-9]|1[0-2])")
 
 
 def respond(
@@ -16,15 +19,26 @@ def respond(
 ) -> Response:
     if path == "/healthz":
         return 200, "ok\n", "text/plain"
-    if path != "/":
+    latest = now.astimezone(UTC).date().replace(day=1)
+    page: Callable[[psycopg.Connection], str]
+    if path == "/":
+        range_key = parse_qs(query).get("range", ["30d"])[0]
+        if range_key not in report.RANGES:
+            return 400, "range must be 30d or all\n", "text/plain"
+        page = partial(_overview, range_key=range_key, now=now)
+    elif (match := MONTH.fullmatch(path)) or path == "/automations":
+        first = date(int(match[1]), int(match[2]), 1) if match else latest
+        if not report.SINCE <= first <= latest:
+            return 404, "no such month\n", "text/plain"
+        page = partial(_month, first=first, latest=latest)
+    elif (key := path.removeprefix("/automations/")) in report.LANES and key != "other":
+        page = partial(_lane, key=key, now=now)
+    else:
         return 404, "not found\n", "text/plain"
-    range_key = parse_qs(query).get("range", ["30d"])[0]
-    if range_key not in report.RANGES:
-        return 400, "range must be 30d or all\n", "text/plain"
     try:
         with connect() as connection:
             connection.read_only = True
-            data = report.build(connection, range_key, now)
+            body = page(connection)
     except psycopg.Error as error:
         print(f"database error: {error}", file=sys.stderr)
         return (
@@ -33,7 +47,19 @@ def respond(
             "run python -m dashboard.migrate.\n",
             "text/plain",
         )
-    return 200, render.render(data), "text/html"
+    return 200, body, "text/html"
+
+
+def _overview(connection: psycopg.Connection, range_key: str, now: datetime) -> str:
+    return render.render(report.build(connection, range_key, now))
+
+
+def _month(connection: psycopg.Connection, first: date, latest: date) -> str:
+    return render.render_month(report.month(connection, first), report.SINCE, latest)
+
+
+def _lane(connection: psycopg.Connection, key: str, now: datetime) -> str:
+    return render.render_lane(report.lane_page(connection, key, now))
 
 
 def make_server(

@@ -50,6 +50,7 @@ def run(
             ingest.GITHUB_REPOSITORY,
             github["issues"],
             github["pulls"],
+            github["runs"],
             shift_days=shift,
         ),
         now=now,

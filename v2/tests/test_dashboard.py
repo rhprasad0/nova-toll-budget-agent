@@ -247,6 +247,23 @@ def pull(
     }
 
 
+def run(
+    run_id: int,
+    workflow: str,
+    created: str,
+    event: str = "schedule",
+    conclusion: str = "success",
+) -> dict[str, Any]:
+    return {
+        "id": run_id,
+        "path": f".github/workflows/{workflow}",
+        "event": event,
+        "conclusion": conclusion,
+        "created_at": created,
+        "html_url": f"https://github.com/{REPO}/actions/runs/{run_id}",
+    }
+
+
 def make_github(*, unreachable: bool = False, shift_days: int = 0) -> FakeGitHub:
     return FakeGitHub(
         REPO,
@@ -282,6 +299,13 @@ def make_github(*, unreachable: bool = False, shift_days: int = 0) -> FakeGitHub
             pull(62, "ryan/hand-written", f"{DAY_B}T13:00:00Z", author=RYAN),
             pull(63, "factory/issue-50", f"{DAY_B}T14:00:00Z", author=RYAN),
             pull(20, "factory/issue-19", "2025-12-01T00:00:00Z"),
+        ],
+        [
+            run(1, "factory-cves.yml", f"{DAY_A}T12:00:00Z"),
+            run(2, "factory-cves.yml", f"{DAY_B}T15:00:00Z", "workflow_dispatch"),
+            run(3, "factory-log-scan.yml", f"{DAY_B}T09:00:00Z", conclusion="failure"),
+            run(4, "factory-deps.yml", f"{DAY_B}T13:00:00Z", conclusion="skipped"),
+            run(5, "factory-rate-check.yml", "2026-10-01T13:00:00Z"),
         ],
         unreachable=unreachable,
         shift_days=shift_days,
@@ -499,8 +523,8 @@ def test_ingest_then_page_shows_every_number(
         "alarm": ("0", "0", "0", "$0.00", "never"),
         "rates": ("1", "0", "0", "$1.00", DAY_B),
         "deps": ("0", "0", "0", "$0.00", "never"),
-        "cves": ("2", "1", "1", "$43.00", DAY_B),
-        "other": ("1", "0", "0", "$1.00", DAY_B),
+        "cves": ("1", "1", "1", "$42.00", DAY_A),
+        "other": ("2", "0", "0", "$2.00", DAY_B),
     }
     assert values["lane:cves:name"] == "Vulnerabilities"
     assert (
@@ -567,6 +591,21 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
     ingest(database, make_fake(), github=github)
     assert github.requests.count(f"/repos/{REPO}/pulls/60") == 1
     assert not any(path.endswith("/pulls/61") for path in github.requests)
+    run_queries = [
+        path.split("?")[0].split("/")[-2]
+        + " "
+        + parse_qs(urlsplit(path).query)["created"][0]
+        for path in github.requests
+        if "/actions/workflows/" in path
+    ]
+    assert sorted(run_queries[:4]) == [
+        f"factory-{name}.yml >=2026-01-01"
+        for name in ("cves", "deps", "log-scan", "rate-check")
+    ]
+    assert set(run_queries[4:]) == {
+        f"factory-{name}.yml >={DAY_A[:-2]}18"
+        for name in ("cves", "deps", "log-scan", "rate-check")
+    }
     pages = [
         query.get("page", [""])[0]
         for path, query in agents.requests
@@ -601,7 +640,7 @@ def test_rerun_replaces_revised_values_and_keeps_history_outside_window(
     before = cells(get("/?range=all")[1])
     assert before["total-cost"] == "$1.00"
     assert before["github-refreshed-at"] == "never"
-    assert before["lane:issue:sessions"] == "4"
+    assert before["lane:issue:sessions"] == "3"
     assert "lane:alarm:sessions" in before and before["lane:alarm:sessions"] == "0"
 
     ingest(database, make_fake())
@@ -672,6 +711,11 @@ def test_load_fixtures_command_matches_the_recorded_files(
         values[f"lane:{key}:pulls"] != "0"
         for key in ("issue", "bug", "alarm", "rates", "deps", "cves")
     )
+    november = cells(get("/automations/2026-11")[1])
+    assert all(
+        november[f"month:{key}:total"] not in ("0 runs", "0 sessions")
+        for key in ("issue", "bug", "rates", "deps", "cves")
+    )
     assert [
         key for key in values if key.startswith("top:") and key.endswith(":cost")
     ] == [f"top:{n}:cost" for n in range(1, 11)]
@@ -694,6 +738,71 @@ def test_page_without_data_and_unknown_range(
     assert get("/?range=bogus")[0] == 400
     assert get("/healthz")[0] == 200
     assert get("/nope")[0] == 404
+    status, page = get("/automations")
+    assert status == 200
+    assert cells(page)["month:cves:total"] == "0 runs"
+    assert cells(page)["month:issue:total"] == "0 sessions"
+    for path in (
+        "/automations/2025-12",
+        "/automations/2026-12",
+        "/automations/2026-13",
+        "/automations/other",
+        "/automations/bogus",
+    ):
+        assert get(path)[0] == 404, path
+    assert get("/automations/cves")[0] == 200
+
+
+@pytest.mark.live
+def test_automation_pages_show_each_day_and_explain_each_lane(
+    database: str, get: Callable[[str], tuple[int, str]]
+) -> None:
+    from dashboard.report import LANES, STEP_KINDS
+
+    ingest(database, make_fake())
+
+    status, page = get("/automations")
+    assert status == 200
+    values = cells(page)
+    assert values["month:cves:20"] == "1"
+    assert values["month:cves:21"] == "1"
+    assert values["month:cves:total"] == "2 runs"
+    assert values["month:bug:21"] == "1"
+    assert values["month:bug:total"] == "1 run"
+    assert values["month:deps:total"] == "0 runs"
+    assert values["month:rates:total"] == "0 runs"
+    assert values["month:issue:21"] == "1"
+    assert values["month:issue:total"] == "1 session"
+    assert values["month:alarm:total"] == "0 sessions"
+    assert "month:other:total" not in values
+    assert 'class="run manual" data-k="month:cves:21"' in page
+    assert 'class="run fail" data-k="month:bug:21"' in page
+    assert f'href="https://github.com/{REPO}/actions/runs/1"' in page
+    assert 'href="/automations/2026-10"' in page
+    assert 'href="/automations/2026-12"' not in page
+    assert get("/automations/2026-11")[1] == page
+
+    october = cells(get("/automations/2026-10")[1])
+    assert october["month:rates:1"] == "1"
+    assert october["month:cves:total"] == "0 runs"
+
+    for key, lane in LANES.items():
+        if key == "other":
+            continue
+        status, page = get(f"/automations/{key}")
+        assert status == 200, key
+        values = cells(page)
+        assert [values[f"step:{n}"] for n in range(1, len(lane.steps) + 1)] == [
+            STEP_KINDS[kind] for kind, _ in lane.steps
+        ]
+        assert f"step:{len(lane.steps) + 1}" not in values
+    values = cells(get("/automations/cves")[1])
+    assert values["lane-page:this-month"] == "2 runs"
+    assert values["lane-page:pulls"] == "1"
+    assert values["lane-page:merged"] == "1"
+    assert values["lane-page:last"] == DAY_B
+    assert cells(get("/automations/rates")[1])["lane-page:last"] == "2026-10-01"
+    assert cells(get("/automations/issue")[1])["lane-page:this-month"] == "1 session"
 
 
 def test_http_client_sends_the_documented_request_and_maps_410() -> None:

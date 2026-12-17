@@ -144,6 +144,7 @@ class FakeGitHub:
         repo: str,
         issues: Sequence[dict[str, Any]],
         pulls: Sequence[dict[str, Any]],
+        runs: Sequence[dict[str, Any]] = (),
         *,
         shift_days: int = 0,
         unreachable: bool = False,
@@ -151,6 +152,7 @@ class FakeGitHub:
         self._repo = repo
         self._issues = [_shift_times(row, shift_days) for row in issues]
         self._pulls = [_shift_times(row, shift_days) for row in pulls]
+        self._runs = [_shift_times(row, shift_days) for row in runs]
         self._unreachable = unreachable
         self.requests: list[str] = []
 
@@ -177,6 +179,21 @@ class FakeGitHub:
                     self._pulls, key=lambda row: row["updated_at"], reverse=True
                 )
             ]
+        elif parts.path.startswith(f"{base}/actions/workflows/"):
+            workflow = parts.path.split("/")[-2]
+            since = datetime.fromisoformat(query["created"].removeprefix(">="))
+            matching = [
+                row
+                for row in self._runs
+                if row["path"].endswith(f"/{workflow}")
+                and datetime.fromisoformat(row["created_at"]).date() >= since.date()
+            ]
+            size = int(query["per_page"])
+            offset = (int(query["page"]) - 1) * size
+            return {
+                "total_count": len(matching),
+                "workflow_runs": matching[offset : offset + size],
+            }
         elif parts.path.startswith(f"{base}/pulls/"):
             number = int(parts.path.rsplit("/", 1)[1])
             return next(row for row in self._pulls if row["number"] == number)

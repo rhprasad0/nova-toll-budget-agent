@@ -18,47 +18,110 @@ REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 OUTCOME = "coalesce(nullif(outcome, ''), status)"
 
 
+GITHUB_REPOSITORY = "rhprasad0/nova-toll-budget-agent"
+STEP_KINDS = {
+    "when": "Trigger",
+    "agent": "Agent",
+    "check": "Check",
+    "human": "Ryan",
+    "ship": "Result",
+}
+
+
 @dataclass(frozen=True)
 class Lane:
     name: str
     description: str
     source: str
+    schedule: str = ""
+    steps: tuple[tuple[str, str], ...] = ()
 
 
+BUILD = (
+    ("agent", "A worker writes a failing test, then builds the fix"),
+    ("check", "A grader and a separate reviewer check it"),
+)
 LANES = {
     "issue": Lane(
         "Labelled issues",
         "Ryan labels an issue; a worker writes a failing test, builds the change, is graded, then an independent reviewer checks it before a pull request.",
         ".github/workflows/factory-dispatch.yml",
+        steps=(
+            ("human", "Ryan writes an issue and labels it factory"),
+            *BUILD,
+            ("check", "Required CI on the pull request"),
+            ("human", "Ryan reviews and merges"),
+        ),
     ),
     "bug": Lane(
         "Log triage",
         "Each night, reads the errors TollChat's development deployment logged and files a [bug] issue for each new one.",
         ".github/workflows/factory-log-scan.yml",
+        "Every night",
+        (
+            ("when", "Every night"),
+            (
+                "agent",
+                "Collects the development errors; a triage agent files a [bug] issue for each new one",
+            ),
+            ("check", "A rubric grades each filed issue"),
+            ("human", "Ryan reads it and labels the ones to build"),
+            ("ship", "Built like any labelled issue"),
+        ),
     ),
     "alarm": Lane(
         "Alarms",
         "A CloudWatch alarm on this dashboard files an issue, and the factory starts on it without waiting for Ryan.",
         "dashboard/alarm_issues.py",
+        steps=(
+            ("when", "A CloudWatch alarm on this dashboard fires"),
+            ("agent", "The alarm app files an issue and labels it factory"),
+            *BUILD,
+            ("human", "Ryan reviews and merges"),
+        ),
     ),
     "rates": Lane(
         "Rate check",
         "Each month, agents check published toll and mileage rates; a second agent re-reads the source before the change is built.",
         ".github/workflows/factory-rate-check.yml",
+        "First of every month",
+        (
+            ("when", "First of every month"),
+            ("agent", "One agent per publisher compares its rates with TollChat's"),
+            ("check", "A second agent re-reads the publisher before approving"),
+            *BUILD,
+            ("human", "Ryan reviews and merges"),
+        ),
     ),
     "deps": Lane(
         "Dependencies",
         "Each week, upgrades the application's dependencies past a short cooldown; the factory merges once required CI passes.",
         ".github/workflows/factory-deps.yml",
+        "Every Monday",
+        (
+            ("when", "Every Monday"),
+            ("agent", "Files a [deps] work order and upgrades the dependencies"),
+            ("check", "A grader and a separate reviewer check it"),
+            ("check", "Required CI on the pull request"),
+            ("ship", "The factory merges it"),
+        ),
     ),
     "cves": Lane(
         "Vulnerabilities",
         "Each day, Trivy scans for fixable HIGH and CRITICAL CVEs; the factory fixes them and merges once the scan passes.",
         ".github/workflows/factory-cves.yml",
+        "Every day",
+        (
+            ("when", "Every day"),
+            ("check", "Trivy scans main for fixable HIGH and CRITICAL CVEs"),
+            ("agent", "Files a [cves] work order and moves each package to its fix"),
+            ("check", "Required CI, including the Trivy scan"),
+            ("ship", "The factory merges it"),
+        ),
     ),
     "other": Lane(
         "Other",
-        "Sessions outside these lanes, such as withdrawn issues and agents that are not part of the factory.",
+        "Sessions outside these lanes, such as withdrawn issues, other repositories and agents that are not part of the factory.",
         "",
     ),
 }
@@ -87,6 +150,8 @@ def session_issues(metadata: dict[str, str]) -> list[str]:
 
 
 def session_lane(metadata: dict[str, str], lanes: dict[int, str]) -> str:
+    if metadata.get("repo", GITHUB_REPOSITORY) != GITHUB_REPOSITORY:
+        return "other"
     role = metadata.get("role") or ""
     if role.startswith("rate"):
         return "rates"
@@ -357,13 +422,7 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
             span,
         )
     ]
-    issues = {
-        number: (lane, bot, created)
-        for number, title, bot, created in connection.execute(
-            "SELECT number, title, bot, created_at FROM dashboard.github_issue"
-        )
-        for lane in [issue_lane(title, bot)]
-    }
+    issues = _issues(connection)
     lane_of = {number: lane for number, (lane, _, _) in issues.items()}
     latest_pull: dict[int, PullLink] = {}
     for number, issue, merged, closed in connection.execute(
@@ -496,3 +555,140 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
         results=results,
         github_refreshed_at=github_refreshed[0] if github_refreshed else None,
     )
+
+
+def _issues(connection: psycopg.Connection) -> dict[int, tuple[str, bool, datetime]]:
+    return {
+        number: (issue_lane(title, bot), bot, created)
+        for number, title, bot, created in connection.execute(
+            "SELECT number, title, bot, created_at FROM dashboard.github_issue"
+        )
+    }
+
+
+@dataclass(frozen=True)
+class DayRuns:
+    count: int
+    failed: int
+    manual: int
+    url: str
+
+
+@dataclass(frozen=True)
+class MonthRow:
+    key: str
+    lane: Lane
+    unit: str
+    days: dict[date, DayRuns]
+
+    @property
+    def total(self) -> int:
+        return sum(day.count for day in self.days.values())
+
+
+@dataclass(frozen=True)
+class Month:
+    first: date
+    days: list[date]
+    rows: list[MonthRow]
+    refreshed_at: datetime | None
+
+
+def next_month(first: date) -> date:
+    return (first + timedelta(days=32)).replace(day=1)
+
+
+def month(connection: psycopg.Connection, first: date) -> Month:
+    end = next_month(first)
+    span = (
+        datetime.combine(first, time(), tzinfo=UTC),
+        datetime.combine(end, time(), tzinfo=UTC),
+    )
+    workflows = {
+        lane.source.rsplit("/", 1)[1]: key
+        for key, lane in LANES.items()
+        if lane.schedule
+    }
+    runs: dict[str, dict[date, list[tuple[str, str | None, str]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for workflow, created, event, conclusion, url in connection.execute(
+        "SELECT workflow, created_at, event, conclusion, url FROM dashboard.workflow_run "
+        "WHERE created_at >= %s AND created_at < %s ORDER BY created_at",
+        span,
+    ):
+        if workflow in workflows:
+            runs[workflows[workflow]][created.astimezone(UTC).date()].append(
+                (event, conclusion, url)
+            )
+    lane_of = {number: lane for number, (lane, _, _) in _issues(connection).items()}
+    sessions: dict[str, dict[date, int]] = defaultdict(lambda: defaultdict(int))
+    for created, metadata in connection.execute(
+        "SELECT created_at, metadata FROM dashboard.session "
+        "WHERE created_at >= %s AND created_at < %s",
+        span,
+    ):
+        sessions[session_lane(metadata, lane_of)][created.astimezone(UTC).date()] += 1
+    rows = [
+        MonthRow(
+            key,
+            lane,
+            "runs",
+            {
+                day: DayRuns(
+                    len(found),
+                    sum(
+                        conclusion not in (None, "success")
+                        for _, conclusion, _ in found
+                    ),
+                    sum(event != "schedule" for event, _, _ in found),
+                    found[0][2],
+                )
+                for day, found in runs[key].items()
+            },
+        )
+        if lane.schedule
+        else MonthRow(
+            key,
+            lane,
+            "sessions",
+            {day: DayRuns(count, 0, 0, "") for day, count in sessions[key].items()},
+        )
+        for key, lane in LANES.items()
+        if key != "other"
+    ]
+    refreshed = connection.execute(
+        "SELECT max(github_refreshed_at) FROM dashboard.ingest_run"
+    ).fetchone()
+    return Month(
+        first,
+        [first + timedelta(days=n) for n in range((end - first).days)],
+        rows,
+        refreshed[0] if refreshed else None,
+    )
+
+
+@dataclass(frozen=True)
+class LanePage:
+    key: str
+    lane: Lane
+    this_month: MonthRow
+    summary: LaneSummary
+    last_run: date | None
+
+
+def lane_page(connection: psycopg.Connection, key: str, now: datetime) -> LanePage:
+    today = now.astimezone(UTC).date()
+    lane = LANES[key]
+    row = next(r for r in month(connection, today.replace(day=1)).rows if r.key == key)
+    summary = next(
+        item for item in build(connection, "30d", now).lanes if item.key == key
+    )
+    last = summary.last_active
+    if lane.schedule:
+        found = connection.execute(
+            "SELECT max(created_at) FROM dashboard.workflow_run WHERE workflow = %s",
+            (lane.source.rsplit("/", 1)[1],),
+        ).fetchone()
+        last = found[0].astimezone(UTC).date() if found and found[0] else None
+    return LanePage(key, lane, row, summary, last)
