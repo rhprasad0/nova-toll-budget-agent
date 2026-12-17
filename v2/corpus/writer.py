@@ -1,7 +1,8 @@
 """Write proposed documents and their catalog annotations to the corpus bucket.
 
-Agents propose; this code fetches every document itself, so no agent supplies
-bytes or holds AWS credentials. Objects go first and catalogs second: indexers
+It fetches every document itself. A catalog may be partial here: field types
+and values are checked, but silver.py enforces the required fields and
+quarantines what is missing. Objects go first and catalogs second: indexers
 start from the catalog, and a rerun finishes whatever an earlier run left.
 """
 
@@ -29,7 +30,8 @@ ACTIONS = ("add", "update", "retire")
 MAX_BYTES = 64 * 1024 * 1024
 DELAY = 2.0
 TIMEOUT = 120
-SCHEMA = json.loads((HERE / "catalog.schema.json").read_text())
+SCHEMA: dict[str, Any] = json.loads((HERE / "catalog.schema.json").read_text())
+PARTIAL: dict[str, Any] = {**SCHEMA, "required": []}
 AGENT = "Mozilla/5.0 (compatible; tollchat-corpus-writer/1.0; portfolio project; +https://github.com/rhprasad0/nova-toll-budget-agent)"
 
 type S3 = Any
@@ -85,7 +87,7 @@ def check_proposals(
             catalog["supersedes"] = [
                 stem(url) + ".pdf" for url in catalog.get("supersedes", [])
             ]
-            jsonschema.validate(catalog, SCHEMA)
+            jsonschema.validate(catalog, PARTIAL)
 
 
 class Pacer:
@@ -258,7 +260,7 @@ def desired_catalog(
         supersedes.append(target["key"])
     if supersedes:
         catalog["supersedes"] = supersedes
-    jsonschema.validate(catalog, SCHEMA)
+    jsonschema.validate(catalog, PARTIAL)
     return catalog
 
 
