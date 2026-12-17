@@ -22,7 +22,7 @@ objects.githubusercontent.com GET
 # Container images for the sandbox user's Docker, read only:
 registry-1.docker.io/v2/ GET
 auth.docker.io/token GET
-production.cloudflare.docker.com GET
+production.cloudfront.docker.com GET
 ghcr.io/v2/ GET
 ghcr.io/token GET
 pkg-containers.githubusercontent.com GET

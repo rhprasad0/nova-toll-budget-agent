@@ -205,17 +205,22 @@ CASES: dict[str, list[Any]] = {
         "/v2/postgis/postgis/manifests/17",
     ],
     "registry_push": ["post", "registry-1.docker.io", "/v2/someone/x/blobs/uploads/"],
+    "registry_blob": [
+        "https",
+        "production.cloudfront.docker.com",
+        "/registry-v2/docker/x",
+    ],
 }
 SANDBOX = {
     "pypi", "cloudflare_release", "rds_bundle", "repository", "repository_page",
     "repository_api", "repository_push", "worker_poll", "registry_pull",
     "unlisted_host", "unlisted_https", "pypi_upload", "registry_push", "rds_suffix",
     "phoenix", "anthropic", "openai", "openai_chat", "exa_search", "exa_contents",
-    "exa_other", "corpus_bucket", "other_bucket", "publisher_get", "publisher_post",
+    "exa_other", "corpus_bucket", "other_bucket", "publisher_get", "publisher_post", "registry_blob",
 }  # fmt: skip
 CORPUS = {
     "repository", "repository_page", "repository_push", "worker_poll", "registry_pull",
-    "pypi", "exa_search", "exa_contents", "corpus_bucket", "publisher_get",
+    "pypi", "exa_search", "exa_contents", "corpus_bucket", "publisher_get", "registry_blob",
 }  # fmt: skip
 ALLOWED = {
     "subscription": {"anthropic", "pypi", "cloudflare_release", "rds_bundle", "worker_poll",
@@ -249,7 +254,7 @@ def results() -> Iterator[dict[str, Any]]:
         BUCKET_HOST,
         "s3.us-east-1.amazonaws.com",
     ]
-    aliases += ["www.scc.virginia.gov"]
+    aliases += ["www.scc.virginia.gov", "production.cloudfront.docker.com"]
     try:
         docker("run", "--detach", "--name", f"{tag}-echo", "--network", tag,
                *[a for alias in aliases for a in ("--network-alias", alias)],
