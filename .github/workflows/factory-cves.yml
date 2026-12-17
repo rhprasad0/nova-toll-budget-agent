@@ -1,0 +1,90 @@
+name: factory-cves
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: factory-cves
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      vulnerable: ${{ steps.found.outputs.vulnerable }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan for fixable vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_INCLUDE_DEV_DEPS: "true"
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          format: json
+          output: trivy.json
+      - name: Decide
+        id: found
+        run: |
+          jq -r '.Results[]? | .Target as $t | .Vulnerabilities[]? | "\($t) \(.PkgName) \(.InstalledVersion) -> \(.FixedVersion) \(.VulnerabilityID)"' trivy.json
+          if jq -e '[.Results[]?.Vulnerabilities[]?] | length > 0' trivy.json >/dev/null; then
+            echo vulnerable=true >>"$GITHUB_OUTPUT"
+          fi
+
+  file:
+    needs: scan
+    if: needs.scan.outputs.vulnerable == 'true'
+    runs-on: ubuntu-latest
+    environment: factory
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+      id-token: write
+      issues: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      FACTORY_APP_CLIENT_ID: ${{ vars.FACTORY_APP_CLIENT_ID }}
+      FACTORY_GITHUB_LOGIN: ${{ vars.FACTORY_GITHUB_LOGIN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.5"
+          checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
+          python-version: "3.13"
+      - name: Read the lock from the state branch
+        run: |
+          git fetch --quiet --depth=1 origin factory-state
+          git show FETCH_HEAD:claude-lock.json >factory/claude-lock.json
+      - name: File the work order
+        id: file
+        env:
+          FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+        run: uv run --locked --script factory/dispatch.py --repo "$GH_REPO" cves
+      - name: Start the build
+        if: steps.file.outputs.filed != ''
+        env:
+          ISSUE: ${{ steps.file.outputs.filed }}
+        run: |
+          gh issue edit "$ISSUE" --add-label factory
+          gh workflow run factory-dispatch.yml --ref main -f issue="$ISSUE"
