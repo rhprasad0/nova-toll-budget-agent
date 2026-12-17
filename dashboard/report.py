@@ -21,6 +21,7 @@ OUTCOME = "coalesce(nullif(outcome, ''), status)"
 GITHUB_REPOSITORY = "rhprasad0/nova-toll-budget-agent"
 STEP_KINDS = {
     "when": "Trigger",
+    "bot": "Automation",
     "agent": "Agent",
     "check": "Check",
     "human": "Ryan",
@@ -60,13 +61,10 @@ LANES = {
         "Every night",
         (
             ("when", "Every night"),
-            (
-                "agent",
-                "Collects the development errors; a triage agent files a [bug] issue for each new one",
-            ),
+            ("bot", "Collects the errors TollChat's development deployment logged"),
+            ("agent", "A triage agent files a [bug] issue for each new one"),
             ("check", "A rubric grades each filed issue"),
-            ("human", "Ryan reads it and labels the ones to build"),
-            ("ship", "Built like any labelled issue"),
+            ("human", "Ryan labels the ones to build"),
         ),
     ),
     "alarm": Lane(
@@ -75,7 +73,7 @@ LANES = {
         "dashboard/alarm_issues.py",
         steps=(
             ("when", "A CloudWatch alarm on this dashboard fires"),
-            ("agent", "The alarm app files an issue and labels it factory"),
+            ("bot", "The alarm app files an issue and labels it factory"),
             *BUILD,
             ("human", "Ryan reviews and merges"),
         ),
@@ -100,7 +98,8 @@ LANES = {
         "Every Monday",
         (
             ("when", "Every Monday"),
-            ("agent", "Files a [deps] work order and upgrades the dependencies"),
+            ("bot", "Files a [deps] work order"),
+            ("agent", "A worker upgrades the dependencies"),
             ("check", "A grader and a separate reviewer check it"),
             ("check", "Required CI on the pull request"),
             ("ship", "The factory merges it"),
@@ -114,7 +113,9 @@ LANES = {
         (
             ("when", "Every day"),
             ("check", "Trivy scans main for fixable HIGH and CRITICAL CVEs"),
-            ("agent", "Files a [cves] work order and moves each package to its fix"),
+            ("bot", "Files a [cves] work order"),
+            ("agent", "A worker moves each package to its fixed release"),
+            ("check", "A grader and a separate reviewer check it"),
             ("check", "Required CI, including the Trivy scan"),
             ("ship", "The factory merges it"),
         ),
@@ -500,7 +501,9 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
             next(
                 (latest_pull[int(n)] for n in numbers if int(n) in latest_pull),
                 None,
-            ),
+            )
+            if repo == GITHUB_REPOSITORY
+            else None,
         )
         for created, name, title, repo, metadata, outcome, cents, seconds in connection.execute(
             f"SELECT s.created_at, coalesce(a.name, s.agent_id), s.title, "

@@ -215,7 +215,9 @@ def _optional_timestamp(value: object) -> datetime | None:
     return _timestamp(value) if isinstance(value, str) else None
 
 
-def fetch_runs(github: Api, repo: str, since: datetime) -> list[tuple[Any, ...]]:
+def fetch_runs(
+    github: Api, repo: str, since: dict[str, datetime]
+) -> list[tuple[Any, ...]]:
     return [
         (
             row["id"],
@@ -230,7 +232,7 @@ def fetch_runs(github: Api, repo: str, since: datetime) -> list[tuple[Any, ...]]
         for row in _github_pages(
             github,
             f"/repos/{repo}/actions/workflows/{lane.source.rsplit('/', 1)[1]}/runs"
-            f"?created=%3E%3D{since:%Y-%m-%d}",
+            f"?created=%3E%3D{since.get(lane.source.rsplit('/', 1)[1], EARLIEST):%Y-%m-%d}",
             "workflow_runs",
         )
         if row.get("conclusion") != "skipped"
@@ -442,12 +444,13 @@ def run(
                 "SELECT number FROM dashboard.github_pull WHERE merged_by IS NOT NULL"
             )
         }
-        latest_run = connection.execute(
-            "SELECT max(created_at) FROM dashboard.workflow_run"
-        ).fetchone()
-    runs_since = (
-        latest_run[0] - timedelta(days=3) if latest_run and latest_run[0] else EARLIEST
-    )
+        runs_since = {
+            workflow: latest - timedelta(days=3)
+            for workflow, latest in connection.execute(
+                "SELECT workflow, max(created_at) FROM dashboard.workflow_run "
+                "GROUP BY workflow"
+            )
+        }
     try:
         issues, pulls = fetch_github(github, repo, merger_known)
         runs = fetch_runs(github, repo, runs_since)

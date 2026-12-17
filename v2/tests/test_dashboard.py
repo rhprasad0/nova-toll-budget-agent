@@ -533,6 +533,7 @@ def test_ingest_then_page_shows_every_number(
     )
     assert values["activity:5:pull"] == "#60 merged"
     assert values["activity:3:pull"] == "#61 open"
+    assert values["activity:2:pull"] == "none"
     assert values["activity:4:pull"] == "none"
     assert f'href="https://github.com/{REPO}/pull/60"' in page
 
@@ -602,10 +603,12 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
         f"factory-{name}.yml >=2026-01-01"
         for name in ("cves", "deps", "log-scan", "rate-check")
     ]
-    assert set(run_queries[4:]) == {
-        f"factory-{name}.yml >={DAY_A[:-2]}18"
-        for name in ("cves", "deps", "log-scan", "rate-check")
-    }
+    assert sorted(set(run_queries[4:])) == [
+        "factory-cves.yml >=2026-11-18",
+        "factory-deps.yml >=2026-01-01",
+        "factory-log-scan.yml >=2026-11-18",
+        "factory-rate-check.yml >=2026-09-28",
+    ]
     pages = [
         query.get("page", [""])[0]
         for path, query in agents.requests
@@ -781,6 +784,7 @@ def test_automation_pages_show_each_day_and_explain_each_lane(
     assert 'href="/automations/2026-10"' in page
     assert 'href="/automations/2026-12"' not in page
     assert get("/automations/2026-11")[1] == page
+    assert page.count("cell future") == 7 * 6
 
     october = cells(get("/automations/2026-10")[1])
     assert october["month:rates:1"] == "1"
