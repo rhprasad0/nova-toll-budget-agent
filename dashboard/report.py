@@ -48,7 +48,7 @@ LANES = {
     ),
     "deps": Lane(
         "Dependencies",
-        "Each week, upgrades every dependency to its newest release that is at least 7 days old; the factory merges once required CI passes.",
+        "Each week, upgrades the application's dependencies past a short cooldown; the factory merges once required CI passes.",
         ".github/workflows/factory-deps.yml",
     ),
     "cves": Lane(
@@ -87,15 +87,15 @@ def session_issues(metadata: dict[str, str]) -> list[str]:
 
 
 def session_lane(metadata: dict[str, str], lanes: dict[int, str]) -> str:
-    numbers = session_issues(metadata)
-    for number in numbers:
-        if int(number) in lanes:
-            return lanes[int(number)]
     role = metadata.get("role") or ""
     if role.startswith("rate"):
         return "rates"
     if role.startswith("log"):
         return "bug"
+    numbers = session_issues(metadata)
+    for number in numbers:
+        if int(number) in lanes:
+            return lanes[int(number)]
     return "issue" if numbers else "other"
 
 

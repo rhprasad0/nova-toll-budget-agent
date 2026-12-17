@@ -402,12 +402,13 @@ def run(
         if agent.get("id") and agent["id"] not in agents:
             agents[agent["id"]] = _agent_record(agent)
 
-    merger_known = {
-        number
-        for (number,) in connection.execute(
-            "SELECT number FROM dashboard.github_pull WHERE merged_by IS NOT NULL"
-        )
-    }
+    with connection.transaction():
+        merger_known = {
+            number
+            for (number,) in connection.execute(
+                "SELECT number FROM dashboard.github_pull WHERE merged_by IS NOT NULL"
+            )
+        }
     try:
         issues, pulls = fetch_github(github, repo, merger_known)
         github_refreshed: datetime | None = end

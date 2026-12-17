@@ -21,12 +21,12 @@
 
 ## What runs without me
 
-These lanes find work on their own. Each files an issue that the same dispatcher builds, so every change still gets a failing test first, a grade, an independent review and required CI.
+These lanes find work on their own. The first five file an issue that the same dispatcher builds, so every change still gets a failing test first, a grade, an independent review and required CI.
 
 - **Nightly log triage.** [A workflow](.github/workflows/factory-log-scan.yml) collects the errors TollChat's development deployment logged. A [log-triage agent](factory/agents/log-triage.md), graded by [its rubric](factory/rubrics/log-triage.md), files a `[bug]` issue for each new one, and I label the ones worth building.
 - **Alarm to fix.** When a CloudWatch alarm on the factory dashboard fires, [a Lambda](dashboard/alarm_issues.py) files an issue as its own GitHub App and labels it `factory`, so a build starts without me.
 - **Monthly rate check.** [A workflow](.github/workflows/factory-rate-check.yml) runs one [rate checker](factory/agents/rate-check.md) per publisher against the rates TollChat hardcodes in [`rates.py`](v2/agent_tools/rates.py). When a rate changed it files a `[rates]` issue, a [rate reviewer](factory/agents/rate-review.md) re-reads the publisher in a separate session, and its approval starts the build.
-- **Weekly dependency upgrades.** [A workflow](.github/workflows/factory-deps.yml) files a `[deps]` work order to upgrade every dependency past a short cooldown, majors included. The dispatcher merges the result once required CI passes.
+- **Weekly dependency upgrades.** [A workflow](.github/workflows/factory-deps.yml) files a `[deps]` work order to upgrade the application's dependencies past a short cooldown, majors included; I upgrade the factory's own by hand. The dispatcher merges the result once required CI passes.
 - **Daily CVE fixes.** [A workflow](.github/workflows/factory-cves.yml) runs Trivy against `main`. For a fixable HIGH or CRITICAL vulnerability it files a `[cves]` work order, and the dispatcher merges the fix once required CI, including [the Trivy scan](.github/workflows/trivy.yml), passes.
 - **Factory Sync.** When a merge changes an agent, environment or vault, [a workflow](.github/workflows/factory-sync.yml) applies [`main.tf`](factory/main.tf) so the running agents match `main`.
 

@@ -191,7 +191,7 @@ def make_agents(shift_days: int = 0) -> FakeManagedAgents:
                 "s9",
                 "agent_01Retired",
                 f"{DAY_B}T12:00:00Z",
-                {"repo": REPO, "issue": "7)"},
+                {"repo": REPO, "issue": "7)", "role": "rate-check-aaa"},
                 name="rate-check",
             ),
             session(
@@ -494,10 +494,10 @@ def test_ingest_then_page_shows_every_number(
         "issue": ("1", "1", "0", "$0.00", DAY_B),
         "bug": ("0", "0", "0", "$0.00", "never"),
         "alarm": ("0", "0", "0", "$0.00", "never"),
-        "rates": ("0", "0", "0", "$0.00", "never"),
+        "rates": ("1", "0", "0", "$1.00", DAY_B),
         "deps": ("0", "0", "0", "$0.00", "never"),
         "cves": ("2", "1", "1", "$43.00", DAY_B),
-        "other": ("2", "0", "0", "$2.00", DAY_B),
+        "other": ("1", "0", "0", "$1.00", DAY_B),
     }
     assert values["lane:cves:name"] == "Vulnerabilities"
     assert (
