@@ -316,11 +316,6 @@ data "aws_iam_policy_document" "lakehouse_replication_assume" {
       type        = "Service"
       identifiers = ["replication.s3tables.amazonaws.com"]
     }
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [local.account_id]
-    }
   }
 }
 
@@ -413,7 +408,12 @@ data "aws_iam_policy_document" "lakehouse_replicas" {
     resources = [aws_s3tables_table_bucket.lakehouse.arn]
     principals {
       type        = "AWS"
-      identifiers = [local.lakehouse_replica.role]
+      identifiers = ["arn:aws:iam::${local.corpus_development}:root"]
+    }
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:PrincipalArn"
+      values   = [local.lakehouse_replica.role]
     }
   }
   statement {
@@ -427,7 +427,12 @@ data "aws_iam_policy_document" "lakehouse_replicas" {
     resources = ["${aws_s3tables_table_bucket.lakehouse.arn}/table/*"]
     principals {
       type        = "AWS"
-      identifiers = [local.lakehouse_replica.role]
+      identifiers = ["arn:aws:iam::${local.corpus_development}:root"]
+    }
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:PrincipalArn"
+      values   = [local.lakehouse_replica.role]
     }
   }
 }

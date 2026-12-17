@@ -428,7 +428,14 @@ def test_development_replicates_only_silver_and_gold_documents_to_production(
     )
     for statement in replicas.values():
         assert statement["principals"] == [
-            {"type": "AWS", "identifiers": [LAKEHOUSE_ROLE]}
+            {"type": "AWS", "identifiers": ["arn:aws:iam::903859731897:root"]}
+        ]
+        assert statement["condition"] == [
+            {
+                "test": "ArnEquals",
+                "variable": "aws:PrincipalArn",
+                "values": [LAKEHOUSE_ROLE],
+            }
         ]
     assert set(replicas["DevelopmentCreatesReplicas"]["actions"]) == {
         "s3tables:CreateTable",
