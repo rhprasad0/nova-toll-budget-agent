@@ -21,6 +21,53 @@ def retained(path: str, baseline: str) -> bytes:
     return subprocess.check_output(["git", "show", f"{baseline}:{path}"], cwd=ROOT)
 
 
+PRICED_DISTANCE_PER_SEGMENT: dict[str, tuple[tuple[bytes, bytes, int], ...]] = {
+    "oracle/schema.sql": (
+        (b"1.16.0", b"1.16.1", 2),
+        (
+            b"    leg_count integer;\n    distance_count integer;\n",
+            b"    leg_count integer;\n    segment_count integer;\n"
+            b"    distance_count integer;\n",
+            1,
+        ),
+        (
+            b"        count(oracle.ST_Distance(origin.location, destination.location, true)),\n"
+            b"        sum(oracle.ST_Distance(origin.location, destination.location, true))\n"
+            b"            / 1609.344\n"
+            b"    INTO distance_count, distance_miles\n"
+            b"    FROM jsonb_array_elements(facility_legs) AS leg(value)\n"
+            b"    LEFT JOIN oracle.toll_route_point AS origin\n"
+            b"      ON origin.point_id = leg.value->'point_ids'->>0\n"
+            b"    LEFT JOIN oracle.toll_route_point AS destination\n"
+            b"      ON destination.point_id = leg.value->'point_ids'->>1;\n\n"
+            b"    RETURN CASE WHEN distance_count = leg_count THEN distance_miles ELSE NULL END;\n",
+            b"        count(*),\n"
+            b"        count(oracle.ST_Distance(origin.location, destination.location, true)),\n"
+            b"        sum(oracle.ST_Distance(origin.location, destination.location, true))\n"
+            b"            / 1609.344\n"
+            b"    INTO segment_count, distance_count, distance_miles\n"
+            b"    FROM (\n"
+            b"        SELECT DISTINCT leg.value->'point_ids' AS point_ids\n"
+            b"        FROM jsonb_array_elements(facility_legs) AS leg(value)\n"
+            b"    ) AS segment\n"
+            b"    LEFT JOIN oracle.toll_route_point AS origin\n"
+            b"      ON origin.point_id = segment.point_ids->>0\n"
+            b"    LEFT JOIN oracle.toll_route_point AS destination\n"
+            b"      ON destination.point_id = segment.point_ids->>1;\n\n"
+            b"    RETURN CASE WHEN distance_count = segment_count THEN distance_miles ELSE NULL END;\n",
+            1,
+        ),
+    ),
+}
+
+
+def with_reviewed_changes(name: str, previous: bytes) -> bytes:
+    for old, new, count in PRICED_DISTANCE_PER_SEGMENT.get(name, ()):
+        assert previous.count(old) == count
+        previous = previous.replace(old, new)
+    return previous
+
+
 def load(path: Path, name: str) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
@@ -45,7 +92,7 @@ def test_mixed_loader_and_cost_contracts(
         load(ROOT / path, "candidate_loader"),
     ]
     for name, digest in REVIEW["schemas"].items():
-        previous = retained("v2/db/" + name, baseline)
+        previous = with_reviewed_changes(name, retained("v2/db/" + name, baseline))
         current = (ROOT / "v2/db" / name).read_bytes()
         review = (
             f"v2/db/{name} differs from reviewed baseline {baseline}. Extending "

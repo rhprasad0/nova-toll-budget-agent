@@ -270,7 +270,11 @@ directory = Path(sys.argv[1]) / "catalog-grants"
 (directory / "tests").mkdir(parents=True)
 (directory / "db/migrations").mkdir(parents=True)
 render(Path("v2/tests/oracle_catalog_reader_contract.sql"), directory / "tests/contract.sql")
-for name in ("035_upgrade_oracle_1_15_1_to_1_15_2.sql", "036_upgrade_oracle_1_15_2_to_1_16_0.sql"):
+for name in (
+    "035_upgrade_oracle_1_15_1_to_1_15_2.sql",
+    "036_upgrade_oracle_1_15_2_to_1_16_0.sql",
+    "038_upgrade_oracle_1_16_0_to_1_16_1.sql",
+):
     render(Path("v2/db/migrations") / name, directory / "db/migrations" / name)
 PY
 psql --dbname "$development_db" --file "$migration_source_dir/catalog-grants/tests/contract.sql"
@@ -289,7 +293,7 @@ assert set(result) == {
 }
 assert result["database"] == "nova_toll_development"
 assert result["user"] == "schema_migrator_development"
-assert result["before"] == result["after"] == {"pricing": "1.5.0", "oracle": "1.16.0"}
+assert result["before"] == result["after"] == {"pricing": "1.5.0", "oracle": "1.16.1"}
 assert result["applied"] == []
 assert re.fullmatch(r"[0-9a-f]{40}", result["commit"])
 assert re.fullmatch(
@@ -327,7 +331,7 @@ migration = runner.Migration(
     source_sha256=hashlib.sha256(Path(migration_path).read_bytes()).hexdigest(),
 )
 
-runner._registry = lambda: ((), {"pricing": "1.0.1", "oracle": "1.16.0"})
+runner._registry = lambda: ((), {"pricing": "1.0.1", "oracle": "1.16.1"})
 runner._migration_candidates = lambda _schemas: (migration,)
 runner._history_preflight_sql = lambda *_args, **_kwargs: ""
 
