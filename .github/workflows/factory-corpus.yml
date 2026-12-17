@@ -1,10 +1,11 @@
 name: factory-corpus
+run-name: Research corpus documents
 permissions:
   contents: read
 
 on:
   schedule:
-    - cron: "0 10 * * 1"
+    - cron: "0 12 * * 1"
   workflow_dispatch:
     inputs:
       request:
@@ -48,7 +49,7 @@ jobs:
       - name: Find the last successful run
         id: since
         run: |
-          last="$(gh run list --workflow factory-corpus.yml --status success --limit 1 --json createdAt --jq '.[0].createdAt // ""')"
+          last="$(gh run list --workflow factory-corpus.yml --status success --limit 100 --json createdAt,displayTitle --jq '[.[] | select(.displayTitle == "Research corpus documents")][0].createdAt // ""')"
           echo "since=${last:0:10}" >>"$GITHUB_OUTPUT"
       - name: Read the lock from the state branch
         run: |
