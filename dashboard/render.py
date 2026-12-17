@@ -6,7 +6,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 
 from dashboard.agents import OTHER, SLOTS
-from dashboard.report import RANGES, ZERO, Report
+from dashboard.ingest import GITHUB_REPOSITORY
+from dashboard.report import RANGES, ZERO, PullLink, Report
 
 COST_TYPES = ("tokens", "session_usage", "web_search", "code_execution")
 
@@ -45,6 +46,9 @@ nav a[aria-current=page]{background:var(--ink);color:var(--surface);font-weight:
 .hero .panel span{display:block;color:var(--ink-2);font-size:.85rem}
 .hero .panel strong{display:block;font-size:1.7rem;font-weight:600;line-height:1.25;margin-top:4px}
 .hero .lead strong{font-size:3.25rem;letter-spacing:-.02em}
+.hero .panel small{display:block;color:var(--muted);font-size:.78rem;margin-top:2px}
+td.does{white-space:normal;min-width:16rem;text-align:left;color:var(--ink-2)}
+a{color:var(--s1)}
 .seg{display:flex;gap:2px;height:28px;margin:4px 0 10px}
 .seg span{border-radius:4px;color:#fff;font-size:.78rem;font-weight:600;line-height:28px;padding-left:8px;white-space:nowrap;overflow:visible;min-width:2px}
 .seg span.dark{color:#0b0b0b}
@@ -486,6 +490,85 @@ def _agent_summaries(report: Report) -> str:
     )
 
 
+def _lanes(report: Report) -> str:
+    rows: list[str] = []
+    for item in report.lanes:
+        key = f"lane:{item.key}:name"
+        name = (
+            f'<td><a data-k="{key}" href="https://github.com/{GITHUB_REPOSITORY}/'
+            f'blob/main/{escape(item.lane.source)}">{escape(item.lane.name)}</a></td>'
+            if item.lane.source
+            else _cell(key, item.lane.name)
+        )
+        rows.append(
+            f"<tr>{name}"
+            f"<td class='does'>{escape(item.lane.description)}</td>"
+            + _cell(f"lane:{item.key}:sessions", f"{item.sessions:,}")
+            + _cell(f"lane:{item.key}:pulls", f"{item.pulls:,}")
+            + _cell(f"lane:{item.key}:merged", f"{item.merged:,}")
+            + _cell(f"lane:{item.key}:cost", dollars(item.cents))
+            + _cell(f"lane:{item.key}:last", str(item.last_active or "never"))
+            + "</tr>"
+        )
+    return _table(
+        rows,
+        _header(
+            "Lane",
+            "What it does",
+            "Sessions",
+            "Pull requests",
+            "Merged",
+            "List cost",
+            "Last run",
+        ),
+    )
+
+
+def _pull(rank: int, pull: PullLink | None) -> str:
+    if pull is None:
+        return _cell(f"activity:{rank}:pull", "none")
+    return (
+        f'<td><a data-k="activity:{rank}:pull" '
+        f'href="https://github.com/{GITHUB_REPOSITORY}/pull/{pull.number}">'
+        f"#{pull.number} {pull.state}</a></td>"
+    )
+
+
+def _results(report: Report) -> str:
+    results = report.results
+    tiles = [
+        ("pulls", "Factory pull requests", f"{results.pulls:,}", "opened in range"),
+        ("merged", "Merged", f"{results.merged:,}", "into main in range"),
+        (
+            "merged-by-factory",
+            "Merged by the factory",
+            f"{results.merged_by_factory:,}",
+            "dependency and CVE fixes, after required CI",
+        ),
+        (
+            "filed-by-factory",
+            "Issues the factory filed",
+            f"{results.filed_by_factory:,}",
+            "from logs, alarms, rate and CVE checks",
+        ),
+        (
+            "issue-to-pull",
+            "Median issue to pull request",
+            duration(results.issue_to_pull_seconds),
+            "for pull requests opened in range",
+        ),
+    ]
+    return (
+        "<div class='hero'>"
+        + "".join(
+            f"<div class='panel{' lead' if key == 'pulls' else ''}'><span>{label}</span>"
+            f"<strong {_attr(f'results:{key}')}>{value}</strong><small>{note}</small></div>"
+            for key, label, value, note in tiles
+        )
+        + "</div>"
+    )
+
+
 def _work(rank: int, repo: str, issues: list[str], title: str) -> str:
     if not repo or not issues:
         return _cell(f"activity:{rank}:work", title)
@@ -510,13 +593,22 @@ def _activity(report: Report) -> str:
             "n/a" if item.cents is None else dollars(item.cents),
         )
         + _cell(f"activity:{rank}:active", duration(item.seconds))
+        + _pull(rank, item.pull)
         + "</tr>"
         for rank, item in enumerate(report.activity, start=1)
     ]
     return (
         _table(
             rows,
-            _header("Date", "Agent", "Work", "Outcome", "List cost", "Active time"),
+            _header(
+                "Date",
+                "Agent",
+                "Work",
+                "Outcome",
+                "List cost",
+                "Active time",
+                "Pull request",
+            ),
         )
         if rows
         else "<p class='muted'>No sessions yet.</p>"
@@ -543,11 +635,18 @@ def render(report: Report) -> str:
     )
     session_by_day = _by_day(report, "sessions", report.sessions, lambda v: str(v or 0))
     cache_by_day = _by_day(report, "cache", report.cache_efficiency, percent)
+    github_refreshed = (
+        f"{report.github_refreshed_at:%Y-%m-%d %H:%M} UTC"
+        if report.github_refreshed_at
+        else "never"
+    )
     header = (
-        "<header><div><h1>Factory metrics</h1>"
-        "<p class='lede'>What the TollChat factory's Claude agents do and what they cost to run, from Managed Agents sessions and Anthropic usage and cost data.</p>"
+        "<header><div><h1>TollChat software factory</h1>"
+        "<p class='lede'>One engineer and a team of Claude agents. The agents find work in logs, alarms, published rates and vulnerability scans, build each change test first, review it in a separate session and open a pull request that CI checks. "
+        f'Ryan merges everything except dependency and CVE fixes. <a href="https://github.com/{GITHUB_REPOSITORY}#how-the-factory-works">How it works</a>.</p>'
         f"<p class='sub'>{RANGES[report.range_key]}: {report.first_day} to {report.last_day} (UTC) · "
-        f"data refreshed <time {_attr('refreshed-at')}>{escape(refreshed)}</time></p></div>"
+        f"Anthropic data refreshed <time {_attr('refreshed-at')}>{escape(refreshed)}</time> · "
+        f"GitHub data refreshed <time {_attr('github-refreshed-at')}>{escape(github_refreshed)}</time></p></div>"
         f"<nav aria-label='Time range'>{nav}</nav></header>"
     )
     hero = (
@@ -560,6 +659,12 @@ def render(report: Report) -> str:
         "</div>"
     )
     panels = [
+        _panel(
+            "Lanes",
+            "Each way work reaches the factory: sessions it ran, pull requests it opened and merged, and what it cost.",
+            _lanes(report),
+            wide=True,
+        ),
         _panel(
             "Agents",
             "Each agent's job, its sessions in range and how they ended.",
@@ -632,8 +737,8 @@ def render(report: Report) -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>Factory metrics</title><style>{STYLE}</style></head>"
-        f"<body><main>{header}{hero}<div class='grid'>{''.join(panels)}</div></main>"
+        f"<title>TollChat software factory</title><style>{STYLE}</style></head>"
+        f"<body><main>{header}{_results(report)}{hero}<div class='grid'>{''.join(panels)}</div></main>"
         f"<div id='tip' role='tooltip'></div><script>{SCRIPT}</script></body></html>"
     )
 

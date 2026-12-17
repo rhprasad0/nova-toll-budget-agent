@@ -1,8 +1,10 @@
+import urllib.error
 from collections import defaultdict
 from collections.abc import Sequence
 from copy import deepcopy
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from dashboard.analytics import AnalyticsError, CursorExpired
 
@@ -122,3 +124,64 @@ class FakeManagedAgents:
             "data": rows[offset : offset + size],
             "next_page": str(offset + size) if more else None,
         }
+
+
+GITHUB_TIMES = ("created_at", "updated_at", "closed_at", "merged_at")
+
+
+def _shift_times(row: dict[str, Any], days: int) -> dict[str, Any]:
+    copy = deepcopy(row)
+    for key in GITHUB_TIMES:
+        if copy.get(key):
+            moved = datetime.fromisoformat(copy[key]) + timedelta(days=days)
+            copy[key] = moved.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return copy
+
+
+class FakeGitHub:
+    def __init__(
+        self,
+        repo: str,
+        issues: Sequence[dict[str, Any]],
+        pulls: Sequence[dict[str, Any]],
+        *,
+        shift_days: int = 0,
+        unreachable: bool = False,
+    ) -> None:
+        self._repo = repo
+        self._issues = [_shift_times(row, shift_days) for row in issues]
+        self._pulls = [_shift_times(row, shift_days) for row in pulls]
+        self._unreachable = unreachable
+        self.requests: list[str] = []
+
+    def __call__(self, method: str, path: str, body: object) -> object:
+        assert method == "GET" and body is None
+        self.requests.append(path)
+        if self._unreachable:
+            raise urllib.error.URLError("rate limit exceeded")
+        parts = urlsplit(path)
+        query = {key: values[0] for key, values in parse_qs(parts.query).items()}
+        base = f"/repos/{self._repo}"
+        if parts.path == f"{base}/issues":
+            since = datetime.fromisoformat(query["since"])
+            rows = [
+                row
+                for row in self._issues
+                if datetime.fromisoformat(row["updated_at"]) >= since
+            ]
+        elif parts.path == f"{base}/pulls":
+            assert (query["sort"], query["direction"]) == ("updated", "desc")
+            rows = [
+                {key: value for key, value in row.items() if key != "merged_by"}
+                for row in sorted(
+                    self._pulls, key=lambda row: row["updated_at"], reverse=True
+                )
+            ]
+        elif parts.path.startswith(f"{base}/pulls/"):
+            number = int(parts.path.rsplit("/", 1)[1])
+            return next(row for row in self._pulls if row["number"] == number)
+        else:
+            raise AssertionError(f"fake GitHub has no endpoint {path}")
+        size = int(query["per_page"])
+        offset = (int(query["page"]) - 1) * size
+        return rows[offset : offset + size]
