@@ -10,6 +10,7 @@ import jwt
 
 GITHUB = "https://api.github.com"
 LABEL = "factory"
+ALARM_PREFIX = "Alarm: "
 type Json = Any
 Api = Callable[[str, str, dict[str, Any] | None], Json]
 
@@ -21,7 +22,7 @@ def http_api(token: str, scheme: str = "token") -> Api:
             method=method,
             data=None if body is None else json.dumps(body).encode(),
             headers={
-                "Authorization": f"{scheme} {token}",
+                **({"Authorization": f"{scheme} {token}"} if token else {}),
                 "Accept": "application/vnd.github+json",
                 "X-GitHub-Api-Version": "2022-11-28",
             },
@@ -65,7 +66,7 @@ def issue_body(alarm: dict[str, Any]) -> str:
 def file_issue(api: Api, repo: str, app_slug: str, alarm: dict[str, Any]) -> int | None:
     if alarm.get("NewStateValue") != "ALARM":
         return None
-    title = f"Alarm: {alarm['AlarmName']}"
+    title = f"{ALARM_PREFIX}{alarm['AlarmName']}"
     open_issues = api(
         "GET",
         f"/repos/{repo}/issues?state=open&creator={app_slug}%5Bbot%5D&per_page=100",

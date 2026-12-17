@@ -9,7 +9,7 @@ from typing import Any
 import psycopg
 
 from dashboard import ingest
-from dashboard.fake_client import FakeAnalytics, FakeManagedAgents
+from dashboard.fake_client import FakeAnalytics, FakeGitHub, FakeManagedAgents
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -41,7 +41,19 @@ def run(
     agents = FakeManagedAgents(
         _load("agents.json")[0], _load("sessions.json")[0], shift_days=shift
     )
-    return ingest.run(fake, connection, agents_client=agents, now=now)
+    github = json.loads((FIXTURES / "github.json").read_text(encoding="utf-8"))
+    return ingest.run(
+        fake,
+        connection,
+        agents_client=agents,
+        github=FakeGitHub(
+            ingest.GITHUB_REPOSITORY,
+            github["issues"],
+            github["pulls"],
+            shift_days=shift,
+        ),
+        now=now,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -70,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         result = run(connection, now=datetime.now(UTC), keep_dates=args.keep_dates)
     print(
         f"loaded {result.usage_rows} usage rows, {result.cost_rows} cost rows, "
-        f"{result.agents} agents and {result.sessions} sessions"
+        f"{result.agents} agents, {result.sessions} sessions, "
+        f"{result.issues} issues and {result.pulls} factory pull requests"
     )
     return 0
 

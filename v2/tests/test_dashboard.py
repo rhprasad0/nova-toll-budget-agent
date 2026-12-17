@@ -1,4 +1,4 @@
-"""Dashboard end to end: fake Anthropic API, then ingest, then HTTP GET against a real database."""
+"""Dashboard end to end: fake Anthropic and GitHub APIs, then ingest, then HTTP GET against a real database."""
 
 import json
 import re
@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from dashboard.fake_client import FakeAnalytics, FakeManagedAgents
+from dashboard.fake_client import FakeAnalytics, FakeGitHub, FakeManagedAgents
 
 if TYPE_CHECKING:
     from dashboard.ingest import IngestResult
@@ -191,12 +191,99 @@ def make_agents(shift_days: int = 0) -> FakeManagedAgents:
                 "s9",
                 "agent_01Retired",
                 f"{DAY_B}T12:00:00Z",
-                {"repo": REPO, "issue": "7)"},
+                {"repo": REPO, "issue": "7)", "role": "rate-check-aaa"},
                 name="rate-check",
             ),
-            session("old", WORKER, "2026-09-01T00:00:00Z", {"outcome": "flawed"}),
+            session(
+                "old",
+                WORKER,
+                "2026-09-01T00:00:00Z",
+                {"outcome": "flawed", "issue": "30"},
+            ),
         ],
         page_size=2,
+        shift_days=shift_days,
+    )
+
+
+def user(login: str) -> dict[str, str]:
+    return {"login": login, "type": "Bot" if login.endswith("[bot]") else "User"}
+
+
+FACTORY_APP = user("tollchat-factory[bot]")
+RYAN = user("rhprasad0")
+
+
+def issue(
+    number: int, title: str, author: dict[str, str], created: str
+) -> dict[str, Any]:
+    return {
+        "number": number,
+        "title": title,
+        "user": author,
+        "created_at": created,
+        "updated_at": created,
+        "closed_at": None,
+    }
+
+
+def pull(
+    number: int,
+    head: str,
+    created: str,
+    merged: str | None = None,
+    merged_by: dict[str, str] | None = None,
+    author: dict[str, str] = FACTORY_APP,
+) -> dict[str, Any]:
+    return {
+        "number": number,
+        "user": author,
+        "head": {"ref": head},
+        "created_at": created,
+        "updated_at": merged or created,
+        "merged_at": merged,
+        "closed_at": merged,
+        "merged_by": merged_by,
+    }
+
+
+def make_github(*, unreachable: bool = False, shift_days: int = 0) -> FakeGitHub:
+    return FakeGitHub(
+        REPO,
+        [
+            issue(
+                42,
+                "[cves] Fix vulnerable dependencies",
+                FACTORY_APP,
+                f"{DAY_A}T07:00:00Z",
+            ),
+            issue(50, "Make the map load faster", RYAN, f"{DAY_B}T06:00:00Z"),
+            issue(51, "[bug] Exits list is empty", FACTORY_APP, f"{DAY_B}T05:00:00Z"),
+            issue(
+                30,
+                "Alarm: factory-dashboard-ingest-errors",
+                user("tollchat-alarms[bot]"),
+                "2026-09-01T00:00:00Z",
+            ),
+            {
+                **issue(60, "pull 60", FACTORY_APP, f"{DAY_A}T10:00:00Z"),
+                "pull_request": {},
+            },
+        ],
+        [
+            pull(
+                60,
+                "factory/issue-42",
+                f"{DAY_A}T10:00:00Z",
+                f"{DAY_B}T09:00:00Z",
+                FACTORY_APP,
+            ),
+            pull(61, "factory/issue-50", f"{DAY_B}T12:00:00Z"),
+            pull(62, "ryan/hand-written", f"{DAY_B}T13:00:00Z", author=RYAN),
+            pull(63, "factory/issue-50", f"{DAY_B}T14:00:00Z", author=RYAN),
+            pull(20, "factory/issue-19", "2025-12-01T00:00:00Z"),
+        ],
+        unreachable=unreachable,
         shift_days=shift_days,
     )
 
@@ -221,6 +308,7 @@ def ingest(
     now: datetime = NOW,
     days: int = 45,
     agents: FakeManagedAgents | None = None,
+    github: FakeGitHub | None = None,
 ) -> "IngestResult":
     import psycopg
 
@@ -233,6 +321,7 @@ def ingest(
             fake,
             connection,
             agents_client=agents or make_agents(),
+            github=github or make_github(),
             now=now,
             days=days,
             workspace_id=WORKSPACE,
@@ -284,8 +373,13 @@ def cells(page: str) -> dict[str, str]:
 
 @pytest.mark.live
 def test_ingest_then_page_shows_every_number(
-    database: str, get: Callable[[str], tuple[int, str]]
+    database: str,
+    get: Callable[[str], tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from dashboard import ingest as ingest_module
+
+    monkeypatch.setattr(ingest_module, "GITHUB_PAGE", 2)
     fake = make_fake(page_size=2, expire_cursor_once=True)
     ingest(database, fake)
 
@@ -385,6 +479,39 @@ def test_ingest_then_page_shows_every_number(
     assert f'href="https://github.com/{REPO}/issues/51"' in page
     assert 'x"><script>' not in page
 
+    assert values["results:pulls"] == "2"
+    assert values["results:merged"] == "1"
+    assert values["results:merged-by-factory"] == "1"
+    assert values["results:filed-by-factory"] == "2"
+    assert values["results:issue-to-pull"] == "4h 30m"
+    assert values["github-refreshed-at"] == "2026-11-23 12:00 UTC"
+
+    lanes = {
+        key: tuple(
+            values[f"lane:{key}:{column}"]
+            for column in ("sessions", "pulls", "merged", "cost", "last")
+        )
+        for key in ("issue", "bug", "alarm", "rates", "deps", "cves", "other")
+    }
+    assert lanes == {
+        "issue": ("1", "1", "0", "$0.00", DAY_B),
+        "bug": ("0", "0", "0", "$0.00", "never"),
+        "alarm": ("0", "0", "0", "$0.00", "never"),
+        "rates": ("1", "0", "0", "$1.00", DAY_B),
+        "deps": ("0", "0", "0", "$0.00", "never"),
+        "cves": ("2", "1", "1", "$43.00", DAY_B),
+        "other": ("1", "0", "0", "$1.00", DAY_B),
+    }
+    assert values["lane:cves:name"] == "Vulnerabilities"
+    assert (
+        f'href="https://github.com/{REPO}/blob/main/.github/workflows/factory-cves.yml"'
+        in page
+    )
+    assert values["activity:5:pull"] == "#60 merged"
+    assert values["activity:3:pull"] == "#61 open"
+    assert values["activity:4:pull"] == "none"
+    assert f'href="https://github.com/{REPO}/pull/60"' in page
+
 
 @pytest.mark.live
 def test_charts_name_the_costliest_agents_and_fold_the_rest_into_other(
@@ -416,7 +543,8 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
     database: str,
 ) -> None:
     fake = make_fake(page_size=2, expire_cursor_once=True)
-    ingest(database, fake)
+    github = make_github()
+    ingest(database, fake, github=github)
 
     assert fake.requests
     spans: set[tuple[str, str]] = set()
@@ -433,8 +561,12 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
     assert fake.cursor_expirations == 1
 
     agents = make_agents()
-    result = ingest(database, make_fake(), agents=agents)
+    result = ingest(database, make_fake(), agents=agents, github=github)
     assert (result.agents, result.sessions) == (4, 5)
+    assert (result.issues, result.pulls) == (4, 2)
+    ingest(database, make_fake(), github=github)
+    assert github.requests.count(f"/repos/{REPO}/pulls/60") == 1
+    assert not any(path.endswith("/pulls/61") for path in github.requests)
     pages = [
         query.get("page", [""])[0]
         for path, query in agents.requests
@@ -459,13 +591,21 @@ def test_rerun_replaces_revised_values_and_keeps_history_outside_window(
         usage_row("2026-09-01", WORKER, "old", OPUS, 0, 0, 0, 0, 7),
     ]
     old_cost = [cost_row("2026-09-01", WORKER, "old", "tokens", "100.000000")]
-    ingest(
+    unreachable = ingest(
         database,
         FakeAnalytics(history, old_cost),
         now=datetime(2026, 10, 5, tzinfo=UTC),
+        github=make_github(unreachable=True),
     )
+    assert (unreachable.issues, unreachable.pulls) == (None, None)
+    before = cells(get("/?range=all")[1])
+    assert before["total-cost"] == "$1.00"
+    assert before["github-refreshed-at"] == "never"
+    assert before["lane:issue:sessions"] == "4"
+    assert "lane:alarm:sessions" in before and before["lane:alarm:sessions"] == "0"
 
     ingest(database, make_fake())
+    assert cells(get("/?range=all")[1])["lane:alarm:sessions"] == "1"
     ingest(database, make_fake())
     first = cells(get("/")[1])
     assert first["total-cost"] == "$80.90"
@@ -526,6 +666,12 @@ def test_load_fixtures_command_matches_the_recorded_files(
     assert values["agent:tollchat-factory-worker:sessions"] != "0"
     assert values["agent:tollchat-docs:last"] != "never"
     assert "activity:25:agent" in values and "activity:26:agent" not in values
+    assert values["results:merged-by-factory"] != "0"
+    assert values["results:filed-by-factory"] != "0"
+    assert all(
+        values[f"lane:{key}:pulls"] != "0"
+        for key in ("issue", "bug", "alarm", "rates", "deps", "cves")
+    )
     assert [
         key for key in values if key.startswith("top:") and key.endswith(":cost")
     ] == [f"top:{n}:cost" for n in range(1, 11)]
@@ -698,6 +844,12 @@ def test_lambdas_ingest_as_the_writer_and_serve_as_the_sandbox_reader(
     )
     monkeypatch.setattr(aws, "HttpAnalyticsClient", client)
     monkeypatch.setattr(aws, "managed_agents_client", managed)
+
+    def github(token: str) -> FakeGitHub:
+        assert token == ""
+        return make_github(shift_days=(datetime.now(UTC) - NOW).days)
+
+    monkeypatch.setattr(aws, "http_api", github)
     monkeypatch.setenv("ADMIN_KEY_PARAMETER", "/admin-key")
     monkeypatch.setenv("API_KEY_PARAMETER", "/api-key")
     monkeypatch.setenv("DB_WRITER", "factory_sandbox")
@@ -734,6 +886,8 @@ def exercise_lambdas(
         "cost_rows": len(cost_rows()),
         "agents": 4,
         "sessions": 5,
+        "issues": 4,
+        "pulls": 2,
     }
     assert keys == ["sk-ant-admin-x", "sk-ant-api-x"]
     assert all(params["workspace_ids[]"] == [WORKSPACE] for _, params in fake.requests)

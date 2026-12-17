@@ -1,6 +1,8 @@
 import argparse
 import os
+import re
 import sys
+import urllib.error
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -10,6 +12,7 @@ from typing import Any, cast
 import psycopg
 from psycopg.types.json import Jsonb
 
+from dashboard.alarm_issues import Api, http_api
 from dashboard.analytics import (
     AGENTS_PATH,
     COST_PATH,
@@ -29,6 +32,9 @@ PAGE_LIMIT = 1000
 MAX_RESTARTS = 5
 USAGE_GROUPS = ("agent_id", "session_id", "model")
 COST_GROUPS = (*USAGE_GROUPS, "cost_type", "token_type")
+GITHUB_REPOSITORY = "rhprasad0/nova-toll-budget-agent"
+GITHUB_PAGE = 100
+FACTORY_BRANCH = re.compile(r"factory/issue-(\d+)")
 
 
 @dataclass(frozen=True)
@@ -39,6 +45,8 @@ class IngestResult:
     cost_rows: int
     agents: int
     sessions: int
+    issues: int | None
+    pulls: int | None
 
 
 def _timestamp(text: str) -> datetime:
@@ -190,6 +198,91 @@ def _session_record(session: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _github_pages(github: Api, path: str) -> Iterator[dict[str, Any]]:
+    page = 1
+    while True:
+        rows = github("GET", f"{path}&per_page={GITHUB_PAGE}&page={page}", None)
+        yield from rows
+        if len(rows) < GITHUB_PAGE:
+            return
+        page += 1
+
+
+def _optional_timestamp(value: object) -> datetime | None:
+    return _timestamp(value) if isinstance(value, str) else None
+
+
+def fetch_github(
+    github: Api, repo: str, merger_known: set[int]
+) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+    issues = [
+        (
+            row["number"],
+            row["title"],
+            _obj(row.get("user")).get("login") or "",
+            _obj(row.get("user")).get("type") == "Bot",
+            _timestamp(row["created_at"]),
+            _optional_timestamp(row.get("closed_at")),
+        )
+        for row in _github_pages(
+            github, f"/repos/{repo}/issues?state=all&since={_rfc3339(EARLIEST)}"
+        )
+        if "pull_request" not in row
+    ]
+    pulls: list[tuple[Any, ...]] = []
+    for row in _github_pages(
+        github, f"/repos/{repo}/pulls?state=all&sort=updated&direction=desc"
+    ):
+        if _timestamp(row["updated_at"]) < EARLIEST:
+            break
+        branch = FACTORY_BRANCH.fullmatch(_obj(row.get("head")).get("ref") or "")
+        if not branch or _obj(row.get("user")).get("type") != "Bot":
+            continue
+        merged = _optional_timestamp(row.get("merged_at"))
+        merger: dict[str, Any] = {}
+        if merged and row["number"] not in merger_known:
+            detail = github("GET", f"/repos/{repo}/pulls/{row['number']}", None)
+            merger = _obj(_obj(detail).get("merged_by"))
+        pulls.append(
+            (
+                row["number"],
+                int(branch[1]),
+                _timestamp(row["created_at"]),
+                merged,
+                _optional_timestamp(row.get("closed_at")),
+                merger.get("login"),
+                merger.get("type") == "Bot" if merger else None,
+            )
+        )
+    return issues, pulls
+
+
+UPSERT_ISSUE = """
+INSERT INTO dashboard.github_issue (number, title, author, bot, created_at, closed_at)
+VALUES (%s, %s, %s, %s, %s, %s)
+ON CONFLICT (number) DO UPDATE SET
+    title = EXCLUDED.title,
+    author = EXCLUDED.author,
+    bot = EXCLUDED.bot,
+    created_at = EXCLUDED.created_at,
+    closed_at = EXCLUDED.closed_at,
+    ingested_at = now()
+"""
+
+UPSERT_PULL = """
+INSERT INTO dashboard.github_pull (
+    number, issue, created_at, merged_at, closed_at, merged_by, merged_by_bot)
+VALUES (%s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (number) DO UPDATE SET
+    issue = EXCLUDED.issue,
+    created_at = EXCLUDED.created_at,
+    merged_at = EXCLUDED.merged_at,
+    closed_at = EXCLUDED.closed_at,
+    merged_by = coalesce(EXCLUDED.merged_by, github_pull.merged_by),
+    merged_by_bot = coalesce(EXCLUDED.merged_by_bot, github_pull.merged_by_bot),
+    ingested_at = now()
+"""
+
 UPSERT_AGENT = """
 INSERT INTO dashboard.agent (agent_id, name, description, archived_at)
 VALUES (%s, %s, %s, %s)
@@ -256,9 +349,11 @@ def run(
     connection: psycopg.Connection,
     *,
     agents_client: AnalyticsClient,
+    github: Api,
     now: datetime,
     days: int = 45,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    repo: str = GITHUB_REPOSITORY,
 ) -> IngestResult:
     end = now.astimezone(UTC).replace(microsecond=0)
     midnight = end.replace(hour=0, minute=0, second=0)
@@ -307,7 +402,23 @@ def run(
         if agent.get("id") and agent["id"] not in agents:
             agents[agent["id"]] = _agent_record(agent)
 
+    with connection.transaction():
+        merger_known = {
+            number
+            for (number,) in connection.execute(
+                "SELECT number FROM dashboard.github_pull WHERE merged_by IS NOT NULL"
+            )
+        }
+    try:
+        issues, pulls = fetch_github(github, repo, merger_known)
+        github_refreshed: datetime | None = end
+    except (urllib.error.URLError, TimeoutError) as error:
+        print(f"skipped GitHub: {error}", file=sys.stderr)
+        issues, pulls, github_refreshed = [], [], None
+
     with connection.transaction(), connection.cursor() as cursor:
+        cursor.executemany(UPSERT_ISSUE, issues)
+        cursor.executemany(UPSERT_PULL, pulls)
         cursor.executemany(UPSERT_AGENT, list(agents.values()))
         cursor.executemany(UPSERT_SESSION, [_session_record(s) for s in sessions])
         cursor.executemany(
@@ -317,17 +428,27 @@ def run(
             UPSERT_COST, [(*key, *values) for key, values in cost.items()]
         )
         cursor.execute(
-            "INSERT INTO dashboard.ingest_run "
-            "(window_start, window_end, usage_refreshed_at, cost_refreshed_at) "
-            "VALUES (%s, %s, %s, %s)",
+            "INSERT INTO dashboard.ingest_run (window_start, window_end, "
+            "usage_refreshed_at, cost_refreshed_at, github_refreshed_at) "
+            "VALUES (%s, %s, %s, %s, %s)",
             (
                 start,
                 end,
                 min(usage_refreshed, default=None),
                 min(cost_refreshed, default=None),
+                github_refreshed,
             ),
         )
-    return IngestResult(start, end, len(usage), len(cost), len(agents), len(sessions))
+    return IngestResult(
+        start,
+        end,
+        len(usage),
+        len(cost),
+        len(agents),
+        len(sessions),
+        len(issues) if github_refreshed else None,
+        len(pulls) if github_refreshed else None,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -339,10 +460,13 @@ def main(argv: list[str] | None = None) -> int:
             "Rows are upserted by bucket and group, so reruns are idempotent, pick "
             "up revised values and never delete history outside the window. "
             "Agents and the sessions they started in the window come from the "
-            "Managed Agents API with a workspace API key. "
+            "Managed Agents API with a workspace API key. Issues and factory pull "
+            f"requests since {EARLIEST:%Y-%m-%d} come from GitHub's public API for "
+            f"{GITHUB_REPOSITORY}; if GitHub cannot be reached the rest still loads. "
             "Needs DATABASE_URL, ANTHROPIC_ADMIN_KEY and ANTHROPIC_API_KEY; "
             "FACTORY_WORKSPACE_ID overrides the analytics workspace "
-            f"(default {DEFAULT_WORKSPACE_ID})."
+            f"(default {DEFAULT_WORKSPACE_ID}), and GITHUB_TOKEN, if set, raises "
+            "GitHub's rate limit."
         ),
         epilog="Example: ANTHROPIC_ADMIN_KEY=sk-ant-admin... ANTHROPIC_API_KEY=sk-ant-api... DATABASE_URL=postgresql:///dashboard uv run --project v2 python -m dashboard.ingest --days 45",
     )
@@ -372,6 +496,7 @@ def main(argv: list[str] | None = None) -> int:
                 HttpAnalyticsClient(key),
                 connection,
                 agents_client=managed_agents_client(api_key),
+                github=http_api(os.environ.get("GITHUB_TOKEN", "")),
                 now=datetime.now(UTC),
                 days=args.days,
                 workspace_id=workspace,
@@ -381,7 +506,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(
         f"ingested {result.usage_rows} usage rows, {result.cost_rows} cost rows, "
-        f"{result.agents} agents and {result.sessions} sessions "
+        f"{result.agents} agents, {result.sessions} sessions, "
+        f"{result.issues} issues and {result.pulls} factory pull requests "
         f"for {result.window_start:%Y-%m-%d} to {result.window_end:%Y-%m-%d %H:%M} UTC"
     )
     return 0

@@ -139,3 +139,31 @@ def test_readme_leads_with_the_factory() -> None:
         ".github/scripts/verify.sh",
     ):
         assert f"]({path})" in readme, f"Link {path} from the factory section."
+
+
+def test_scheduled_factory_lanes_are_on_the_readme_and_dashboard() -> None:
+    """A factory workflow that runs on its own is shown where people look for it."""
+    from dashboard.report import LANES
+
+    readme = (REPO_ROOT / "README.md").read_text()
+    section = readme.split("\n## What runs without me\n", 1)[1].split("\n## ", 1)[0]
+    sources = {lane.source for lane in LANES.values()}
+    for path in sorted((REPO_ROOT / ".github/workflows").glob("factory-*.yml")):
+        triggers = yaml.safe_load(path.read_text())[True]
+        if "schedule" not in triggers:
+            continue
+        workflow = f".github/workflows/{path.name}"
+        assert f"]({workflow})" in section, (
+            f"{workflow} runs on a schedule: add a bullet linking it under "
+            "'What runs without me' in README.md."
+        )
+        assert workflow in sources, (
+            f"{workflow} runs on a schedule: add a Lane whose source is it to "
+            "LANES in dashboard/report.py, and a title prefix to PREFIXES if its "
+            "issues have one."
+        )
+    for source in sources - {""}:
+        assert (REPO_ROOT / source).exists(), (
+            f"LANES in dashboard/report.py names {source}, which no longer exists: "
+            "remove or update that lane and its README bullet."
+        )

@@ -1,0 +1,1822 @@
+{
+ "issues": [
+  {
+   "number": 700,
+   "title": "Factory fixture issue 700",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-23T08:50:00Z",
+   "updated_at": "2026-10-24T10:36:00Z",
+   "closed_at": "2026-10-24T10:36:00Z"
+  },
+  {
+   "number": 701,
+   "title": "Factory fixture issue 701",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-23T11:17:00Z",
+   "updated_at": "2026-10-23T19:35:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 702,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-23T08:14:00Z",
+   "updated_at": "2026-10-23T11:39:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 703,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-23T14:32:00Z",
+   "updated_at": "2026-10-23T16:44:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 704,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-24T10:04:00Z",
+   "updated_at": "2026-10-25T12:25:00Z",
+   "closed_at": "2026-10-25T12:25:00Z"
+  },
+  {
+   "number": 705,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-24T16:58:00Z",
+   "updated_at": "2026-10-25T12:52:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 706,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-25T17:59:00Z",
+   "updated_at": "2026-10-27T05:43:00Z",
+   "closed_at": "2026-10-27T05:43:00Z"
+  },
+  {
+   "number": 707,
+   "title": "Factory fixture issue 707",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-26T06:36:00Z",
+   "updated_at": "2026-10-26T17:21:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 708,
+   "title": "Factory fixture issue 708",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-26T08:14:00Z",
+   "updated_at": "2026-10-26T10:38:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 709,
+   "title": "Factory fixture issue 709",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-26T11:17:00Z",
+   "updated_at": "2026-10-26T14:42:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 710,
+   "title": "Factory fixture issue 710",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-27T06:36:00Z",
+   "updated_at": "2026-10-28T05:55:00Z",
+   "closed_at": "2026-10-28T05:55:00Z"
+  },
+  {
+   "number": 711,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-27T08:38:00Z",
+   "updated_at": "2026-10-28T16:17:00Z",
+   "closed_at": "2026-10-28T16:17:00Z"
+  },
+  {
+   "number": 712,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-27T07:13:00Z",
+   "updated_at": "2026-10-27T19:59:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 713,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-27T06:00:00Z",
+   "updated_at": "2026-10-28T19:23:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 714,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-28T14:44:00Z",
+   "updated_at": "2026-10-29T14:03:00Z",
+   "closed_at": "2026-10-29T14:03:00Z"
+  },
+  {
+   "number": 715,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-28T12:18:00Z",
+   "updated_at": "2026-10-28T16:56:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 716,
+   "title": "Factory fixture issue 716",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-28T13:31:00Z",
+   "updated_at": "2026-10-28T17:57:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 717,
+   "title": "Factory fixture issue 717",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-28T11:53:00Z",
+   "updated_at": "2026-10-29T19:47:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 718,
+   "title": "Factory fixture issue 718",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-29T08:38:00Z",
+   "updated_at": "2026-10-30T10:11:00Z",
+   "closed_at": "2026-10-30T10:11:00Z"
+  },
+  {
+   "number": 719,
+   "title": "Factory fixture issue 719",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-29T14:08:00Z",
+   "updated_at": "2026-10-30T14:52:00Z",
+   "closed_at": "2026-10-30T14:52:00Z"
+  },
+  {
+   "number": 720,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-29T13:31:00Z",
+   "updated_at": "2026-10-29T17:21:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 721,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-29T12:06:00Z",
+   "updated_at": "2026-10-30T19:35:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 722,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-30T06:36:00Z",
+   "updated_at": "2026-10-31T14:52:00Z",
+   "closed_at": "2026-10-31T14:52:00Z"
+  },
+  {
+   "number": 723,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-30T08:14:00Z",
+   "updated_at": "2026-10-31T10:36:00Z",
+   "closed_at": "2026-10-31T10:36:00Z"
+  },
+  {
+   "number": 724,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-10-30T07:49:00Z",
+   "updated_at": "2026-10-30T10:14:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 725,
+   "title": "Factory fixture issue 725",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-10-31T14:44:00Z",
+   "updated_at": "2026-10-31T19:11:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 726,
+   "title": "Factory fixture issue 726",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-01T13:07:00Z",
+   "updated_at": "2026-11-02T13:14:00Z",
+   "closed_at": "2026-11-02T13:14:00Z"
+  },
+  {
+   "number": 727,
+   "title": "Factory fixture issue 727",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-01T07:37:00Z",
+   "updated_at": "2026-11-01T19:11:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 728,
+   "title": "Factory fixture issue 728",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-02T08:50:00Z",
+   "updated_at": "2026-11-02T12:52:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 729,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-02T11:17:00Z",
+   "updated_at": "2026-11-02T15:07:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 730,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-02T08:50:00Z",
+   "updated_at": "2026-11-02T15:19:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 731,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-03T06:00:00Z",
+   "updated_at": "2026-11-04T08:34:00Z",
+   "closed_at": "2026-11-04T08:34:00Z"
+  },
+  {
+   "number": 732,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-03T08:38:00Z",
+   "updated_at": "2026-11-04T12:25:00Z",
+   "closed_at": "2026-11-04T12:25:00Z"
+  },
+  {
+   "number": 733,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-03T15:45:00Z",
+   "updated_at": "2026-11-03T19:59:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 734,
+   "title": "Factory fixture issue 734",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-04T11:17:00Z",
+   "updated_at": "2026-11-04T14:42:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 735,
+   "title": "Factory fixture issue 735",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-04T11:53:00Z",
+   "updated_at": "2026-11-04T19:59:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 736,
+   "title": "Factory fixture issue 736",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-04T07:25:00Z",
+   "updated_at": "2026-11-04T18:22:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 737,
+   "title": "Factory fixture issue 737",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-04T09:51:00Z",
+   "updated_at": "2026-11-04T13:17:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 738,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-04T15:09:00Z",
+   "updated_at": "2026-11-05T18:34:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 739,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-05T06:36:00Z",
+   "updated_at": "2026-11-06T12:50:00Z",
+   "closed_at": "2026-11-06T12:50:00Z"
+  },
+  {
+   "number": 740,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-05T12:42:00Z",
+   "updated_at": "2026-11-06T12:50:00Z",
+   "closed_at": "2026-11-06T12:50:00Z"
+  },
+  {
+   "number": 741,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-05T07:37:00Z",
+   "updated_at": "2026-11-05T10:50:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 742,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-06T06:48:00Z",
+   "updated_at": "2026-11-07T07:45:00Z",
+   "closed_at": "2026-11-07T07:45:00Z"
+  },
+  {
+   "number": 743,
+   "title": "Factory fixture issue 743",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-06T07:25:00Z",
+   "updated_at": "2026-11-06T18:34:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 744,
+   "title": "Factory fixture issue 744",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-06T11:53:00Z",
+   "updated_at": "2026-11-06T19:59:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 745,
+   "title": "Factory fixture issue 745",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-06T13:55:00Z",
+   "updated_at": "2026-11-06T17:45:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 746,
+   "title": "Factory fixture issue 746",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-06T11:41:00Z",
+   "updated_at": "2026-11-07T08:36:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 747,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-07T06:24:00Z",
+   "updated_at": "2026-11-08T10:23:00Z",
+   "closed_at": "2026-11-08T10:23:00Z"
+  },
+  {
+   "number": 748,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-07T07:13:00Z",
+   "updated_at": "2026-11-08T17:57:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 749,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-08T09:27:00Z",
+   "updated_at": "2026-11-08T17:57:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 750,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-08T16:34:00Z",
+   "updated_at": "2026-11-09T17:45:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 751,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-09T15:09:00Z",
+   "updated_at": "2026-11-09T18:34:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 752,
+   "title": "Factory fixture issue 752",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-09T08:50:00Z",
+   "updated_at": "2026-11-09T19:11:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 753,
+   "title": "Factory fixture issue 753",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-10T07:25:00Z",
+   "updated_at": "2026-11-11T12:01:00Z",
+   "closed_at": "2026-11-11T12:01:00Z"
+  },
+  {
+   "number": 754,
+   "title": "Factory fixture issue 754",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-10T07:01:00Z",
+   "updated_at": "2026-11-10T18:58:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 755,
+   "title": "Factory fixture issue 755",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-10T10:04:00Z",
+   "updated_at": "2026-11-10T14:30:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 756,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-11T15:33:00Z",
+   "updated_at": "2026-11-11T17:57:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 757,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-11T12:30:00Z",
+   "updated_at": "2026-11-12T12:01:00Z",
+   "closed_at": "2026-11-12T12:01:00Z"
+  },
+  {
+   "number": 758,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-11T08:26:00Z",
+   "updated_at": "2026-11-12T07:20:00Z",
+   "closed_at": "2026-11-12T07:20:00Z"
+  },
+  {
+   "number": 759,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-11T16:34:00Z",
+   "updated_at": "2026-11-13T07:20:00Z",
+   "closed_at": "2026-11-13T07:20:00Z"
+  },
+  {
+   "number": 760,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-12T15:21:00Z",
+   "updated_at": "2026-11-12T18:58:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 761,
+   "title": "Factory fixture issue 761",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-12T07:01:00Z",
+   "updated_at": "2026-11-12T15:07:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 762,
+   "title": "Factory fixture issue 762",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-12T16:22:00Z",
+   "updated_at": "2026-11-13T12:16:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 763,
+   "title": "Factory fixture issue 763",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-13T13:55:00Z",
+   "updated_at": "2026-11-13T16:32:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 764,
+   "title": "Factory fixture issue 764",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-13T16:10:00Z",
+   "updated_at": "2026-11-13T18:10:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 765,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-13T10:40:00Z",
+   "updated_at": "2026-11-14T12:52:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 766,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-14T12:06:00Z",
+   "updated_at": "2026-11-16T19:35:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 767,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-16T10:52:00Z",
+   "updated_at": "2026-11-17T11:12:00Z",
+   "closed_at": "2026-11-17T11:12:00Z"
+  },
+  {
+   "number": 768,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-16T09:39:00Z",
+   "updated_at": "2026-11-16T16:08:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 769,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-16T07:37:00Z",
+   "updated_at": "2026-11-16T12:40:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 770,
+   "title": "Factory fixture issue 770",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-16T11:53:00Z",
+   "updated_at": "2026-11-17T16:20:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 771,
+   "title": "Factory fixture issue 771",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-17T07:01:00Z",
+   "updated_at": "2026-11-18T07:57:00Z",
+   "closed_at": "2026-11-18T07:57:00Z"
+  },
+  {
+   "number": 772,
+   "title": "Factory fixture issue 772",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-17T07:49:00Z",
+   "updated_at": "2026-11-17T19:59:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 773,
+   "title": "Factory fixture issue 773",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-17T11:29:00Z",
+   "updated_at": "2026-11-17T15:43:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 774,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-18T12:30:00Z",
+   "updated_at": "2026-11-19T13:51:00Z",
+   "closed_at": "2026-11-19T13:51:00Z"
+  },
+  {
+   "number": 775,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-18T07:25:00Z",
+   "updated_at": "2026-11-18T19:47:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 776,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-18T17:59:00Z",
+   "updated_at": "2026-11-19T09:25:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 777,
+   "title": "Alarm: factory-dashboard-ingest-errors",
+   "user": {
+    "login": "tollchat-alarms[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-19T07:37:00Z",
+   "updated_at": "2026-11-20T11:49:00Z",
+   "closed_at": "2026-11-20T11:49:00Z"
+  },
+  {
+   "number": 778,
+   "title": "[rates] AAA cost per mile changed",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-19T11:29:00Z",
+   "updated_at": "2026-11-20T11:49:00Z",
+   "closed_at": "2026-11-20T11:49:00Z"
+  },
+  {
+   "number": 779,
+   "title": "Factory fixture issue 779",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-19T06:48:00Z",
+   "updated_at": "2026-11-19T17:57:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 780,
+   "title": "Factory fixture issue 780",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-19T15:09:00Z",
+   "updated_at": "2026-11-21T13:02:00Z",
+   "closed_at": "2026-11-21T13:02:00Z"
+  },
+  {
+   "number": 781,
+   "title": "Factory fixture issue 781",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-20T13:07:00Z",
+   "updated_at": "2026-11-21T16:17:00Z",
+   "closed_at": "2026-11-21T16:17:00Z"
+  },
+  {
+   "number": 782,
+   "title": "Factory fixture issue 782",
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "created_at": "2026-11-20T14:32:00Z",
+   "updated_at": "2026-11-21T13:14:00Z",
+   "closed_at": "2026-11-21T13:14:00Z"
+  },
+  {
+   "number": 783,
+   "title": "[deps] Upgrade dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-20T14:32:00Z",
+   "updated_at": "2026-11-22T06:32:00Z",
+   "closed_at": "2026-11-22T06:32:00Z"
+  },
+  {
+   "number": 784,
+   "title": "[cves] Fix vulnerable dependencies",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-21T13:43:00Z",
+   "updated_at": "2026-11-21T19:23:00Z",
+   "closed_at": null
+  },
+  {
+   "number": 785,
+   "title": "[bug] Pricing lookup times out for Dulles Greenway exits",
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "created_at": "2026-11-22T16:46:00Z",
+   "updated_at": "2026-11-22T18:46:00Z",
+   "closed_at": null
+  }
+ ],
+ "pulls": [
+  {
+   "number": 2000,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-700"
+   },
+   "created_at": "2026-10-23T14:36:00Z",
+   "updated_at": "2026-10-24T10:36:00Z",
+   "merged_at": "2026-10-24T10:36:00Z",
+   "closed_at": "2026-10-24T10:36:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2001,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-701"
+   },
+   "created_at": "2026-10-23T20:05:00Z",
+   "updated_at": "2026-10-24T00:05:00Z",
+   "merged_at": null,
+   "closed_at": "2026-10-24T00:05:00Z",
+   "merged_by": null
+  },
+  {
+   "number": 2004,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-704"
+   },
+   "created_at": "2026-10-24T16:25:00Z",
+   "updated_at": "2026-10-25T12:25:00Z",
+   "merged_at": "2026-10-25T12:25:00Z",
+   "closed_at": "2026-10-25T12:25:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2006,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-706"
+   },
+   "created_at": "2026-10-26T09:43:00Z",
+   "updated_at": "2026-10-27T05:43:00Z",
+   "merged_at": "2026-10-27T05:43:00Z",
+   "closed_at": "2026-10-27T05:43:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2007,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-707"
+   },
+   "created_at": "2026-10-26T17:51:00Z",
+   "updated_at": "2026-10-26T17:51:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2010,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-710"
+   },
+   "created_at": "2026-10-27T09:55:00Z",
+   "updated_at": "2026-10-28T05:55:00Z",
+   "merged_at": "2026-10-28T05:55:00Z",
+   "closed_at": "2026-10-28T05:55:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2011,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-711"
+   },
+   "created_at": "2026-10-27T20:17:00Z",
+   "updated_at": "2026-10-28T16:17:00Z",
+   "merged_at": "2026-10-28T16:17:00Z",
+   "closed_at": "2026-10-28T16:17:00Z",
+   "merged_by": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   }
+  },
+  {
+   "number": 2014,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-714"
+   },
+   "created_at": "2026-10-28T18:03:00Z",
+   "updated_at": "2026-10-29T14:03:00Z",
+   "merged_at": "2026-10-29T14:03:00Z",
+   "closed_at": "2026-10-29T14:03:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2017,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-717"
+   },
+   "created_at": "2026-10-29T20:17:00Z",
+   "updated_at": "2026-10-30T00:17:00Z",
+   "merged_at": null,
+   "closed_at": "2026-10-30T00:17:00Z",
+   "merged_by": null
+  },
+  {
+   "number": 2018,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-718"
+   },
+   "created_at": "2026-10-29T14:11:00Z",
+   "updated_at": "2026-10-30T10:11:00Z",
+   "merged_at": "2026-10-30T10:11:00Z",
+   "closed_at": "2026-10-30T10:11:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2019,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-719"
+   },
+   "created_at": "2026-10-29T18:52:00Z",
+   "updated_at": "2026-10-30T14:52:00Z",
+   "merged_at": "2026-10-30T14:52:00Z",
+   "closed_at": "2026-10-30T14:52:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2021,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-721"
+   },
+   "created_at": "2026-10-30T20:05:00Z",
+   "updated_at": "2026-10-31T00:05:00Z",
+   "merged_at": null,
+   "closed_at": "2026-10-31T00:05:00Z",
+   "merged_by": null
+  },
+  {
+   "number": 2022,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-722"
+   },
+   "created_at": "2026-10-30T18:52:00Z",
+   "updated_at": "2026-10-31T14:52:00Z",
+   "merged_at": "2026-10-31T14:52:00Z",
+   "closed_at": "2026-10-31T14:52:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2023,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-723"
+   },
+   "created_at": "2026-10-30T14:36:00Z",
+   "updated_at": "2026-10-31T10:36:00Z",
+   "merged_at": "2026-10-31T10:36:00Z",
+   "closed_at": "2026-10-31T10:36:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2025,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-725"
+   },
+   "created_at": "2026-10-31T19:41:00Z",
+   "updated_at": "2026-10-31T23:41:00Z",
+   "merged_at": null,
+   "closed_at": "2026-10-31T23:41:00Z",
+   "merged_by": null
+  },
+  {
+   "number": 2026,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-726"
+   },
+   "created_at": "2026-11-01T17:14:00Z",
+   "updated_at": "2026-11-02T13:14:00Z",
+   "merged_at": "2026-11-02T13:14:00Z",
+   "closed_at": "2026-11-02T13:14:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2028,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-728"
+   },
+   "created_at": "2026-11-02T13:22:00Z",
+   "updated_at": "2026-11-02T13:22:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2031,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-731"
+   },
+   "created_at": "2026-11-03T12:34:00Z",
+   "updated_at": "2026-11-04T08:34:00Z",
+   "merged_at": "2026-11-04T08:34:00Z",
+   "closed_at": "2026-11-04T08:34:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2032,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-732"
+   },
+   "created_at": "2026-11-03T16:25:00Z",
+   "updated_at": "2026-11-04T12:25:00Z",
+   "merged_at": "2026-11-04T12:25:00Z",
+   "closed_at": "2026-11-04T12:25:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2034,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-734"
+   },
+   "created_at": "2026-11-04T15:12:00Z",
+   "updated_at": "2026-11-04T19:12:00Z",
+   "merged_at": null,
+   "closed_at": "2026-11-04T19:12:00Z",
+   "merged_by": null
+  },
+  {
+   "number": 2035,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-735"
+   },
+   "created_at": "2026-11-04T20:29:00Z",
+   "updated_at": "2026-11-05T00:29:00Z",
+   "merged_at": null,
+   "closed_at": "2026-11-05T00:29:00Z",
+   "merged_by": null
+  },
+  {
+   "number": 2038,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-738"
+   },
+   "created_at": "2026-11-05T19:04:00Z",
+   "updated_at": "2026-11-05T19:04:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2039,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-739"
+   },
+   "created_at": "2026-11-05T16:50:00Z",
+   "updated_at": "2026-11-06T12:50:00Z",
+   "merged_at": "2026-11-06T12:50:00Z",
+   "closed_at": "2026-11-06T12:50:00Z",
+   "merged_by": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   }
+  },
+  {
+   "number": 2040,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-740"
+   },
+   "created_at": "2026-11-05T16:50:00Z",
+   "updated_at": "2026-11-06T12:50:00Z",
+   "merged_at": "2026-11-06T12:50:00Z",
+   "closed_at": "2026-11-06T12:50:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2042,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-742"
+   },
+   "created_at": "2026-11-06T11:45:00Z",
+   "updated_at": "2026-11-07T07:45:00Z",
+   "merged_at": "2026-11-07T07:45:00Z",
+   "closed_at": "2026-11-07T07:45:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2043,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-743"
+   },
+   "created_at": "2026-11-06T19:04:00Z",
+   "updated_at": "2026-11-06T19:04:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2044,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-744"
+   },
+   "created_at": "2026-11-06T20:29:00Z",
+   "updated_at": "2026-11-07T00:29:00Z",
+   "merged_at": null,
+   "closed_at": "2026-11-07T00:29:00Z",
+   "merged_by": null
+  },
+  {
+   "number": 2047,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-747"
+   },
+   "created_at": "2026-11-07T14:23:00Z",
+   "updated_at": "2026-11-08T10:23:00Z",
+   "merged_at": "2026-11-08T10:23:00Z",
+   "closed_at": "2026-11-08T10:23:00Z",
+   "merged_by": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   }
+  },
+  {
+   "number": 2048,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-748"
+   },
+   "created_at": "2026-11-08T18:27:00Z",
+   "updated_at": "2026-11-08T18:27:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2049,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-749"
+   },
+   "created_at": "2026-11-08T18:27:00Z",
+   "updated_at": "2026-11-08T18:27:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2050,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-750"
+   },
+   "created_at": "2026-11-09T18:15:00Z",
+   "updated_at": "2026-11-09T18:15:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2051,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-751"
+   },
+   "created_at": "2026-11-09T19:04:00Z",
+   "updated_at": "2026-11-09T19:04:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2053,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-753"
+   },
+   "created_at": "2026-11-10T16:01:00Z",
+   "updated_at": "2026-11-11T12:01:00Z",
+   "merged_at": "2026-11-11T12:01:00Z",
+   "closed_at": "2026-11-11T12:01:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2056,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-756"
+   },
+   "created_at": "2026-11-11T18:27:00Z",
+   "updated_at": "2026-11-11T18:27:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2057,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-757"
+   },
+   "created_at": "2026-11-11T16:01:00Z",
+   "updated_at": "2026-11-12T12:01:00Z",
+   "merged_at": "2026-11-12T12:01:00Z",
+   "closed_at": "2026-11-12T12:01:00Z",
+   "merged_by": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   }
+  },
+  {
+   "number": 2058,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-758"
+   },
+   "created_at": "2026-11-11T11:20:00Z",
+   "updated_at": "2026-11-12T07:20:00Z",
+   "merged_at": "2026-11-12T07:20:00Z",
+   "closed_at": "2026-11-12T07:20:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2059,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-759"
+   },
+   "created_at": "2026-11-12T11:20:00Z",
+   "updated_at": "2026-11-13T07:20:00Z",
+   "merged_at": "2026-11-13T07:20:00Z",
+   "closed_at": "2026-11-13T07:20:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2060,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-760"
+   },
+   "created_at": "2026-11-12T19:28:00Z",
+   "updated_at": "2026-11-12T19:28:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2062,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-762"
+   },
+   "created_at": "2026-11-13T12:46:00Z",
+   "updated_at": "2026-11-13T12:46:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2065,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-765"
+   },
+   "created_at": "2026-11-14T13:22:00Z",
+   "updated_at": "2026-11-14T13:22:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 2066,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-766"
+   },
+   "created_at": "2026-11-16T20:05:00Z",
+   "updated_at": "2026-11-17T00:05:00Z",
+   "merged_at": null,
+   "closed_at": "2026-11-17T00:05:00Z",
+   "merged_by": null
+  },
+  {
+   "number": 2067,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-767"
+   },
+   "created_at": "2026-11-16T15:12:00Z",
+   "updated_at": "2026-11-17T11:12:00Z",
+   "merged_at": "2026-11-17T11:12:00Z",
+   "closed_at": "2026-11-17T11:12:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2071,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-771"
+   },
+   "created_at": "2026-11-17T11:57:00Z",
+   "updated_at": "2026-11-18T07:57:00Z",
+   "merged_at": "2026-11-18T07:57:00Z",
+   "closed_at": "2026-11-18T07:57:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2074,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-774"
+   },
+   "created_at": "2026-11-18T17:51:00Z",
+   "updated_at": "2026-11-19T13:51:00Z",
+   "merged_at": "2026-11-19T13:51:00Z",
+   "closed_at": "2026-11-19T13:51:00Z",
+   "merged_by": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   }
+  },
+  {
+   "number": 2077,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-777"
+   },
+   "created_at": "2026-11-19T15:49:00Z",
+   "updated_at": "2026-11-20T11:49:00Z",
+   "merged_at": "2026-11-20T11:49:00Z",
+   "closed_at": "2026-11-20T11:49:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2078,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-778"
+   },
+   "created_at": "2026-11-19T15:49:00Z",
+   "updated_at": "2026-11-20T11:49:00Z",
+   "merged_at": "2026-11-20T11:49:00Z",
+   "closed_at": "2026-11-20T11:49:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2080,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-780"
+   },
+   "created_at": "2026-11-20T17:02:00Z",
+   "updated_at": "2026-11-21T13:02:00Z",
+   "merged_at": "2026-11-21T13:02:00Z",
+   "closed_at": "2026-11-21T13:02:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2081,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-781"
+   },
+   "created_at": "2026-11-20T20:17:00Z",
+   "updated_at": "2026-11-21T16:17:00Z",
+   "merged_at": "2026-11-21T16:17:00Z",
+   "closed_at": "2026-11-21T16:17:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2082,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-782"
+   },
+   "created_at": "2026-11-20T17:14:00Z",
+   "updated_at": "2026-11-21T13:14:00Z",
+   "merged_at": "2026-11-21T13:14:00Z",
+   "closed_at": "2026-11-21T13:14:00Z",
+   "merged_by": {
+    "login": "rhprasad0",
+    "type": "User"
+   }
+  },
+  {
+   "number": 2083,
+   "user": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   },
+   "head": {
+    "ref": "factory/issue-783"
+   },
+   "created_at": "2026-11-21T10:32:00Z",
+   "updated_at": "2026-11-22T06:32:00Z",
+   "merged_at": "2026-11-22T06:32:00Z",
+   "closed_at": "2026-11-22T06:32:00Z",
+   "merged_by": {
+    "login": "tollchat-factory[bot]",
+    "type": "Bot"
+   }
+  },
+  {
+   "number": 1999,
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "head": {
+    "ref": "ryan/hand-written"
+   },
+   "created_at": "2026-10-24T09:00:00Z",
+   "updated_at": "2026-10-24T09:00:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  },
+  {
+   "number": 1998,
+   "user": {
+    "login": "rhprasad0",
+    "type": "User"
+   },
+   "head": {
+    "ref": "factory/issue-700"
+   },
+   "created_at": "2026-10-23T15:00:00Z",
+   "updated_at": "2026-10-23T15:00:00Z",
+   "merged_at": null,
+   "closed_at": null,
+   "merged_by": null
+  }
+ ]
+}

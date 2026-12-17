@@ -1,10 +1,13 @@
 # TollChat
 
-**One engineer, an AI software factory, and a human on every decision.** Label a GitHub issue and the factory builds it on a branch in an isolated sandbox, has a separate session review it, and opens a pull request that CI checks. Only I merge. TollChat, a Northern Virginia toll-pricing chat agent, is the production application the factory builds and maintains.
+**One engineer and an AI software factory that finds its own work.** Claude agents read TollChat's error logs, answer its alarms, check published toll rates and scan for vulnerabilities. They file an issue for what they find, build each change test first in an isolated sandbox, have a separate session review it, and open a pull request that CI checks. I merge everything except dependency upgrades and CVE fixes, which the factory merges itself once required CI passes. TollChat, a Northern Virginia toll-pricing chat agent, is the production application the factory builds and maintains.
 
-[How the factory works](#how-the-factory-works) · [Factory controls](#factory-controls) ·
-[Factory plan](v2/plans/FACTORY-PLAN.md) · [TollChat live demo](https://tollchat.ai/) ·
-[Engineering evidence](#engineering-evidence) · [Technical guide](v2/README.md)
+**[Factory dashboard](https://factory.tollchat.ai/)**: every lane's sessions, pull requests, merges and cost, refreshed daily from GitHub and Anthropic.
+
+[How the factory works](#how-the-factory-works) · [What runs without me](#what-runs-without-me) ·
+[Factory controls](#factory-controls) · [Factory dashboard](https://factory.tollchat.ai/) ·
+[TollChat live demo](https://tollchat.ai/) · [Engineering evidence](#engineering-evidence) ·
+[Technical guide](v2/README.md)
 
 ## How the factory works
 
@@ -12,9 +15,36 @@
 2. **Build.** A worker session in a [sandbox](factory/sandbox/) writes an end-to-end test first, confirms it fails for the reported reason, makes the change, runs the checks the sandbox supports, and pushes a branch. [Its definition](factory/agents/worker.md) tells it to choose the likeliest intent where the issue is open and to list each choice as an assumption.
 3. **Grade and review.** A grader reruns the checks in the worker's sandbox against [a rubric](factory/rubrics/worker.md); a branch that misses it stops there. A separate [reviewer session](factory/agents/reviewer.md) that has not seen the worker's reasoning then checks the branch once. The worker fixes the findings it agrees with and rebuts the rest.
 4. **Pull request and CI.** The [dispatcher](factory/dispatch.py) opens the pull request. Required CI, run through one entry point ([`verify.sh`](.github/scripts/verify.sh)), decides whether it can merge. Failing logs go back to the worker as evidence.
-5. **Merge.** I review and merge. The factory never merges, pushes to `main`, or moves tags.
+5. **Merge.** I review and merge, except a `[deps]` or `[cves]` work order the factory filed itself: the [dispatcher](factory/dispatch.py)'s `merges_itself` lets it merge those once required CI passes. The factory never pushes to `main` or moves tags.
 
 [The factory's README](factory/README.md) explains each piece and run with diagrams. Design history is in the [factory plan](v2/plans/FACTORY-PLAN.md) and the earlier [local-runner spec](v2/plans/FACTORY-SPEC.md), which it replaced.
+
+## What runs without me
+
+These lanes find work on their own. The first five file an issue that the same dispatcher builds, so every change still gets a failing test first, a grade, an independent review and required CI.
+
+- **Nightly log triage.** [A workflow](.github/workflows/factory-log-scan.yml) collects the errors TollChat's development deployment logged. A [log-triage agent](factory/agents/log-triage.md), graded by [its rubric](factory/rubrics/log-triage.md), files a `[bug]` issue for each new one, and I label the ones worth building.
+- **Alarm to fix.** When a CloudWatch alarm on the factory dashboard fires, [a Lambda](dashboard/alarm_issues.py) files an issue as its own GitHub App and labels it `factory`, so a build starts without me.
+- **Monthly rate check.** [A workflow](.github/workflows/factory-rate-check.yml) runs one [rate checker](factory/agents/rate-check.md) per publisher against the rates TollChat hardcodes in [`rates.py`](v2/agent_tools/rates.py). When a rate changed it files a `[rates]` issue, a [rate reviewer](factory/agents/rate-review.md) re-reads the publisher in a separate session, and its approval starts the build.
+- **Weekly dependency upgrades.** [A workflow](.github/workflows/factory-deps.yml) files a `[deps]` work order to upgrade the application's dependencies past a short cooldown, majors included; I upgrade the factory's own by hand. The dispatcher merges the result once required CI passes.
+- **Daily CVE fixes.** [A workflow](.github/workflows/factory-cves.yml) runs Trivy against `main`. For a fixable HIGH or CRITICAL vulnerability it files a `[cves]` work order, and the dispatcher merges the fix once required CI, including [the Trivy scan](.github/workflows/trivy.yml), passes.
+- **Factory Sync.** When a merge changes an agent, environment or vault, [a workflow](.github/workflows/factory-sync.yml) applies [`main.tf`](factory/main.tf) so the running agents match `main`.
+
+```mermaid
+flowchart LR
+  mine[Issues I write] --> label([I label])
+  logs[Nightly log triage] -- "[bug] issue" --> label
+  label --> D
+  alarm[CloudWatch alarm] -- "issue, labelled by its app" --> D
+  rates[Monthly rate check] -- "[rates] issue, re-reviewed" --> D
+  deps[Weekly upgrades] -- "[deps] order" --> D
+  cves[Daily Trivy scan] -- "[cves] order" --> D
+  D["Dispatcher: build, grade, review"] --> PR[Pull request and required CI]
+  PR -- "everything else" --> me([I merge])
+  PR -- "[deps] and [cves]" --> auto([Dispatcher merges])
+```
+
+The [factory dashboard](https://factory.tollchat.ai/) counts each lane's sessions, pull requests and merges from GitHub, and its cost from Anthropic.
 
 ## Factory controls
 
@@ -28,9 +58,10 @@ Each row links a claim to its implementation and a way to inspect it. These cont
 | Each role has its own narrow definition | [Worker and reviewer agents](factory/agents/) | Each agent's `tools` in [`main.tf`](factory/main.tf), applied by [Factory Sync](.github/workflows/factory-sync.yml) | The reviewer reports and cannot push. |
 | One dispatcher admits and sequences work | [Dispatcher](factory/dispatch.py) admits only issues that I or the factory's own apps wrote, once I or the alarm app label them, then runs the build, the review, the pull request and the CI rounds | [Dispatcher tests](factory/test_dispatch.py) | One run per issue at a time; a rerun waits until the last run's pull request is closed and its branch deleted. |
 | Every run is visible | The [dispatcher](factory/dispatch.py) reports how each run ended on its issue, linking the worker's and reviewer's sessions and, for a finished run, its cost | [Dispatcher tests](factory/test_dispatch.py) | Each run's rubric result is on the issue; the grader sees the sandbox, not the transcript. |
+| Only dependency and CVE work orders merge without me | The [dispatcher](factory/dispatch.py)'s `merges_itself` merges only an issue the factory's App filed whose title and body are exactly a `[deps]` or `[cves]` order, and only once required CI passes | [Dispatcher tests](factory/test_dispatch.py); the [Trivy scan](.github/workflows/trivy.yml) is a required check | Everything else waits for my review. An upgrade that breaks something CI does not test can reach `main`. |
 | Rules are enforced by checks, not prose | [`CLAUDE.md`](CLAUDE.md) lists each rule beside the check that enforces it; [`verify.sh`](.github/scripts/verify.sh) runs them | [Documentation tests](v2/tests/test_documentation.py) | Judgment calls that no check covers go to me. |
 
-**Limits.** A human approves every merge. Review by another model session is a second opinion, not a proof. Checks that need AWS or the deployed app run only in CI.
+**Limits.** I approve every merge except dependency and CVE work orders, which required CI alone gates. Review by another model session is a second opinion, not a proof. Checks that need AWS or the deployed app run only in CI.
 
 ## The product: TollChat
 
@@ -121,6 +152,7 @@ records past experiments, results, costs, and decisions.
 
 ## Reproduce and inspect
 
+- See what the factory built, merged and spent on the [factory dashboard](https://factory.tollchat.ai/).
 - [Run the local agent](v2/README.md#local-agent-console) or try the [deployed application](https://tollchat.ai/).
 - Inspect [daily AWS and OpenAI billing](https://tollchat.ai/cost-dashboard) in the cost dashboard; per-answer cost is not yet measured.
 - [Build and validate](v2/README.md#verify-the-build), including disposable database checks.
@@ -129,6 +161,7 @@ records past experiments, results, costs, and decisions.
 | Area | Contents |
 | --- | --- |
 | [`factory/`](factory/) and [`.github/scripts/`](.github/scripts/) | The software factory: dispatcher, guard, agent definitions, sandbox, and CI entry point |
+| [`dashboard/`](dashboard/) | The public factory dashboard: daily ingest from Anthropic and GitHub, and the page |
 | [`v2/agent/`](v2/agent/) and [`v2/agent_tools/`](v2/agent_tools/) | Agent, frontend, versioned prompt/tool contracts, and deterministic tools |
 | [`v2/db/`](v2/db/), [`v2/oracle/`](v2/oracle/), and [`v2/lambdas/`](v2/lambdas/) | Database, migrations, source mappings, data ingestion, and chat proxy |
 | [`v2/tests/`](v2/tests/) and [`v2/journal/`](v2/journal/) | Executable checks and recorded experiments |

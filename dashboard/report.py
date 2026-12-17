@@ -7,6 +7,7 @@ from decimal import Decimal
 import psycopg
 
 from dashboard.agents import OTHER, SLOTS, labeller
+from dashboard.alarm_issues import ALARM_PREFIX
 
 SINCE = date(2026, 1, 1)
 RANGES = {"30d": "Last 30 days", "all": "All data since 2026-01-01"}
@@ -15,6 +16,113 @@ ACTIVITY = 25
 ZERO = Decimal(0)
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 OUTCOME = "coalesce(nullif(outcome, ''), status)"
+
+
+@dataclass(frozen=True)
+class Lane:
+    name: str
+    description: str
+    source: str
+
+
+LANES = {
+    "issue": Lane(
+        "Labelled issues",
+        "Ryan labels an issue; a worker writes a failing test, builds the change, is graded, then an independent reviewer checks it before a pull request.",
+        ".github/workflows/factory-dispatch.yml",
+    ),
+    "bug": Lane(
+        "Log triage",
+        "Each night, reads the errors TollChat's development deployment logged and files a [bug] issue for each new one.",
+        ".github/workflows/factory-log-scan.yml",
+    ),
+    "alarm": Lane(
+        "Alarms",
+        "A CloudWatch alarm on this dashboard files an issue, and the factory starts on it without waiting for Ryan.",
+        "dashboard/alarm_issues.py",
+    ),
+    "rates": Lane(
+        "Rate check",
+        "Each month, agents check published toll and mileage rates; a second agent re-reads the source before the change is built.",
+        ".github/workflows/factory-rate-check.yml",
+    ),
+    "deps": Lane(
+        "Dependencies",
+        "Each week, upgrades the application's dependencies past a short cooldown; the factory merges once required CI passes.",
+        ".github/workflows/factory-deps.yml",
+    ),
+    "cves": Lane(
+        "Vulnerabilities",
+        "Each day, Trivy scans for fixable HIGH and CRITICAL CVEs; the factory fixes them and merges once the scan passes.",
+        ".github/workflows/factory-cves.yml",
+    ),
+    "other": Lane(
+        "Other",
+        "Sessions outside these lanes, such as withdrawn issues and agents that are not part of the factory.",
+        "",
+    ),
+}
+PREFIXES = {
+    "[deps] ": "deps",
+    "[cves] ": "cves",
+    "[rates] ": "rates",
+    "[bug] ": "bug",
+    ALARM_PREFIX: "alarm",
+}
+
+
+def issue_lane(title: str, bot: bool) -> str:
+    for prefix, lane in PREFIXES.items():
+        if title.startswith(prefix):
+            return lane
+    return "other" if bot else "issue"
+
+
+def session_issues(metadata: dict[str, str]) -> list[str]:
+    return [
+        number
+        for number in (metadata.get("issue") or metadata.get("issues") or "").split(",")
+        if number.isdigit()
+    ]
+
+
+def session_lane(metadata: dict[str, str], lanes: dict[int, str]) -> str:
+    role = metadata.get("role") or ""
+    if role.startswith("rate"):
+        return "rates"
+    if role.startswith("log"):
+        return "bug"
+    numbers = session_issues(metadata)
+    for number in numbers:
+        if int(number) in lanes:
+            return lanes[int(number)]
+    return "issue" if numbers else "other"
+
+
+@dataclass(frozen=True)
+class LaneSummary:
+    key: str
+    lane: Lane
+    sessions: int
+    cents: Decimal
+    last_active: date | None
+    pulls: int
+    merged: int
+
+
+@dataclass(frozen=True)
+class Results:
+    pulls: int
+    merged: int
+    merged_by_factory: int
+    filed_by_factory: int
+    issue_to_pull_seconds: float | None
+
+
+@dataclass(frozen=True)
+class PullLink:
+    number: int
+    state: str
 
 
 @dataclass(frozen=True)
@@ -37,6 +145,7 @@ class Activity:
     outcome: str
     cents: Decimal | None
     seconds: float | None
+    pull: PullLink | None
 
 
 @dataclass(frozen=True)
@@ -74,6 +183,9 @@ class Report:
     agent_summaries: list[AgentSummary]
     activity: list[Activity]
     refreshed_at: datetime | None
+    lanes: list[LaneSummary]
+    results: Results
+    github_refreshed_at: datetime | None
 
     @property
     def total_cents(self) -> Decimal:
@@ -245,22 +357,91 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
             span,
         )
     ]
+    issues = {
+        number: (lane, bot, created)
+        for number, title, bot, created in connection.execute(
+            "SELECT number, title, bot, created_at FROM dashboard.github_issue"
+        )
+        for lane in [issue_lane(title, bot)]
+    }
+    lane_of = {number: lane for number, (lane, _, _) in issues.items()}
+    latest_pull: dict[int, PullLink] = {}
+    for number, issue, merged, closed in connection.execute(
+        "SELECT number, issue, merged_at, closed_at FROM dashboard.github_pull "
+        "ORDER BY number"
+    ):
+        latest_pull[issue] = PullLink(
+            number, "merged" if merged else "closed" if closed else "open"
+        )
+
+    lane_sessions: dict[str, int] = defaultdict(int)
+    lane_cents: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    lane_last: dict[str, date] = {}
+    for created, metadata, cents in connection.execute(
+        "SELECT created_at, metadata, list_cost_cents FROM dashboard.session "
+        "WHERE created_at >= %s AND created_at < %s",
+        span,
+    ):
+        lane = session_lane(metadata, lane_of)
+        lane_sessions[lane] += 1
+        lane_cents[lane] += cents or ZERO
+        lane_last[lane] = max(
+            created.astimezone(UTC).date(), lane_last.get(lane, first)
+        )
+
+    lane_pulls: dict[str, int] = defaultdict(int)
+    lane_merged: dict[str, int] = defaultdict(int)
+    merged_by_factory = 0
+    waits: list[Decimal] = []
+    for issue, created, merged, by_bot in connection.execute(
+        "SELECT issue, created_at, merged_at, merged_by_bot FROM dashboard.github_pull "
+        "WHERE (created_at >= %s AND created_at < %s) "
+        "OR (merged_at >= %s AND merged_at < %s)",
+        (*span, *span),
+    ):
+        lane = lane_of.get(issue, "issue")
+        if start <= created < end:
+            lane_pulls[lane] += 1
+            if issue in issues:
+                waits.append(Decimal((created - issues[issue][2]).total_seconds()))
+        if merged and start <= merged < end:
+            lane_merged[lane] += 1
+            merged_by_factory += bool(by_bot)
+    lanes = [
+        LaneSummary(
+            key,
+            lane,
+            lane_sessions[key],
+            lane_cents[key],
+            lane_last.get(key),
+            lane_pulls[key],
+            lane_merged[key],
+        )
+        for key, lane in LANES.items()
+        if key != "other" or lane_sessions[key] or lane_pulls[key]
+    ]
+    results = Results(
+        sum(lane_pulls.values()),
+        sum(lane_merged.values()),
+        merged_by_factory,
+        sum(1 for _, bot, created in issues.values() if bot and start <= created < end),
+        float(percentile(waits, Decimal("0.5"))) if waits else None,
+    )
+
     activity = [
         Activity(
             created.astimezone(UTC).date(),
             name,
             title,
             repo if REPOSITORY.fullmatch(repo) else "",
-            [
-                number
-                for number in (
-                    metadata.get("issue") or metadata.get("issues") or ""
-                ).split(",")
-                if number.isdigit()
-            ],
+            numbers,
             outcome,
             cents,
             seconds,
+            next(
+                (latest_pull[int(n)] for n in numbers if int(n) in latest_pull),
+                None,
+            ),
         )
         for created, name, title, repo, metadata, outcome, cents, seconds in connection.execute(
             f"SELECT s.created_at, coalesce(a.name, s.agent_id), s.title, "
@@ -271,11 +452,15 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
             "ORDER BY s.created_at DESC, s.session_id LIMIT %s",
             (*span, ACTIVITY),
         )
+        for numbers in [session_issues(metadata)]
     ]
 
     refreshed = connection.execute(
         "SELECT least(usage_refreshed_at, cost_refreshed_at) FROM dashboard.ingest_run "
         "ORDER BY run_id DESC LIMIT 1"
+    ).fetchone()
+    github_refreshed = connection.execute(
+        "SELECT max(github_refreshed_at) FROM dashboard.ingest_run"
     ).fetchone()
 
     present = set(cents_by_agent) | set(tokens_by_agent)
@@ -307,4 +492,7 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
         agent_summaries=agent_summaries,
         activity=activity,
         refreshed_at=refreshed[0] if refreshed else None,
+        lanes=lanes,
+        results=results,
+        github_refreshed_at=github_refreshed[0] if github_refreshed else None,
     )

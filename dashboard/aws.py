@@ -7,6 +7,7 @@ import boto3
 import psycopg
 
 from dashboard import ingest, migrate, web
+from dashboard.alarm_issues import http_api
 from dashboard.analytics import (
     DEFAULT_WORKSPACE_ID,
     HttpAnalyticsClient,
@@ -33,7 +34,7 @@ def connect(user: str) -> psycopg.Connection:
     )
 
 
-def ingest_handler(event: object, context: object) -> dict[str, int]:
+def ingest_handler(event: object, context: object) -> dict[str, int | None]:
     ssm = cast(Any, boto3.client("ssm"))  # pyright: ignore[reportUnknownMemberType]
     key, api_key = (
         ssm.get_parameter(Name=os.environ[name], WithDecryption=True)["Parameter"][
@@ -47,6 +48,7 @@ def ingest_handler(event: object, context: object) -> dict[str, int]:
             HttpAnalyticsClient(key),
             connection,
             agents_client=managed_agents_client(api_key),
+            github=http_api(""),
             now=datetime.now(UTC),
             workspace_id=os.environ.get("FACTORY_WORKSPACE_ID") or DEFAULT_WORKSPACE_ID,
         )
@@ -55,6 +57,8 @@ def ingest_handler(event: object, context: object) -> dict[str, int]:
         "cost_rows": result.cost_rows,
         "agents": result.agents,
         "sessions": result.sessions,
+        "issues": result.issues,
+        "pulls": result.pulls,
     }
     print(f"ingested {counts}")
     return counts
