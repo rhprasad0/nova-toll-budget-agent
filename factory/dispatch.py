@@ -27,13 +27,13 @@ it files an issue as the factory App, and a rate reviewer in a separate session
 re-checks the figures, sending findings back to the checker up to three times. The
 reviewer's approval is written to the step outputs, and the workflow, not the
 factory App, starts the build: GITHUB_TOKEN dispatches factory-dispatch.yml, and
-admission takes `github-actions[bot]` as a requester only for a `[rates]` or `[deps]`
-issue the factory App wrote.
+admission takes `github-actions[bot]` as a requester only for a `[rates]`, `[deps]`
+or `[cves]` issue the factory App wrote.
 
-`deps` files the weekly `[deps]` work order as the factory App and fails while one is
-still open, and the workflow starts its build the way it starts a rate build. Once
-required CI passes on the pull request for that exact work order, the dispatcher
-merges it.
+`deps` and `cves` file the weekly `[deps]` or the daily `[cves]` work order as the
+factory App and fail while one of the same kind is still open, and the workflow starts
+its build the way it starts a rate build. Once required CI passes on the pull request
+for that exact work order, the dispatcher merges it.
 """
 
 import argparse
@@ -217,7 +217,8 @@ RATE_SOURCES = {
 }
 RATES_REQUESTER = "github-actions[bot]"
 DEPS_PREFIX = "[deps] "
-WORKFLOW_PREFIXES = ("[rates] ", DEPS_PREFIX)
+CVES_PREFIX = "[cves] "
+WORKFLOW_PREFIXES = ("[rates] ", DEPS_PREFIX, CVES_PREFIX)
 DEPS_TITLE = f"{DEPS_PREFIX}Upgrade dependencies"
 DEPS_BODY = """## Change
 
@@ -250,6 +251,38 @@ in `v2/package.json` that must match its browsers, and \
 `v2/scripts/loader-requirements.in`, whose `loader.zip` is shared between release \
 slots and needs a reviewed compatibility baseline. Ryan updates those by hand.
 """
+CVES_TITLE = f"{CVES_PREFIX}Fix vulnerable dependencies"
+CVES_BODY = """## Change
+
+Trivy, run by `.github/workflows/factory-cves.yml`, found a HIGH or CRITICAL \
+vulnerability with a fixed release in a dependency on `main`. Move each vulnerable \
+package, direct or transitive, to the lowest release that fixes it, with no 7-day \
+cooldown, and fix whatever the move breaks. Upgrade nothing else.
+
+- `v2/package-lock.json` and `v2/lambdas/chat_proxy/package-lock.json`: \
+`npm audit --audit-level=high` in each directory names them. Use \
+`npm update <package> --ignore-scripts` when its parent's range admits the fix; \
+otherwise raise the parent in `package.json`, or add an `overrides` entry when no \
+parent release admits it.
+- `v2/uv.lock`: in `v2/`, `uv export --frozen --no-hashes --all-groups \
+--no-emit-project -o /tmp/requirements.txt`, then \
+`uvx pip-audit==2.10.1 --no-deps --disable-pip -r /tmp/requirements.txt` names them. \
+Use `uv lock --upgrade-package <package>==<fixed>`. When the fixed release is under \
+7 days old, add `<package> = false` to `[tool.uv] exclude-newer-package` in \
+`v2/pyproject.toml`, and drop any such entry whose release is now older.
+
+Refresh the release manifest with `python3 v2/scripts/update_release_manifest.py`.
+
+## Done when
+
+The required checks pass, including Trivy's `scan`.
+
+## Needs a human
+
+A vulnerability with no fixed release, or one in a file the `[deps]` order leaves \
+to Ryan. Say which in the pull request.
+"""
+ORDERS = {"deps": (DEPS_TITLE, DEPS_BODY), "cves": (CVES_TITLE, CVES_BODY)}
 CLOSING = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+[\w.-]*/?[\w.-]*#\d+",
     re.IGNORECASE,
@@ -1403,29 +1436,28 @@ def run_rate_check(
         archive(client, session_id)
 
 
-def run_deps(*, github: GitHub, tokens: Tokens, factory_login: str) -> int:
-    author = app_author(factory_login)
+def run_order(kind: str, *, github: GitHub, tokens: Tokens, factory_login: str) -> int:
+    title, body = ORDERS[kind]
     open_orders = [
         found["number"]
-        for found in github.open_issues_by(author)
-        if found["title"].startswith(DEPS_PREFIX)
+        for found in github.open_issues_by(app_author(factory_login))
+        if found["title"] == title
     ]
     if open_orders:
         raise SystemExit(
             f"#{open_orders[0]} is still open, so no work order was filed; "
             "merge or close its pull request and close it."
         )
-    issue = github.create_issue(DEPS_TITLE, DEPS_BODY, tokens.refresh())
+    issue = github.create_issue(title, body, tokens.refresh())
     summarize(f"Filed #{issue}.")
     write_outputs(filed=str(issue))
     return issue
 
 
 def merges_itself(issue: dict[str, Any], factory_login: str) -> bool:
-    return (
-        issue["author"]["login"] == app_author(factory_login)
-        and issue["title"] == DEPS_TITLE
-        and issue["body"].strip() == DEPS_BODY.strip()
+    return issue["author"]["login"] == app_author(factory_login) and any(
+        issue["title"] == title and issue["body"].strip() == body.strip()
+        for title, body in ORDERS.values()
     )
 
 
@@ -1585,7 +1617,8 @@ def main(argv: list[str] | None = None) -> None:
     rate_check.add_argument("--budget-cents", type=int, default=500)
     rate_check.add_argument("--review-budget-cents", type=int, default=300)
     rate_check.add_argument("--minutes", type=int, default=40)
-    commands.add_parser("deps")
+    for kind in ORDERS:
+        commands.add_parser(kind)
     start = commands.add_parser("start")
     start.add_argument("--requested-by", required=True)
     start.add_argument("--budget-cents", type=int, default=1000)
@@ -1640,8 +1673,9 @@ def main(argv: list[str] | None = None) -> None:
             minutes=args.minutes,
             clock=Clock(),
         )
-    elif args.command == "deps":
-        run_deps(
+    elif args.command in ORDERS:
+        run_order(
+            args.command,
             github=github,
             tokens=tokens,
             factory_login=os.environ["FACTORY_GITHUB_LOGIN"],

@@ -1211,6 +1211,12 @@ def test_findings_left_after_every_review_build_nothing(
             True,
         ),
         (OWNER, "[deps] Upgrade dependencies", "github-actions[bot]", False),
+        (
+            "app/tollchat-factory",
+            "[cves] Fix vulnerable dependencies",
+            "github-actions[bot]",
+            True,
+        ),
     ],
 )
 def test_the_workflow_starts_only_rate_issues_the_factory_app_wrote(
@@ -1238,28 +1244,42 @@ def test_start_and_watch_still_need_an_issue(command: list[str]) -> None:
         dispatch.main(["--repo", REPO, *command])
 
 
-def test_deps_files_one_work_order_as_the_app(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("kind", "title", "marker"),
+    [
+        ("deps", "[deps] Upgrade dependencies", "--cooldown 7"),
+        ("cves", "[cves] Fix vulnerable dependencies", "no 7-day"),
+    ],
+)
+def test_an_order_files_one_work_order_as_the_app(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, title: str, marker: str
 ) -> None:
     outputs = tmp_path / "outputs"
     monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
     github = FakeGitHub()
-    github.open_issues = [{"number": 5, "title": "[rates] AAA cost rose"}]
-    assert (
-        dispatch.run_deps(github=github, tokens=FakeTokens(), factory_login=BOT) == 900
+    other = (
+        "[cves] Fix vulnerable dependencies"
+        if kind == "deps"
+        else "[deps] Upgrade dependencies"
     )
-    ((title, body, token),) = github.created
-    assert title == "[deps] Upgrade dependencies" and token == "ghs_app"
-    assert "## Done when" in body and "--cooldown 7" in body
+    github.open_issues = [{"number": 5, "title": other}]
+    assert (
+        dispatch.run_order(kind, github=github, tokens=FakeTokens(), factory_login=BOT)
+        == 900
+    )
+    ((filed, body, token),) = github.created
+    assert filed == title and token == "ghs_app"
+    assert "## Done when" in body and marker in body
     assert github.authors == ["app/tollchat-factory"]
     assert outputs.read_text() == "filed=900\n"
 
 
-def test_deps_fails_while_a_work_order_is_open() -> None:
+@pytest.mark.parametrize("kind", ["deps", "cves"])
+def test_an_order_fails_while_its_work_order_is_open(kind: str) -> None:
     github = FakeGitHub()
-    github.open_issues = [{"number": 5, "title": "[deps] Upgrade dependencies"}]
+    github.open_issues = [{"number": 5, "title": dispatch.ORDERS[kind][0]}]
     with pytest.raises(SystemExit, match="#5 is still open"):
-        dispatch.run_deps(github=github, tokens=FakeTokens(), factory_login=BOT)
+        dispatch.run_order(kind, github=github, tokens=FakeTokens(), factory_login=BOT)
     assert github.created == []
 
 
@@ -1270,9 +1290,12 @@ def test_deps_fails_while_a_work_order_is_open() -> None:
         (OWNER, dispatch.DEPS_TITLE, dispatch.DEPS_BODY, False),
         ("app/tollchat-factory", "[rates] AAA cost rose", dispatch.DEPS_BODY, False),
         ("app/tollchat-factory", dispatch.DEPS_TITLE, "Bump one package.", False),
+        ("app/tollchat-factory", dispatch.CVES_TITLE, dispatch.CVES_BODY, True),
+        (OWNER, dispatch.CVES_TITLE, dispatch.CVES_BODY, False),
+        ("app/tollchat-factory", dispatch.CVES_TITLE, dispatch.DEPS_BODY, False),
     ],
 )
-def test_the_factory_merges_only_its_own_deps_work_order_once_ci_passes(
+def test_the_factory_merges_only_its_own_work_orders_once_ci_passes(
     author: str, title: str, body: str, merged: bool
 ) -> None:
     github = built(checks=[[check("v2-loader", "pending")], PASSING])
