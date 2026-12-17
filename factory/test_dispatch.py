@@ -1108,6 +1108,39 @@ def test_corpus_quarantine_runs_in_the_corpus_sandbox_with_the_documents_as_evid
     assert client.archived == ["sesn_1"]
 
 
+@pytest.mark.parametrize("request_text", ["", "Add the SCC order in PUR-2025-00191."])
+def test_corpus_research_searches_since_the_last_run_and_adds_ryans_request(
+    request_text: str,
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.authored = [filed(30), filed(30)]
+    dispatch.run_filer(
+        client=client,
+        github=github,
+        tokens=FakeTokens(),
+        lock=TRIAGE_LOCK,
+        repo=REPO,
+        role="corpus_research",
+        kickoff=dispatch.corpus_research_kickoff("2026-12-13", request_text),
+        factory_login=BOT,
+        budget_cents=500,
+        minutes=90,
+        clock=FakeClock(),  # type: ignore[arg-type]
+        environment="corpus",
+    )
+    (created,) = client.created
+    assert (created["agent"], created["environment_id"]) == (
+        "toll_corpusresearch",
+        "toll_corpus",
+    )
+    (kickoff,) = created["initial_events"]
+    rubric = (dispatch.FACTORY / "rubrics/corpus-research.md").read_text()
+    assert kickoff["rubric"] == {"type": "text", "content": rubric}
+    assert "since 2026-12-13" in kickoff["description"]
+    assert ("asked for the following" in kickoff["description"]) == bool(request_text)
+    assert request_text in kickoff["description"]
+
+
 def rate_check(
     client: FakeClient, github: FakeGitHub, source: str = "aaa"
 ) -> int | None:

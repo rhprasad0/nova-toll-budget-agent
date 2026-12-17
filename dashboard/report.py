@@ -126,14 +126,19 @@ LANES = {
         ),
     ),
     "corpus": Lane(
-        "Document corpus",
-        "Writes public toll documents and their catalogs into the development data lake, fetching each file itself.",
+        "Document research",
+        "Each week, an agent searches for new or changed public toll documents and writes them and their catalogs into the development data lake, then the silver audit runs.",
         ".github/workflows/factory-corpus.yml",
-        "When Ryan runs it",
+        "Every Monday",
         (
-            ("human", "Ryan runs it with a file of proposed documents"),
-            ("check", "Checks each publisher, file type, size and catalog"),
-            ("bot", "Fetches each document and writes it and its catalog to bronze"),
+            ("when", "Every Monday, or when Ryan runs it with a request"),
+            ("agent", "Searches Exa for documents published since the last run"),
+            ("check", "The writer checks each publisher, file type, size and hash"),
+            (
+                "bot",
+                "Writes new documents and catalogs to bronze and retires replaced ones",
+            ),
+            ("ship", "Starts the silver audit, which quarantines incomplete catalogs"),
         ),
     ),
     "silver": Lane(
