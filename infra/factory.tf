@@ -113,7 +113,7 @@ resource "aws_rolesanywhere_profile" "factory" {
   count            = local.factory_count
   name             = "tollchat-factory"
   enabled          = true
-  role_arns        = [aws_iam_role.factory[0].arn]
+  role_arns        = [aws_iam_role.factory[0].arn, aws_iam_role.corpus_agent[0].arn]
   duration_seconds = 3600
 }
 

@@ -44,3 +44,43 @@ services:
     volumes:
       - ${HOME}/.local/state/factory-sandbox/certs:/home/mitmproxy/.mitmproxy
       - ${HOME}/.local/state/factory-sandbox/flows-write:/state/flows
+
+  proxy-corpus:
+    <<: *proxy
+    ports: ["10.249.0.1:18082:8080"]
+    environment:
+      ALLOWLIST: sandbox-allowlist.txt
+      GITHUB_API_TOKEN: ${GITHUB_API_TOKEN:?}
+      PHOENIX_ENDPOINT: ${PHOENIX_ENDPOINT:?}
+      PHOENIX_API_KEY: ${PHOENIX_API_KEY:?}
+      EXA_API_KEY: ${EXA_API_KEY:?}
+    volumes:
+      - ${HOME}/.local/state/factory-sandbox/certs:/home/mitmproxy/.mitmproxy
+      - ${HOME}/.local/state/factory-sandbox/flows-corpus:/state/flows
+
+  corpus-metadata:
+    image: factory-proxy:dev
+    command:
+      - mitmdump
+      - --set
+      - rawtcp=false
+      - --mode
+      - reverse:http://127.0.0.1:9911@9912
+    ports: ["10.249.0.1:18092:9912"]
+    restart: unless-stopped
+
+  corpus-credentials:
+    image: public.ecr.aws/rolesanywhere/credential-helper:1.8.6-2026.11.04.18.00@sha256:8f366a68499d06097d0ddb78f882298f17997eeb7171fc3f5e59ebc8c58ec46a
+    network_mode: service:corpus-metadata
+    depends_on: [corpus-metadata]
+    user: "1000:1000"
+    command:
+      - serve
+      - --certificate=/certs/factory.pem
+      - --private-key=/certs/factory.key
+      - --trust-anchor-arn=${FACTORY_TRUST_ANCHOR_ARN:?}
+      - --profile-arn=${FACTORY_PROFILE_ARN:?}
+      - --role-arn=arn:aws:iam::903859731897:role/nova-toll-corpus-agent
+    volumes:
+      - ${HOME}/.config/factory/roles-anywhere:/certs:ro
+    restart: unless-stopped

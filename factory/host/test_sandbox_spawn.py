@@ -72,6 +72,8 @@ def test_spawn_runs_one_session_with_its_databases_and_only_work_credentials(
     assert "PHOENIX_API_KEY" not in " ".join(passed)
     assert "AWS_REGION=us-east-1" in passed
     assert not [arg for arg in passed if arg.startswith("AWS_ACCESS_KEY_ID")]
+    assert "AWS_EC2_METADATA_SERVICE_ENDPOINT" in passed
+    assert "NO_PROXY=localhost,127.0.0.1,10.249.0.1" in passed
     assert "DISPOSABLE_DOCKER_NETWORK=container:work-work_1" in passed
     assert "POSTGRES_CONTAINER_ID=work-work_1-postgres" in passed
     removals = [

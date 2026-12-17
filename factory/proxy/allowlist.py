@@ -24,6 +24,8 @@
 - With OPENAI_API_KEY set, requests to api.openai.com lose the client's credential and
   get that key. With ANTHROPIC_API_KEY set, so do requests to api.anthropic.com's
   /v1/messages; its other paths keep the worker's environment key.
+- With EXA_API_KEY set, requests to api.exa.ai lose the client's credential and get
+  that key as an x-api-key header.
 - ALLOWLIST names the allowlist file (default allowlist.txt). An entry followed by
   "GET" allows only GET and HEAD.
 - Run with `--set rawtcp=false`, so traffic that is not HTTP is dropped instead of
@@ -68,6 +70,7 @@ GIT_SERVICES = ("/info/refs", "/git-upload-pack", "/git-receive-pack")
 API_HOST = "api.anthropic.com"
 MESSAGES_PATH = "/v1/messages"
 OPENAI_HOST = "api.openai.com"
+EXA_HOST = "api.exa.ai"
 GITHUB_HOSTS = {"github.com", "api.github.com"}
 PHOENIX_HOST = urlparse(os.environ.get("PHOENIX_ENDPOINT", "")).hostname
 PORT = 443
@@ -199,6 +202,11 @@ def requestheaders(flow: Flow) -> None:
     openai = os.environ.get("OPENAI_API_KEY")
     if req.host == OPENAI_HOST and openai:
         req.headers["authorization"] = f"Bearer {openai}"
+    exa = os.environ.get("EXA_API_KEY")
+    if req.host == EXA_HOST and exa:
+        for header in ("authorization", "x-api-key"):
+            req.headers.pop(header, None)
+        req.headers["x-api-key"] = exa
     anthropic = os.environ.get("ANTHROPIC_API_KEY")
     messages = unquote(req.path.split("?", 1)[0]) == MESSAGES_PATH
     if req.host == API_HOST and messages and anthropic:

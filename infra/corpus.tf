@@ -740,3 +740,61 @@ resource "aws_iam_role_policy" "corpus_silver" {
   role   = aws_iam_role.corpus_silver[0].id
   policy = data.aws_iam_policy_document.corpus_silver[0].json
 }
+
+resource "aws_iam_role" "corpus_agent" {
+  count                = local.corpus_dev_count
+  name                 = "nova-toll-corpus-agent"
+  assume_role_policy   = data.aws_iam_policy_document.factory_assume[0].json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "corpus_agent" {
+  count = local.corpus_dev_count
+  statement {
+    sid       = "ListDocuments"
+    actions   = ["s3:ListBucket", "s3:ListBucketVersions"]
+    resources = [local.corpus_bucket_arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${local.corpus_documents}/*"]
+    }
+  }
+  statement {
+    sid = "WriteDocumentsAndCatalogs"
+    actions = [
+      "s3:GetObject",
+      "s3:GetObjectVersion",
+      "s3:PutObject",
+      "s3:GetObjectAnnotation",
+      "s3:GetObjectVersionAnnotation",
+      "s3:ListObjectAnnotations",
+      "s3:ListObjectVersionAnnotations",
+      "s3:PutObjectAnnotation",
+      "s3:PutObjectVersionAnnotation",
+    ]
+    resources = ["${local.corpus_bucket_arn}/${local.corpus_documents}/*"]
+  }
+  statement {
+    sid       = "UseCorpusKey"
+    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
+    resources = [aws_kms_key.corpus.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${local.corpus_region}.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:aws:s3:arn"
+      values   = [local.corpus_bucket_arn]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "corpus_agent" {
+  count  = local.corpus_dev_count
+  name   = "write-corpus-documents"
+  role   = aws_iam_role.corpus_agent[0].id
+  policy = data.aws_iam_policy_document.corpus_agent[0].json
+}
