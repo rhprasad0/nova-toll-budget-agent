@@ -1,13 +1,23 @@
 import json
 import math
 from collections.abc import Callable, Mapping
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 
 from dashboard.agents import OTHER, SLOTS
-from dashboard.ingest import GITHUB_REPOSITORY
-from dashboard.report import RANGES, ZERO, PullLink, Report
+from dashboard.report import (
+    GITHUB_REPOSITORY,
+    RANGES,
+    STEP_KINDS,
+    ZERO,
+    LanePage,
+    Month,
+    MonthRow,
+    PullLink,
+    Report,
+    next_month,
+)
 
 COST_TYPES = ("tokens", "session_usage", "web_search", "code_execution")
 
@@ -79,6 +89,33 @@ details summary{cursor:pointer;color:var(--ink-2);font-size:.85rem}
 #tip div span{color:var(--ink-2)}
 #tip div strong{font-variant-numeric:tabular-nums}
 @media (forced-colors:active){.seg span,.key,.lkey{forced-color-adjust:none}}
+nav.pages{display:flex;gap:4px;margin-bottom:14px;padding:0;background:none;box-shadow:none}
+nav span{padding:6px 12px;font-size:.9rem}
+.pages a{color:var(--ink-2);text-decoration:none}
+.pages a[aria-current=page]{background:none;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:6px}
+.legend-runs{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;padding:0;list-style:none;font-size:.85rem;color:var(--ink-2)}
+.legend-runs i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px}
+table.month{width:auto;border-collapse:separate;border-spacing:2px}
+table.month th{text-align:center;padding:2px 0;border:0;min-width:20px;font-size:.72rem}
+table.month td{padding:0;border:0;text-align:center}
+table.month th:first-child,table.month td:first-child{text-align:left;padding-right:10px;min-width:9rem;position:sticky;left:0;z-index:1;background:var(--surface)}
+table.month td:last-child{text-align:right;padding-left:10px;color:var(--ink-2);font-size:.82rem}
+table.month small{display:block;color:var(--muted);font-size:.75rem}
+.cell{display:block;width:20px;height:20px;border-radius:4px;background:var(--grid);opacity:.55}
+.cell.future{opacity:.15}
+.run{display:block;width:20px;height:20px;line-height:20px;border-radius:4px;color:#fff;font-size:.72rem;font-weight:600;text-decoration:none}
+.ok{background:var(--s3)}
+.fail{background:var(--s8)}
+.manual{background:transparent;color:var(--s3);box-shadow:inset 0 0 0 2px var(--s3)}
+.sess{background:var(--s1)}
+.big{font-size:1.25rem;color:var(--ink-2);max-width:46rem;margin:6px 0 0}
+.chip{display:inline-block;margin-top:12px;padding:4px 10px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--ring);font-size:.85rem}
+ol.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:24px;list-style:none;padding:0;margin:22px 0}
+ol.flow li{position:relative;flex:1 1 0;min-width:6.5rem;max-width:14rem;background:var(--surface);border-radius:12px;padding:12px 14px 14px;box-shadow:0 0 0 1px var(--ring);border-top:6px solid var(--k);font-size:.92rem;line-height:1.35}
+ol.flow li b{display:block;color:var(--k);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+ol.flow li:not(:last-child)::after{content:"→";position:absolute;right:-19px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:1.2rem}
+@media (max-width:40rem){ol.flow{flex-direction:column}ol.flow li{flex:none;max-width:none}ol.flow li:not(:last-child)::after{content:"↓";right:auto;left:50%;top:auto;bottom:-24px;transform:none}}
+.k-when{--k:var(--s7)}.k-bot{--k:var(--s-other)}.k-agent{--k:var(--s1)}.k-check{--k:var(--s4)}.k-human{--k:var(--s2)}.k-ship{--k:var(--s3)}
 """
 
 SCRIPT = """
@@ -641,10 +678,10 @@ def render(report: Report) -> str:
         else "never"
     )
     header = (
-        "<header><div><h1>TollChat software factory</h1>"
-        "<p class='lede'>One engineer and a team of Claude agents. The agents find work in logs, alarms, published rates and vulnerability scans, build each change test first, review it in a separate session and open a pull request that CI checks. "
-        f'Ryan merges everything except dependency and CVE fixes. <a href="https://github.com/{GITHUB_REPOSITORY}#how-the-factory-works">How it works</a>.</p>'
-        f"<p class='sub'>{RANGES[report.range_key]}: {report.first_day} to {report.last_day} (UTC) · "
+        _pages("overview")
+        + "<header><div><h1>TollChat software factory</h1>"
+        + PITCH
+        + f"<p class='sub'>{RANGES[report.range_key]}: {report.first_day} to {report.last_day} (UTC) · "
         f"Anthropic data refreshed <time {_attr('refreshed-at')}>{escape(refreshed)}</time> · "
         f"GitHub data refreshed <time {_attr('github-refreshed-at')}>{escape(github_refreshed)}</time></p></div>"
         f"<nav aria-label='Time range'>{nav}</nav></header>"
@@ -734,13 +771,148 @@ def render(report: Report) -> str:
             wide=True,
         ),
     ]
+    return _document(
+        "TollChat software factory",
+        f"{header}{_results(report)}{hero}<div class='grid'>{''.join(panels)}</div>",
+    )
+
+
+def _document(title: str, body: str) -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>TollChat software factory</title><style>{STYLE}</style></head>"
-        f"<body><main>{header}{_results(report)}{hero}<div class='grid'>{''.join(panels)}</div></main>"
+        f"<title>{escape(title)}</title><style>{STYLE}</style></head>"
+        f"<body><main>{body}</main>"
         f"<div id='tip' role='tooltip'></div><script>{SCRIPT}</script></body></html>"
     )
+
+
+PITCH = (
+    "<p class='lede'>One engineer and a team of Claude agents. The agents find work in logs, alarms, published rates and vulnerability scans, build each change test first, review it in a separate session and open a pull request that CI checks. "
+    f'Ryan merges everything except dependency and CVE fixes. <a href="https://github.com/{GITHUB_REPOSITORY}#how-the-factory-works">How it works</a>.</p>'
+)
+
+
+def _pages(current: str) -> str:
+    links = {
+        "automations": ("/", "Automations"),
+        "overview": ("/spending", "Spending"),
+    }
+    return (
+        "<nav class='pages' aria-label='Pages'>"
+        + "".join(
+            f'<a href="{href}"{' aria-current="page"' if key == current else ""}>{label}</a>'
+            for key, (href, label) in links.items()
+        )
+        + "</nav>"
+    )
+
+
+def _count(number: int, unit: str) -> str:
+    return f"{number} {unit if number != 1 else unit.removesuffix('s')}"
+
+
+def _day_cell(row: MonthRow, day: date, today: date) -> str:
+    runs = row.days.get(day)
+    key = f"month:{row.key}:{day.day}"
+    if runs is None:
+        return f"<td><span class='cell{' future' if day > today else ''}'></span></td>"
+    if row.unit == "sessions":
+        kind, tip = "sess", f"{runs.count} agent session{'s' if runs.count > 1 else ''}"
+    else:
+        kind = (
+            "fail" if runs.failed else "manual" if runs.manual == runs.count else "ok"
+        )
+        tip = f"{runs.count} run{'s' if runs.count > 1 else ''}"
+        tip += f", {runs.failed} failed" if runs.failed else ""
+        tip += f", {runs.manual} started by hand" if runs.manual else ""
+    label = escape(f"{row.lane.name}, {day:%b} {day.day}: {tip}")
+    tag = (
+        f'<a class="run {kind}" data-k="{key}" href="{escape(runs.url)}" title="{label}" aria-label="{label}">'
+        if runs.url
+        else f'<span class="run {kind}" data-k="{key}" title="{label}" role="img" aria-label="{label}">'
+    )
+    return f"<td>{tag}{runs.count}</{'a' if runs.url else 'span'}></td>"
+
+
+def render_month(data: Month, earliest: date, today: date) -> str:
+    latest = today.replace(day=1)
+    previous = (data.first - timedelta(days=1)).replace(day=1)
+    following = next_month(data.first)
+    steps = "".join(
+        f'<a href="/automations/{target:%Y-%m}">{label}</a>'
+        if earliest <= target <= latest
+        else f"<span class='muted'>{label}</span>"
+        for target, label in ((previous, "&larr; Previous"), (following, "Next &rarr;"))
+    )
+    rows = "".join(
+        f'<tr><td><a data-k="month:{row.key}:name" href="/automations/{row.key}">{escape(row.lane.name)}</a>'
+        f"<small>{escape(row.lane.schedule or ('when Ryan labels an issue' if row.key == 'issue' else 'when an alarm fires'))}</small></td>"
+        + "".join(_day_cell(row, day, today) for day in data.days)
+        + f'<td data-k="month:{row.key}:total">{_count(row.total, row.unit)}</td></tr>'
+        for row in data.rows
+    )
+    refreshed = (
+        f"{data.refreshed_at:%Y-%m-%d %H:%M} UTC" if data.refreshed_at else "never"
+    )
+    legend = (
+        "<ul class='legend-runs'>"
+        "<li><i class='ok'></i>Ran on schedule</li>"
+        "<li><i class='manual'></i>Started by hand</li>"
+        "<li><i class='fail'></i>A run failed</li>"
+        "<li><i class='sess'></i>Agent sessions</li></ul>"
+    )
+    body = (
+        _pages("automations")
+        + "<header><div><h1>TollChat software factory</h1>"
+        + PITCH
+        + f"<p class='sub'>GitHub data refreshed {escape(refreshed)}</p></div>"
+        f"<nav aria-label='Month'>{steps}</nav></header>"
+        + _panel(
+            f"Automations in {data.first:%B %Y}",
+            "Each row is one automation; open its name to see how it works. Numbers are workflow runs, or agent sessions for work that starts from an issue. Days in UTC.",
+            legend
+            + "<div class='scroll'><table class='month'><thead><tr><th scope='col'>Automation</th>"
+            + "".join(f"<th scope='col'>{day.day}</th>" for day in data.days)
+            + "<th scope='col'>Month</th></tr></thead>"
+            + f"<tbody>{rows}</tbody></table></div>",
+            wide=True,
+        )
+    )
+    return _document(f"Factory automations, {data.first:%B %Y}", body)
+
+
+def render_lane(page: LanePage) -> str:
+    lane = page.lane
+    flow = "".join(
+        f'<li class="k-{kind}"><b data-k="step:{n}">{STEP_KINDS[kind]}</b>{escape(text)}</li>'
+        for n, (kind, text) in enumerate(lane.steps, start=1)
+    )
+    trigger = lane.schedule or (
+        "When Ryan labels an issue" if page.key == "issue" else "When an alarm fires"
+    )
+    row = page.this_month
+    tiles = [
+        ("this-month", _count(row.total, row.unit), "this month"),
+        ("pulls", f"{page.summary.pulls}", "pull requests, last 30 days"),
+        ("merged", f"{page.summary.merged}", "merged, last 30 days"),
+        ("last", str(page.last_run or "never"), "last run"),
+    ]
+    body = (
+        _pages("automations")
+        + "<p><a href='/'>&larr; All automations</a></p>"
+        + f"<h1>{escape(lane.name)}</h1><p class='big'>{escape(lane.description)}</p>"
+        + f"<span class='chip'>Runs: {escape(trigger)}</span>"
+        + f"<ol class='flow' aria-label='How it works'>{flow}</ol>"
+        + "<div class='hero'>"
+        + "".join(
+            f"<div class='panel'><strong {_attr(f'lane-page:{key}')}>{escape(value)}</strong><span>{escape(note)}</span></div>"
+            for key, value, note in tiles
+        )
+        + "</div>"
+        + f'<p class="sub">How it is built: <a href="https://github.com/{GITHUB_REPOSITORY}/blob/main/{escape(lane.source)}">{escape(lane.source)}</a></p>'
+    )
+    return _document(f"{lane.name}: factory automation", body)
 
 
 def _attr(key: str) -> str:

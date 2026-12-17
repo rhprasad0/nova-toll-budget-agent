@@ -25,6 +25,7 @@ from dashboard.analytics import (
     HttpAnalyticsClient,
     managed_agents_client,
 )
+from dashboard.report import GITHUB_REPOSITORY, LANES
 
 EARLIEST = datetime(2026, 1, 1, tzinfo=UTC)
 CHUNK = timedelta(days=31)
@@ -32,7 +33,6 @@ PAGE_LIMIT = 1000
 MAX_RESTARTS = 5
 USAGE_GROUPS = ("agent_id", "session_id", "model")
 COST_GROUPS = (*USAGE_GROUPS, "cost_type", "token_type")
-GITHUB_REPOSITORY = "rhprasad0/nova-toll-budget-agent"
 GITHUB_PAGE = 100
 FACTORY_BRANCH = re.compile(r"factory/issue-(\d+)")
 
@@ -198,10 +198,13 @@ def _session_record(session: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
-def _github_pages(github: Api, path: str) -> Iterator[dict[str, Any]]:
+def _github_pages(
+    github: Api, path: str, key: str | None = None
+) -> Iterator[dict[str, Any]]:
     page = 1
     while True:
-        rows = github("GET", f"{path}&per_page={GITHUB_PAGE}&page={page}", None)
+        body = github("GET", f"{path}&per_page={GITHUB_PAGE}&page={page}", None)
+        rows = body[key] if key else body
         yield from rows
         if len(rows) < GITHUB_PAGE:
             return
@@ -210,6 +213,30 @@ def _github_pages(github: Api, path: str) -> Iterator[dict[str, Any]]:
 
 def _optional_timestamp(value: object) -> datetime | None:
     return _timestamp(value) if isinstance(value, str) else None
+
+
+def fetch_runs(
+    github: Api, repo: str, since: dict[str, datetime]
+) -> list[tuple[Any, ...]]:
+    return [
+        (
+            row["id"],
+            lane.source.rsplit("/", 1)[1],
+            row["event"],
+            row.get("conclusion"),
+            _timestamp(row["created_at"]),
+            row["html_url"],
+        )
+        for lane in LANES.values()
+        if lane.schedule
+        for row in _github_pages(
+            github,
+            f"/repos/{repo}/actions/workflows/{lane.source.rsplit('/', 1)[1]}/runs"
+            f"?created=%3E%3D{since.get(lane.source.rsplit('/', 1)[1], EARLIEST):%Y-%m-%d}",
+            "workflow_runs",
+        )
+        if row.get("conclusion") != "skipped"
+    ]
 
 
 def fetch_github(
@@ -280,6 +307,14 @@ ON CONFLICT (number) DO UPDATE SET
     closed_at = EXCLUDED.closed_at,
     merged_by = coalesce(EXCLUDED.merged_by, github_pull.merged_by),
     merged_by_bot = coalesce(EXCLUDED.merged_by_bot, github_pull.merged_by_bot),
+    ingested_at = now()
+"""
+
+UPSERT_RUN = """
+INSERT INTO dashboard.workflow_run (run_id, workflow, event, conclusion, created_at, url)
+VALUES (%s, %s, %s, %s, %s, %s)
+ON CONFLICT (run_id) DO UPDATE SET
+    conclusion = EXCLUDED.conclusion,
     ingested_at = now()
 """
 
@@ -409,16 +444,25 @@ def run(
                 "SELECT number FROM dashboard.github_pull WHERE merged_by IS NOT NULL"
             )
         }
+        runs_since = {
+            workflow: latest - timedelta(days=3)
+            for workflow, latest in connection.execute(
+                "SELECT workflow, max(created_at) FROM dashboard.workflow_run "
+                "GROUP BY workflow"
+            )
+        }
     try:
         issues, pulls = fetch_github(github, repo, merger_known)
+        runs = fetch_runs(github, repo, runs_since)
         github_refreshed: datetime | None = end
     except (urllib.error.URLError, TimeoutError) as error:
         print(f"skipped GitHub: {error}", file=sys.stderr)
-        issues, pulls, github_refreshed = [], [], None
+        issues, pulls, runs, github_refreshed = [], [], [], None
 
     with connection.transaction(), connection.cursor() as cursor:
         cursor.executemany(UPSERT_ISSUE, issues)
         cursor.executemany(UPSERT_PULL, pulls)
+        cursor.executemany(UPSERT_RUN, runs)
         cursor.executemany(UPSERT_AGENT, list(agents.values()))
         cursor.executemany(UPSERT_SESSION, [_session_record(s) for s in sessions])
         cursor.executemany(

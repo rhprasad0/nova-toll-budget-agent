@@ -162,6 +162,17 @@ def test_scheduled_factory_lanes_are_on_the_readme_and_dashboard() -> None:
             "LANES in dashboard/report.py, and a title prefix to PREFIXES if its "
             "issues have one."
         )
+        assert any(
+            lane.source == workflow and lane.schedule for lane in LANES.values()
+        ), (
+            f"{workflow} runs on a schedule: set its Lane's schedule in "
+            "dashboard/report.py so the automations month view shows its runs."
+        )
+    for key, lane in LANES.items():
+        assert key == "other" or lane.steps, (
+            f"Give LANES[{key!r}] in dashboard/report.py its steps for the "
+            "automation's explainer diagram."
+        )
     for source in sources - {""}:
         assert (REPO_ROOT / source).exists(), (
             f"LANES in dashboard/report.py names {source}, which no longer exists: "
