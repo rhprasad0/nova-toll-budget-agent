@@ -49,7 +49,7 @@ docker run --rm --init --name "$name" --network "$name" \
   --env TOLLCHAT_AGENT_DATABASE_URL \
   --env PHOENIX_ENDPOINT --env PHOENIX_COLLECTOR_ENDPOINT \
   --env AWS_REGION=us-east-1 --env AWS_EC2_METADATA_SERVICE_ENDPOINT \
-  --env NO_PROXY=10.249.0.1 --env no_proxy=10.249.0.1 \
+  --env NO_PROXY=localhost,127.0.0.1,10.249.0.1 --env no_proxy=localhost,127.0.0.1,10.249.0.1 \
   --env AWS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
   --env POSTGRES_CONTAINER_ID="$name-postgres" \
   --env RETAINED_POSTGRES_CONTAINER_ID="$name-retained" \
