@@ -17,6 +17,8 @@ github.com/rhprasad0/nova-toll-budget-agent.git/
 pypi.org/simple/ GET
 files.pythonhosted.org/packages/ GET
 github.com/astral-sh/python-build-standalone/releases/download/ GET
+github.com/anthropics/anthropic-cli/releases/download/ GET
+github.com/cli/cli/releases/download/ GET
 release-assets.githubusercontent.com GET
 objects.githubusercontent.com GET
 # Container images for the sandbox user's Docker, read only:
