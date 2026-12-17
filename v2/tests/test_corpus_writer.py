@@ -465,7 +465,7 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
         Metadata={"source-url": f"{base}/x", "retrieved-at": "now", "sha256": "0" * 64},
     )
 
-    report = silver.publish(s3, "bucket", lake, PUBLISHERS)
+    report, outcome = silver.publish(s3, "bucket", lake, PUBLISHERS)
 
     assert set(rows(lake, silver.TABLE)) == {key(faq)}
     assert json.loads(rows(lake, silver.TABLE)[key(faq)]["supersedes"]) == [key(order)]
@@ -483,11 +483,32 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
     assert "Wrote 1 documents in silver.documents" in report
     assert "Quarantined 2 documents in silver.quarantine" in report
     assert f"- {key(order)}: catalog: 'commuter' is a required property" in report
+    version = s3.objects[key(order)]["version"]
+    assert outcome == {
+        "repair": [
+            {
+                "key": key(order),
+                "version_id": version,
+                "problems": ["catalog: 'commuter' is a required property"],
+            }
+        ],
+        "person": [
+            {
+                "key": uncataloged,
+                "version_id": s3.objects[uncataloged]["version"],
+                "problems": quarantined[uncataloged],
+            }
+        ],
+    }
+    assert silver.publish(s3, "bucket", lake, PUBLISHERS)[1] == {
+        "repair": [],
+        "person": [],
+    }
 
-    writer.run(
+    results = writer.run(
         [
             {
-                "action": "update",
+                "action": "repair",
                 "url": order,
                 "catalog": catalog(effective_from="2026-01-01"),
             }
@@ -496,7 +517,9 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
         "bucket",
         PUBLISHERS,
     )
-    silver.publish(s3, "bucket", lake, PUBLISHERS)
+    assert [(r.object, r.catalog) for r in results] == [("skipped", "written")]
+    _, outcome = silver.publish(s3, "bucket", lake, PUBLISHERS, {key(order): version})
+    assert outcome == {"repair": [], "person": []}
 
     assert rows(lake, silver.TABLE)[key(order)] == {
         "key": key(order),
@@ -550,3 +573,53 @@ def test_silver_publishes_nothing_when_the_audit_fails(
         silver.publish(s3, "bucket", lake, PUBLISHERS)
 
     assert lake.load_table(silver.TABLE).current_snapshot() == published
+
+
+def test_a_repair_run_publishes_nothing_when_another_document_changed(
+    base: str, tmp_path: Path, foundation_development_plan: dict[str, Any]
+) -> None:
+    lake = lakehouse(tmp_path, foundation_development_plan)
+    s3 = FakeS3()
+    order, faq = f"{base}/order.pdf", f"{base}/faq"
+    partial = catalog()
+    del partial["commuter"]
+    writer.run(
+        [
+            {"action": "add", "url": order, "catalog": partial},
+            {"action": "add", "url": faq, "catalog": catalog()},
+        ],
+        s3,
+        "bucket",
+        PUBLISHERS,
+    )
+    silver.publish(s3, "bucket", lake, PUBLISHERS)
+    published = lake.load_table(silver.TABLE).current_snapshot()
+    repaired = {key(order): s3.objects[key(order)]["version"]}
+    writer.run(
+        [{"action": "repair", "url": faq, "catalog": catalog(commuter=False)}],
+        s3,
+        "bucket",
+        PUBLISHERS,
+    )
+
+    with pytest.raises(SystemExit, match="Nothing was published") as failed:
+        silver.publish(s3, "bucket", lake, PUBLISHERS, repaired)
+
+    assert f"- {key(faq)}: changed, but it was not given" in str(failed.value)
+    assert lake.load_table(silver.TABLE).current_snapshot() == published
+
+    writer.run(
+        [{"action": "repair", "url": faq, "catalog": catalog()}],
+        s3,
+        "bucket",
+        PUBLISHERS,
+    )
+    _, outcome = silver.publish(s3, "bucket", lake, PUBLISHERS, repaired)
+
+    assert outcome["person"] == [
+        {
+            "key": key(order),
+            "version_id": repaired[key(order)],
+            "problems": ["catalog: 'commuter' is a required property"],
+        }
+    ]

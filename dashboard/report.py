@@ -153,6 +153,25 @@ LANES = {
             ),
         ),
     ),
+    "quarantine": Lane(
+        "Quarantine repair",
+        "When the silver audit quarantines a document for catalog problems, an agent reads the document, rewrites its catalog and has silver audit it again.",
+        ".github/workflows/factory-corpus-quarantine.yml",
+        "When the silver audit quarantines a document",
+        (
+            ("when", "When silver quarantines documents for catalog problems"),
+            (
+                "agent",
+                "Reads each document and rewrites its catalog with the writer's repair action",
+            ),
+            (
+                "check",
+                "Silver audits again and publishes nothing if any other document changed",
+            ),
+            ("ship", "Repaired documents reach silver, and commuter ones gold"),
+            ("bot", "Posts an issue for documents still quarantined"),
+        ),
+    ),
     "guard": Lane(
         "Guard",
         "On every factory pull request, checks that the factory changed no protected path, wrote no closing keyword and committed no secret.",

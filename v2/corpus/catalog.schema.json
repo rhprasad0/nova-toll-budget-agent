@@ -3,26 +3,83 @@
   "title": "catalog",
   "type": "object",
   "additionalProperties": false,
-  "required": ["title", "publisher", "facilities", "status", "summary", "commuter"],
+  "required": [
+    "title",
+    "publisher",
+    "facilities",
+    "status",
+    "summary",
+    "commuter"
+  ],
   "properties": {
-    "title": {"type": "string", "minLength": 1, "maxLength": 300},
-    "publisher": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "title": {
+      "description": "The document's own title as printed on it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "publisher": {
+      "description": "Set by the writer from the source URL's host; never write it yourself.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
     "facilities": {
+      "description": "Every toll facility the document is about: i95 (95 Express Lanes), i495 (495 Express Lanes), i66 (66 Express Lanes), dtr (Dulles Toll Road), greenway (Dulles Greenway).",
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": {"enum": ["i95", "i495", "i66", "dtr", "greenway"]}
+      "items": {
+        "enum": [
+          "i95",
+          "i495",
+          "i66",
+          "dtr",
+          "greenway"
+        ]
+      }
     },
-    "status": {"enum": ["proposed", "in-force", "superseded"]},
-    "summary": {"type": "string", "minLength": 1, "maxLength": 1000},
-    "commuter": {"type": "boolean"},
-    "effective_from": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
-    "effective_to": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "status": {
+      "description": "proposed: not yet adopted, such as a pending application or a proposed rate. in-force: adopted and still in effect, or a current page. superseded: replaced by a later document.",
+      "enum": [
+        "proposed",
+        "in-force",
+        "superseded"
+      ]
+    },
+    "summary": {
+      "description": "What the document says that a reader would search for, with its key figures and dates, in plain words.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "commuter": {
+      "description": "true when it answers a question a driver might ask about using a toll facility: prices and rate changes; HOV and exemption rules, and E-ZPass; violations and fees; openings, closures and extensions; decisions about future tolls, such as SCC rate cases and their rulings. false for concession agreements and their exhibits, financial statements and bond documents, traffic-and-revenue and elasticity studies, CTB funding resolutions and minutes, and P3 program overviews and investor material.",
+      "type": "boolean"
+    },
+    "effective_from": {
+      "description": "The date its rule or rate takes effect, when the document states one.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "effective_to": {
+      "description": "The date its rule or rate ends, when the document states one.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
     "supersedes": {
+      "description": "The documents this one replaces: their URLs in a writer proposal, which the writer stores as corpus keys.",
       "type": "array",
       "uniqueItems": true,
-      "items": {"type": "string", "pattern": "^documents/[a-z0-9.-]+/[0-9a-f]{16}\\.(pdf|html)$"}
+      "items": {
+        "type": "string",
+        "pattern": "^documents/[a-z0-9.-]+/[0-9a-f]{16}\\.(pdf|html)$"
+      }
     },
-    "citation": {"type": "string", "minLength": 1, "maxLength": 300}
+    "citation": {
+      "description": "Its formal citation, such as a docket or case number or a Code of Virginia section, when it has one.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    }
   }
 }

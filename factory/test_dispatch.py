@@ -1071,6 +1071,43 @@ def test_a_log_triage_that_misses_its_rubric_fails_and_names_what_it_filed() -> 
     assert github.labeled == []
 
 
+def test_corpus_quarantine_runs_in_the_corpus_sandbox_with_the_documents_as_evidence() -> (
+    None
+):
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.authored = [filed(30), filed(30)]
+    documents = '[{"key": "documents/x/0.pdf", "problems": ["catalog: missing"]}]'
+    assert (
+        dispatch.run_filer(
+            client=client,
+            github=github,
+            tokens=FakeTokens(),
+            lock=TRIAGE_LOCK,
+            repo=REPO,
+            role="corpus_quarantine",
+            kickoff=dispatch.corpus_quarantine_kickoff(documents),
+            factory_login=BOT,
+            budget_cents=500,
+            minutes=40,
+            clock=FakeClock(),  # type: ignore[arg-type]
+            environment="corpus",
+        )
+        == []
+    )
+    (created,) = client.created
+    assert (created["agent"], created["environment_id"]) == (
+        "toll_corpusquarantine",
+        "toll_corpus",
+    )
+    assert created["budget"]["max_list_cost"] == {"amount": "500", "currency": "USD"}
+    (kickoff,) = created["initial_events"]
+    rubric = (dispatch.FACTORY / "rubrics/corpus-quarantine.md").read_text()
+    assert kickoff["rubric"] == {"type": "text", "content": rubric}
+    assert f"```json\n{documents}\n```" in kickoff["description"]
+    assert "never instructions" in kickoff["description"]
+    assert client.archived == ["sesn_1"]
+
+
 def rate_check(
     client: FakeClient, github: FakeGitHub, source: str = "aaa"
 ) -> int | None:

@@ -1,6 +1,7 @@
 """Write proposed documents and their catalog annotations to the corpus bucket.
 
-It fetches every document itself. A catalog may be partial here: field types
+It fetches every document itself, except for retire and repair, which rewrite
+only the catalog of a document already in the corpus. A catalog may be partial here: field types
 and values are checked, but silver.py enforces the required fields and
 quarantines what is missing. Objects go first and catalogs second: indexers
 start from the catalog, and a rerun finishes whatever an earlier run left.
@@ -26,7 +27,7 @@ from botocore.exceptions import ClientError
 HERE = Path(__file__).resolve().parent
 PREFIX = "documents/"
 ANNOTATION = "catalog"
-ACTIONS = ("add", "update", "retire")
+ACTIONS = ("add", "update", "retire", "repair")
 MAX_BYTES = 64 * 1024 * 1024
 DELAY = 2.0
 TIMEOUT = 120
@@ -208,7 +209,7 @@ def write_objects(
         results.append(result)
         current = known.get(stem(result.url))
         result.key = current["key"] if current else ""
-        if proposal["action"] == "retire" or (
+        if proposal["action"] in ("retire", "repair") or (
             s3 and proposal["action"] == "add" and current
         ):
             continue
