@@ -128,6 +128,8 @@ def test_both_accounts_get_a_hardened_corpus_and_lakehouse(
         assert sorted(a for a in plan if "s3tables_table." in a) == (
             [
                 "aws_s3tables_table.gold_documents[0]",
+                'aws_s3tables_table.silver_audit["documents_audit"]',
+                'aws_s3tables_table.silver_audit["quarantine_audit"]',
                 "aws_s3tables_table.silver_documents[0]",
                 "aws_s3tables_table.silver_quarantine[0]",
             ]
@@ -330,7 +332,7 @@ def test_corpus_silver_role_reads_documents_and_writes_only_silver_tables(
     for sid in ("ReadProvenance", "ReadCatalogs"):
         assert policy[sid]["resources"] == [f"{DEV_BUCKET}/documents/*"]
     assert "s3tables:PutTableData" in policy["WriteLakehouseTables"]["actions"]
-    assert len(policy["WriteLakehouseTables"]["resources"]) == 3
+    assert len(policy["WriteLakehouseTables"]["resources"]) == 5
 
 
 def test_development_replicates_only_silver_and_gold_documents_to_production(

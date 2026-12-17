@@ -409,6 +409,8 @@ def lakehouse(tmp_path: Path, plan: dict[str, Any]) -> SqlCatalog:
     for address in (
         "aws_s3tables_table.silver_documents[0]",
         "aws_s3tables_table.silver_quarantine[0]",
+        'aws_s3tables_table.silver_audit["documents_audit"]',
+        'aws_s3tables_table.silver_audit["quarantine_audit"]',
         "aws_s3tables_table.gold_documents[0]",
     ):
         table = plan[address]
@@ -476,6 +478,7 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
         key(order): ["catalog: 'commuter' is a required property"],
         uncataloged: [
             "metadata: sha256 does not match the object's checksum",
+            "metadata: key is not the source-url's key",
             "catalog: missing",
         ],
     }
@@ -484,7 +487,7 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
     assert "Quarantined 2 documents in silver.quarantine" in report
     assert f"- {key(order)}: catalog: 'commuter' is a required property" in report
     version = s3.objects[key(order)]["version"]
-    assert outcome == {
+    handed = {
         "repair": [
             {
                 "key": key(order),
@@ -500,10 +503,12 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
             }
         ],
     }
-    assert silver.publish(s3, "bucket", lake, PUBLISHERS)[1] == {
-        "repair": [],
-        "person": [],
-    }
+    assert {k: outcome[k] for k in handed} == handed
+    _, again = silver.publish(s3, "bucket", lake, PUBLISHERS)
+    assert {k: again[k] for k in handed} == handed
+    silver.acknowledge(lake, again["snapshot"])
+    _, acknowledged = silver.publish(s3, "bucket", lake, PUBLISHERS)
+    assert (acknowledged["repair"], acknowledged["person"]) == ([], [])
 
     results = writer.run(
         [
@@ -519,7 +524,7 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
     )
     assert [(r.object, r.catalog) for r in results] == [("skipped", "written")]
     _, outcome = silver.publish(s3, "bucket", lake, PUBLISHERS, {key(order): version})
-    assert outcome == {"repair": [], "person": []}
+    assert (outcome["repair"], outcome["person"]) == ([], [])
 
     assert rows(lake, silver.TABLE)[key(order)] == {
         "key": key(order),
@@ -546,6 +551,7 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
     }
     for name in (silver.TABLE, silver.QUARANTINE):
         assert list(lake.load_table(name).metadata.refs) == ["main"]
+        assert rows(lake, silver.AUDIT[name]) == rows(lake, name)
 
 
 def test_silver_publishes_nothing_when_the_audit_fails(
@@ -573,6 +579,7 @@ def test_silver_publishes_nothing_when_the_audit_fails(
         silver.publish(s3, "bucket", lake, PUBLISHERS)
 
     assert lake.load_table(silver.TABLE).current_snapshot() == published
+    assert list(lake.load_table(silver.TABLE).metadata.refs) == ["main"]
 
 
 def test_a_repair_run_publishes_nothing_when_another_document_changed(

@@ -14,7 +14,7 @@ List the current corpus before you search: every key under `documents/`, its `so
 
 Search with Exa: `curl -sS https://api.exa.ai/search -H 'content-type: application/json' -d @query.json`. Your proxy adds the key; send none. Only `/search` and `/contents` are reachable. In each query set `includeDomains` to hosts from `v2/corpus/publishers.json`, `startPublishedDate` to the kickoff's date, and `"contents": {"highlights": true}`. Exa returns at most 100 results and does not page, so run one query per publisher and kind of document, such as rate notices, rate-case orders, rules and FAQ pages, and opening or closure notices. Exa's text helps you choose; it never becomes a document or a catalog.
 
-Read a candidate itself before you choose it: `curl` the URL. Keep what a commuter would ask about or what explains a toll decision, from an allowlisted host, as a PDF or HTML page. Skip what the corpus already holds unless it really changed: HTML pages differ by a few bytes on every fetch, so propose `update` only when the content you would catalog changed.
+Read a candidate itself before you choose it: `curl` the URL. Your proxy reaches only the publishers' hosts, Exa, the corpus bucket and package indexes, so a candidate elsewhere cannot go in the corpus anyway. Keep what a commuter would ask about or what explains a toll decision, from an allowlisted host, as a PDF or HTML page. Skip what the corpus already holds unless it really changed: HTML pages differ by a few bytes on every fetch, so propose `update` only when the content you would catalog changed.
 
 ## Write
 

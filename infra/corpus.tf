@@ -276,6 +276,41 @@ resource "aws_s3tables_table" "silver_quarantine" {
   }
 }
 
+resource "aws_s3tables_table" "silver_audit" {
+  for_each = local.corpus_dev_count == 1 ? {
+    documents_audit  = local.corpus_document_fields
+    quarantine_audit = [for name in ["key", "version_id", "problems"] : { name = name, type = "string", required = true }]
+  } : {}
+  name             = each.key
+  namespace        = aws_s3tables_namespace.lakehouse["silver"].namespace
+  table_bucket_arn = aws_s3tables_table_bucket.lakehouse.arn
+  format           = "ICEBERG"
+  metadata {
+    iceberg {
+      schema {
+        dynamic "field" {
+          for_each = each.value
+          content {
+            name     = field.value.name
+            type     = field.value.type
+            required = field.value.required
+          }
+        }
+      }
+    }
+  }
+  maintenance_configuration = {
+    iceberg_compaction = {
+      status   = "enabled"
+      settings = { target_file_size_mb = 512 }
+    }
+    iceberg_snapshot_management = {
+      status   = "enabled"
+      settings = { max_snapshot_age_hours = 168, min_snapshots_to_keep = 1 }
+    }
+  }
+}
+
 resource "aws_s3tables_table" "gold_documents" {
   count            = local.corpus_dev_count
   name             = "documents"
@@ -624,7 +659,10 @@ data "aws_iam_policy_document" "corpus_silver" {
       "s3tables:GetTableData",
       "s3tables:PutTableData",
     ]
-    resources = [aws_s3tables_table.silver_documents[0].arn, aws_s3tables_table.silver_quarantine[0].arn, aws_s3tables_table.gold_documents[0].arn]
+    resources = concat(
+      [aws_s3tables_table.silver_documents[0].arn, aws_s3tables_table.silver_quarantine[0].arn, aws_s3tables_table.gold_documents[0].arn],
+      [for table in aws_s3tables_table.silver_audit : table.arn],
+    )
   }
   statement {
     sid       = "ReadCatalogsWithCorpusKey"

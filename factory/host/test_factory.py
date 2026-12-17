@@ -1,5 +1,6 @@
 """Checks that need no Docker: the toolchain image and the proxy allowlists keep their shape."""
 
+import json
 from pathlib import Path
 
 import yaml
@@ -59,5 +60,29 @@ def test_sandbox_allowlist_reaches_only_the_worker_api_and_model_calls() -> None
         "v1/skills/",
     ]
     assert sorted(hosts["api.openai.com"]) == ["v1/chat/completions", "v1/responses"]
-    assert sorted(hosts["api.exa.ai"]) == ["contents", "search"]
+    assert "api.exa.ai" not in hosts
     assert "" not in hosts["github.com"] and "" not in hosts["api.github.com"]
+
+
+def test_corpus_allowlist_has_no_wildcard_and_reads_only_publishers() -> None:
+    entries: dict[str, list[str]] = {}
+    for line in (FACTORY / "proxy/corpus-allowlist.txt").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            entry, *method = line.split()
+            entries[entry] = method
+    assert "*" not in entries
+    publishers = json.loads((FACTORY.parent / "v2/corpus/publishers.json").read_text())
+    hosts = {host for entry in publishers.values() for host in entry["hosts"]}
+    assert {entry for entry in entries if entry in hosts} == hosts
+    assert all(entries[host] == ["GET"] for host in hosts)
+    writable = {entry for entry, method in entries.items() if method != ["GET"]}
+    assert writable == {
+        "api.anthropic.com/v1/environments/",
+        "api.anthropic.com/v1/sessions/",
+        "api.anthropic.com/v1/skills/",
+        "api.exa.ai/search",
+        "api.exa.ai/contents",
+        "nova-toll-corpus-903859731897.s3.us-east-1.amazonaws.com",
+        "github.com/rhprasad0/nova-toll-budget-agent/",
+        "github.com/rhprasad0/nova-toll-budget-agent.git/",
+    }

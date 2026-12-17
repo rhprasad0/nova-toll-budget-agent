@@ -239,6 +239,10 @@ def session_lane(metadata: dict[str, str], lanes: dict[int, str]) -> str:
         return "rates"
     if role.startswith("log"):
         return "bug"
+    if role == "corpus-research":
+        return "corpus"
+    if role == "corpus-quarantine":
+        return "quarantine"
     numbers = session_issues(metadata)
     for number in numbers:
         if int(number) in lanes:

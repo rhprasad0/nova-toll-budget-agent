@@ -49,7 +49,7 @@ services:
     <<: *proxy
     ports: ["10.249.0.1:18082:8080"]
     environment:
-      ALLOWLIST: sandbox-allowlist.txt
+      ALLOWLIST: corpus-allowlist.txt
       GITHUB_API_TOKEN: ${GITHUB_API_TOKEN:?}
       PHOENIX_ENDPOINT: ${PHOENIX_ENDPOINT:?}
       PHOENIX_API_KEY: ${PHOENIX_API_KEY:?}
@@ -73,7 +73,7 @@ services:
     image: public.ecr.aws/rolesanywhere/credential-helper:1.8.6-2026.11.04.18.00@sha256:8f366a68499d06097d0ddb78f882298f17997eeb7171fc3f5e59ebc8c58ec46a
     network_mode: service:corpus-metadata
     depends_on: [corpus-metadata]
-    user: "1000:1000"
+    user: "${OWNER_UID:?}:${OWNER_GID:?}"
     command:
       - serve
       - --certificate=/certs/factory.pem
