@@ -405,6 +405,11 @@ import http.server, json
 
 class Metadata(http.server.BaseHTTPRequestHandler):
     def do_PUT(self):
+        if self.headers.get("x-forwarded-for"):
+            self.send_response(400)
+            self.send_header("content-length", "0")
+            self.end_headers()
+            return
         self.reply({"token": self.headers.get("x-aws-ec2-metadata-token-ttl-seconds")})
 
     def do_GET(self):
