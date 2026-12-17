@@ -6,9 +6,6 @@
 api.anthropic.com/v1/messages
 api.openai.com/v1/responses
 api.openai.com/v1/chat/completions
-# Web search for the corpus research agent; only the corpus proxy holds the key:
-api.exa.ai/search
-api.exa.ai/contents
 # The worker's Managed Agents endpoints:
 api.anthropic.com/v1/environments/
 api.anthropic.com/v1/sessions/

@@ -1,0 +1,56 @@
+# What the corpus sandbox may reach through proxy-corpus (see allowlist.txt for the
+# format). There is no "*": the sandbox holds AWS credentials for the corpus bucket, so
+# it reaches only the hosts its work needs and cannot send them anywhere else.
+# The worker's Managed Agents endpoints:
+api.anthropic.com/v1/environments/
+api.anthropic.com/v1/sessions/
+api.anthropic.com/v1/skills/
+# Web search; the proxy adds the key:
+api.exa.ai/search
+api.exa.ai/contents
+# The development corpus bucket, the only S3 endpoint:
+nova-toll-corpus-903859731897.s3.us-east-1.amazonaws.com
+# This repository over git smart HTTP, for the session's clone:
+github.com/rhprasad0/nova-toll-budget-agent/
+github.com/rhprasad0/nova-toll-budget-agent.git/
+# Python packages and toolchains, read only:
+pypi.org/simple/ GET
+files.pythonhosted.org/packages/ GET
+github.com/astral-sh/python-build-standalone/releases/download/ GET
+release-assets.githubusercontent.com GET
+objects.githubusercontent.com GET
+# Container images for the sandbox user's Docker, read only:
+registry-1.docker.io/v2/ GET
+auth.docker.io/token GET
+production.cloudflare.docker.com GET
+ghcr.io/v2/ GET
+ghcr.io/token GET
+pkg-containers.githubusercontent.com GET
+# Publishers in v2/corpus/publishers.json, read only:
+495next.vdot.virginia.gov GET
+atlasarteria.com GET
+atlasarteria.com.au GET
+courts.state.va.us GET
+ctb.virginia.gov GET
+d3ar6irj6sybdw.cloudfront.net GET
+dullestollroad.com GET
+expresslanes.com GET
+jlarc.virginia.gov GET
+law.lis.virginia.gov GET
+novatransit.org GET
+p3.virginia.gov GET
+rga.lis.virginia.gov GET
+www.atlasarteria.com GET
+www.dmv.virginia.gov GET
+www.dullesgreenway.com GET
+www.dullestollroad.com GET
+www.expresslanes.com GET
+www.ezpassva.com GET
+www.fairfaxcounty.gov GET
+www.loudoun.gov GET
+www.mwaa.com GET
+www.scc.virginia.gov GET
+www.tollroadsinvirginia.com GET
+www.transurban.com GET
+www.vacourts.gov GET
+www.vdot.virginia.gov GET

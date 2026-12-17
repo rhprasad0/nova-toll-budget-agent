@@ -1,13 +1,16 @@
 """Audit every current corpus document into silver, then promote gold.
 
-Each run writes both tables on an audit branch, checks what it wrote, and only
-then points main at it, so silver never shows a half-written or unaudited run.
+Each run writes both tables into audit copies, checks what it wrote, and only
+then publishes exactly that data, so silver never shows a half-written or
+unaudited run. The audit copies stand in for an Iceberg branch, which S3 Tables
+replication does not support.
 A document passes when its catalog meets the full schema and its provenance
 agrees with the object; otherwise it is quarantined with its problems.
 gold.documents is then rebuilt from the published silver.documents rows that a
 commuter would ask about, recording the silver snapshot it came from.
 
---outcome writes the documents quarantined since the last published run: those
+--outcome writes the documents quarantined since the last acknowledged hand-off
+(--acknowledge records it once the workflow has handed them off): those
 whose problems are all in the catalog go to the quarantine agent, and the rest
 to a person. --repaired names the documents the agent was given; that run
 publishes nothing if any other document changed or a repaired one got a new
@@ -36,12 +39,15 @@ from corpus.writer import (
     current_catalog,
     load_publishers,
     publisher_of,
+    stem,
 )
 
 TABLE = "silver.documents"
 QUARANTINE = "silver.quarantine"
 GOLD = "gold.documents"
-BRANCH = "audit"
+AUDIT = {TABLE: "silver.documents_audit", QUARANTINE: "silver.quarantine_audit"}
+HANDED_OFF = "tollchat.handed-off-snapshot"
+DISPATCH_LIMIT = 60_000
 REGION = "us-east-1"
 JSON_COLUMNS = ("facilities", "supersedes")
 PROVENANCE = ("source-url", "retrieved-at", "sha256")
@@ -64,6 +70,10 @@ def audit(
         checksum = ""
     if "sha256" in metadata and checksum != metadata["sha256"]:
         problems.append("metadata: sha256 does not match the object's checksum")
+    if "source-url" in metadata and key.rsplit(".", 1)[0] != stem(
+        metadata["source-url"]
+    ):
+        problems.append("metadata: key is not the source-url's key")
     catalog = current_catalog(s3, bucket, key, VersionId=version_id)
     if catalog is None:
         return None, [*problems, "catalog: missing"]
@@ -109,19 +119,12 @@ def documents(
 
 
 def stage(table: Table, rows: list[dict[str, Any]]) -> None:
-    schema = table.schema().as_arrow()
-    if table.current_snapshot() is None:
-        table.append(schema.empty_table())
-    table.overwrite(pa.Table.from_pylist(rows, schema=schema), branch=BRANCH)
+    table.overwrite(pa.Table.from_pylist(rows, schema=table.schema().as_arrow()))
 
 
 def staged_keys(table: Table) -> list[tuple[str, str]]:
     table.refresh()
-    snapshot = table.snapshot_by_name(BRANCH)
-    assert snapshot is not None
-    scanned = table.scan(
-        snapshot_id=snapshot.snapshot_id, selected_fields=("key", "version_id")
-    ).to_arrow()
+    scanned = table.scan(selected_fields=("key", "version_id")).to_arrow()
     return [
         (str(key), str(version))
         for key, version in zip(
@@ -158,10 +161,21 @@ def states(
     }
 
 
-def published(table: Table) -> list[dict[str, Any]]:
+def published(table: Table, snapshot_id: int | None = None) -> list[dict[str, Any]]:
     if table.current_snapshot() is None:
         return []
-    return table.scan().to_arrow().to_pylist()
+    return table.scan(snapshot_id=snapshot_id).to_arrow().to_pylist()
+
+
+def handed_off(table: Table) -> list[dict[str, Any]]:
+    snapshot = table.properties.get(HANDED_OFF)
+    return published(table, int(snapshot)) if snapshot else []
+
+
+def acknowledge(catalog: Catalog, snapshot_id: int) -> None:
+    table = catalog.load_table(QUARANTINE)
+    with table.transaction() as transaction:
+        transaction.set_properties({HANDED_OFF: str(snapshot_id)})
 
 
 def changes(
@@ -192,11 +206,12 @@ def publish(
     catalog: Catalog,
     publishers: dict[str, Any],
     repaired: dict[str, str] | None = None,
-) -> tuple[str, dict[str, list[dict[str, Any]]]]:
+) -> tuple[str, dict[str, Any]]:
     passed, quarantined = documents(s3, bucket, publishers)
     tables = {TABLE: passed, QUARANTINE: quarantined}
     loaded = {name: catalog.load_table(name) for name in tables}
     previous = {name: published(table) for name, table in loaded.items()}
+    seen = {(row["key"], row["version_id"]) for row in handed_off(loaded[QUARANTINE])}
     if repaired is not None:
         changed = changes(states(previous), states(tables), repaired)
         if changed:
@@ -204,23 +219,22 @@ def publish(
                 "Audit failed: the repair run changed documents it should not have. "
                 "Nothing was published.\n" + "\n".join(f"- {line}" for line in changed)
             )
+    staging = {name: catalog.load_table(AUDIT[name]) for name in tables}
     for name, rows in tables.items():
-        stage(loaded[name], rows)
-    written = [pair for table in loaded.values() for pair in staged_keys(table)]
+        stage(staging[name], rows)
+    written = [pair for table in staging.values() for pair in staged_keys(table)]
     expected = [
         (row["key"], row["version_id"]) for rows in tables.values() for row in rows
     ]
     keys = [key for key, _ in written]
     if sorted(written) != sorted(expected) or len(keys) != len(set(keys)):
         raise SystemExit(
-            f"Audit failed: the {BRANCH} branch holds {len(written)} documents, "
+            f"Audit failed: the audit tables hold {len(written)} documents, "
             f"{len(set(keys))} distinct, but bronze has {len(expected)} current "
             "versions. Nothing was published."
         )
-    for table in loaded.values():
-        table.manage_snapshots().set_current_snapshot(ref_name=BRANCH).remove_branch(
-            BRANCH
-        ).commit()
+    for name, table in loaded.items():
+        table.overwrite(staging[name].scan().to_arrow())
     lines: list[str] = []
     for (name, table), noun in zip(
         loaded.items(), ("Wrote", "Quarantined"), strict=True
@@ -235,13 +249,12 @@ def publish(
         f"- {row['key']}: {'; '.join(json.loads(row['problems']))}"
         for row in quarantined
     ]
-    seen = {(row["key"], row["version_id"]) for row in previous[QUARANTINE]}
     new = [
         handoff(row)
         for row in quarantined
         if (row["key"], row["version_id"]) not in seen
     ]
-    outcome: dict[str, list[dict[str, Any]]] = {
+    outcome: dict[str, Any] = {
         "repair": [
             row
             for row in new
@@ -256,6 +269,11 @@ def publish(
     outcome["person"] += [
         handoff(row) for row in quarantined if row["key"] in (repaired or {})
     ]
+    if len(json.dumps(outcome["repair"])) > DISPATCH_LIMIT:
+        outcome["person"] += outcome["repair"]
+        outcome["repair"] = []
+    snapshot = loaded[QUARANTINE].current_snapshot()
+    outcome["snapshot"] = snapshot and snapshot.snapshot_id
     return "\n".join(lines) + "\n", outcome
 
 
@@ -266,6 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", type=Path)
     parser.add_argument("--repaired", type=Path)
     parser.add_argument("--outcome", type=Path)
+    parser.add_argument("--acknowledge", type=int)
     args = parser.parse_args(argv)
     catalog = load_catalog(
         "s3tables",
@@ -278,6 +297,9 @@ def main(argv: list[str] | None = None) -> int:
             "rest.signing-region": REGION,
         },
     )
+    if args.acknowledge is not None:
+        acknowledge(catalog, args.acknowledge)
+        return 0
     s3 = boto3.client("s3", region_name=REGION)  # pyright: ignore[reportUnknownMemberType]
     repaired = (
         {row["key"]: row["version_id"] for row in json.loads(args.repaired.read_text())}

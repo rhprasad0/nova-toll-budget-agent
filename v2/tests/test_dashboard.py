@@ -1151,3 +1151,19 @@ def test_an_alarm_files_one_labeled_issue_as_the_alarm_app(
 
     assert alarm_issues.handler(event(alarm()), None) == []
     assert len(github["issues"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("role", "lane"),
+    [
+        ("corpus-research", "corpus"),
+        ("corpus-quarantine", "quarantine"),
+        ("rate-check-aaa", "rates"),
+        ("log-triage", "bug"),
+    ],
+)
+def test_agent_sessions_land_on_their_lanes(role: str, lane: str) -> None:
+    from dashboard.report import GITHUB_REPOSITORY, LANES, session_lane
+
+    assert session_lane({"repo": GITHUB_REPOSITORY, "role": role}, {}) == lane
+    assert lane in LANES

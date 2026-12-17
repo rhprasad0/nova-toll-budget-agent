@@ -78,6 +78,13 @@ jobs:
             } >"$RUNNER_TEMP/issue.md"
             gh issue create --title "[corpus] $(jq '.person | length' "$RUNNER_TEMP/outcome.json") quarantined documents need a person" --body-file "$RUNNER_TEMP/issue.md"
           fi
+      - name: Record the hand-off
+        working-directory: v2
+        run: >-
+          uv run --locked python -m corpus.silver
+          --bucket nova-toll-corpus-903859731897
+          --table-bucket-arn arn:aws:s3tables:us-east-1:903859731897:bucket/nova-toll-lakehouse-903859731897
+          --acknowledge "$(jq -r .snapshot "$RUNNER_TEMP/outcome.json")"
       - name: Post a failed repair audit
         if: failure() && inputs.repaired != ''
         env:
