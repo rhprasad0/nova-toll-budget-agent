@@ -847,7 +847,7 @@ def render_month(data: Month, earliest: date, today: date) -> str:
     )
     rows = "".join(
         f'<tr><td><a data-k="month:{row.key}:name" href="/automations/{row.key}">{escape(row.lane.name)}</a>'
-        f"<small>{escape(row.lane.schedule or ('when Ryan labels an issue' if row.key == 'issue' else 'when an alarm fires'))}</small></td>"
+        f"<small>{escape(row.lane.trigger)}</small></td>"
         + "".join(_day_cell(row, day, today) for day in data.days)
         + f'<td data-k="month:{row.key}:total">{_count(row.total, row.unit)}</td></tr>'
         for row in data.rows
@@ -857,7 +857,7 @@ def render_month(data: Month, earliest: date, today: date) -> str:
     )
     legend = (
         "<ul class='legend-runs'>"
-        "<li><i class='ok'></i>Ran on schedule</li>"
+        "<li><i class='ok'></i>Ran on its own</li>"
         "<li><i class='manual'></i>Started by hand</li>"
         "<li><i class='fail'></i>A run failed</li>"
         "<li><i class='sess'></i>Agent sessions</li></ul>"
@@ -888,9 +888,6 @@ def render_lane(page: LanePage) -> str:
         f'<li class="k-{kind}"><b data-k="step:{n}">{STEP_KINDS[kind]}</b>{escape(text)}</li>'
         for n, (kind, text) in enumerate(lane.steps, start=1)
     )
-    trigger = lane.schedule or (
-        "When Ryan labels an issue" if page.key == "issue" else "When an alarm fires"
-    )
     row = page.this_month
     tiles = [
         ("this-month", _count(row.total, row.unit), "this month"),
@@ -902,7 +899,7 @@ def render_lane(page: LanePage) -> str:
         _pages("automations")
         + "<p><a href='/'>&larr; All automations</a></p>"
         + f"<h1>{escape(lane.name)}</h1><p class='big'>{escape(lane.description)}</p>"
-        + f"<span class='chip'>Runs: {escape(trigger)}</span>"
+        + f"<span class='chip'>Runs: {escape(lane.trigger)}</span>"
         + f"<ol class='flow' aria-label='How it works'>{flow}</ol>"
         + "<div class='hero'>"
         + "".join(
