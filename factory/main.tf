@@ -107,8 +107,9 @@ locals {
   }
 
   environments = {
-    tollchat-box-read  = "Self-hosted read sandbox on the factory box for TollChat reviews and docs checks; its proxy holds no push credential."
-    tollchat-box-write = "Self-hosted write sandbox on the factory box for TollChat builds; its proxy pushes to this repository."
+    tollchat-box-read   = "Self-hosted read sandbox on the factory box for TollChat reviews and docs checks; its proxy holds no push credential."
+    tollchat-box-write  = "Self-hosted write sandbox on the factory box for TollChat builds; its proxy pushes to this repository."
+    tollchat-box-corpus = "Self-hosted corpus sandbox on the factory box: one-hour AWS credentials that read and write dev corpus documents and catalogs, and web search through its proxy; no push credential."
   }
 
   vaults = {

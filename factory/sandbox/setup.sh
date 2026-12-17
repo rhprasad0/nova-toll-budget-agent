@@ -12,7 +12,8 @@ state="$owner_home/.local/state/factory-sandbox"
 read_token="$owner_home/.config/factory/github-read-token"
 phoenix="$owner_home/.config/factory/phoenix.env"
 models="$owner_home/.config/factory/models.env"
-declare -A ports=([factory-read]=18080 [factory-write]=18081)
+factory_env="$owner_home/.config/factory/factory.env"
+declare -A ports=([factory-read]=18080 [factory-write]=18081 [factory-corpus]=18082)
 
 if [[ ! -s "$read_token" ]]; then
   echo "missing $read_token: a fine-grained PAT for this repository with read-only" >&2
@@ -34,6 +35,19 @@ anthropic_key="$(sed -n 's/^ANTHROPIC_API_KEY=//p' "$models" 2>/dev/null || true
 if [[ -z "$openai_key" || -z "$anthropic_key" ]]; then
   echo "missing $models: OPENAI_API_KEY=<key> and ANTHROPIC_API_KEY=<key>, each used" >&2
   echo "only by the factory and with a low spending limit, mode 0600" >&2
+  exit 1
+fi
+
+exa_key="$(sed -n 's/^EXA_API_KEY=//p' "$models" 2>/dev/null || true)"
+if [[ -z "$exa_key" ]]; then
+  echo "missing EXA_API_KEY=<key> in $models, used only by the corpus proxy" >&2
+  exit 1
+fi
+trust_anchor="$(sed -n 's/^FACTORY_TRUST_ANCHOR_ARN=//p' "$factory_env" 2>/dev/null || true)"
+profile="$(sed -n 's/^FACTORY_PROFILE_ARN=//p' "$factory_env" 2>/dev/null || true)"
+if [[ -z "$trust_anchor" || -z "$profile" ]]; then
+  echo "missing $factory_env: FACTORY_TRUST_ANCHOR_ARN and FACTORY_PROFILE_ARN from" >&2
+  echo "terraform output factory in infra/" >&2
   exit 1
 fi
 
@@ -87,6 +101,7 @@ done
 install -d -m 755 /etc/factory-sandbox
 sed -e "s/@READ_UIDS@/$(id -u factory-read), $(subuids factory-read)/" \
   -e "s/@WRITE_UIDS@/$(id -u factory-write), $(subuids factory-write)/" \
+  -e "s/@CORPUS_UIDS@/$(id -u factory-corpus), $(subuids factory-corpus)/" \
   "$here/egress.nft" >/etc/factory-sandbox/egress.nft
 chmod 644 /etc/factory-sandbox/egress.nft
 install -m 644 "$here/systemd/factory-egress.service" \
@@ -97,7 +112,7 @@ systemctl enable factory-egress.service
 nft -f /etc/factory-sandbox/egress.nft
 systemctl start factory-egress.service
 
-as_owner mkdir -p "$state/certs" "$state/flows-read" "$state/flows-write"
+as_owner mkdir -p "$state/certs" "$state/flows-read" "$state/flows-write" "$state/flows-corpus"
 if [[ ! -f "$state/certs/mitmproxy-ca-cert.pem" ]]; then
   as_owner docker run --rm --user "$(id -u "$owner"):$(id -g "$owner")" \
     -v "$state/certs:/certs" mitmproxy/mitmproxy:12.2.3 \
@@ -113,11 +128,15 @@ PHOENIX_ENDPOINT="$phoenix_endpoint"
 PHOENIX_API_KEY="$phoenix_key"
 OPENAI_API_KEY="$openai_key"
 ANTHROPIC_API_KEY="$anthropic_key"
+EXA_API_KEY="$exa_key"
+FACTORY_TRUST_ANCHOR_ARN="$trust_anchor"
+FACTORY_PROFILE_ARN="$profile"
 export GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY
-(cd "$here" && sudo --preserve-env=GITHUB_TOKEN,GITHUB_API_TOKEN,PHOENIX_ENDPOINT,PHOENIX_API_KEY,OPENAI_API_KEY,ANTHROPIC_API_KEY -u "$owner" -H \
+export EXA_API_KEY FACTORY_TRUST_ANCHOR_ARN FACTORY_PROFILE_ARN
+(cd "$here" && sudo --preserve-env=GITHUB_TOKEN,GITHUB_API_TOKEN,PHOENIX_ENDPOINT,PHOENIX_API_KEY,OPENAI_API_KEY,ANTHROPIC_API_KEY,EXA_API_KEY,FACTORY_TRUST_ANCHOR_ARN,FACTORY_PROFILE_ARN -u "$owner" -H \
   docker compose up --detach --build --quiet-pull)
 unset GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY phoenix_key
-unset OPENAI_API_KEY ANTHROPIC_API_KEY openai_key anthropic_key
+unset OPENAI_API_KEY ANTHROPIC_API_KEY openai_key anthropic_key EXA_API_KEY exa_key
 
 for user in "${!ports[@]}"; do
   home="$(getent passwd "$user" | cut -d: -f6)"
@@ -152,15 +171,16 @@ for user in "${!ports[@]}"; do
   umask 077
   printf 'FACTORY_PROXY=%s\nHTTPS_PROXY=%s\nNO_PROXY=localhost,127.0.0.1\nANTHROPIC_ENVIRONMENT_ID=%s\nANTHROPIC_ENVIRONMENT_KEY=%s\n' \
     "$proxy" "$proxy" "$id" "$key" >"$environment"
-  if [[ "$user" == factory-write ]]; then
-    database_url=postgresql://factory_sandbox@10.249.0.1:15432/factory_sandbox
-  else
-    database_url=postgresql://factory_sandbox_reader@10.249.0.1:15433/factory_sandbox
-  fi
   {
-    echo "FACTORY_SANDBOX_DATABASE_URL=$database_url"
-    echo "TOLLCHAT_PRICING_DATABASE_URL=postgresql://pricing_caller_development@10.249.0.1:15435/nova_toll_development"
-    echo "TOLLCHAT_AGENT_DATABASE_URL=postgresql://tollchat_agent_development@10.249.0.1:15436/nova_toll_development"
+    case "$user" in
+      factory-write) echo "FACTORY_SANDBOX_DATABASE_URL=postgresql://factory_sandbox@10.249.0.1:15432/factory_sandbox" ;;
+      factory-read) echo "FACTORY_SANDBOX_DATABASE_URL=postgresql://factory_sandbox_reader@10.249.0.1:15433/factory_sandbox" ;;
+      factory-corpus) echo "AWS_EC2_METADATA_SERVICE_ENDPOINT=http://10.249.0.1:18092" ;;
+    esac
+    if [[ "$user" != factory-corpus ]]; then
+      echo "TOLLCHAT_PRICING_DATABASE_URL=postgresql://pricing_caller_development@10.249.0.1:15435/nova_toll_development"
+      echo "TOLLCHAT_AGENT_DATABASE_URL=postgresql://tollchat_agent_development@10.249.0.1:15436/nova_toll_development"
+    fi
     printf 'PHOENIX_ENDPOINT=%s\nPHOENIX_COLLECTOR_ENDPOINT=%s/v1/traces\n' \
       "$phoenix_endpoint" "$phoenix_endpoint"
   } >>"$environment"
@@ -189,6 +209,6 @@ for user in "${!ports[@]}"; do
 done
 systemctl try-restart 'factory-worker-*.service'
 
-echo "ok: proxies on 10.249.0.1:18080 (read) and :18081 (write)"
-echo "next: set ANTHROPIC_ENVIRONMENT_ID and ANTHROPIC_ENVIRONMENT_KEY in /etc/factory-sandbox/factory-{read,write}.env"
-echo "then: sudo systemctl enable --now factory-worker-read@{1,2} factory-worker-write@{1,2}"
+echo "ok: proxies on 10.249.0.1:18080 (read), :18081 (write) and :18082 (corpus)"
+echo "next: set ANTHROPIC_ENVIRONMENT_ID and ANTHROPIC_ENVIRONMENT_KEY in /etc/factory-sandbox/factory-{read,write,corpus}.env"
+echo "then: sudo systemctl enable --now factory-worker-read@{1,2} factory-worker-write@{1,2} factory-worker-corpus@1"

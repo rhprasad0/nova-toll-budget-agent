@@ -59,4 +59,5 @@ def test_sandbox_allowlist_reaches_only_the_worker_api_and_model_calls() -> None
         "v1/skills/",
     ]
     assert sorted(hosts["api.openai.com"]) == ["v1/chat/completions", "v1/responses"]
+    assert sorted(hosts["api.exa.ai"]) == ["contents", "search"]
     assert "" not in hosts["github.com"] and "" not in hosts["api.github.com"]

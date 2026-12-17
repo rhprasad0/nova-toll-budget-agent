@@ -443,3 +443,31 @@ def test_development_replicates_only_silver_and_gold_documents_to_production(
     }
     assert "aws_s3tables_table_bucket_policy.lakehouse[0]" in production
     assert "aws_s3tables_table_bucket_policy.lakehouse[0]" not in development
+
+
+def test_corpus_agent_role_writes_documents_and_catalogs_but_deletes_nothing(
+    foundation_plans: dict[str, Plan],
+) -> None:
+    development = foundation_plans["development"]
+    role = development["aws_iam_role.corpus_agent[0]"]
+    assert (role["name"], role["max_session_duration"]) == (
+        "nova-toll-corpus-agent",
+        3600,
+    )
+    granted = statements(development, "data.aws_iam_policy_document.corpus_agent[0]")
+    assert set(granted) == {
+        "ListDocuments",
+        "WriteDocumentsAndCatalogs",
+        "UseCorpusKey",
+    }
+    documents = f"arn:aws:s3:::nova-toll-corpus-903859731897/{WRITE_PATH['prefix']}*"
+    assert granted["WriteDocumentsAndCatalogs"]["resources"] == [documents]
+    assert {"s3:PutObject", "s3:PutObjectAnnotation"} <= set(
+        granted["WriteDocumentsAndCatalogs"]["actions"]
+    )
+    actions = [a for statement in granted.values() for a in statement["actions"]]
+    assert not [a for a in actions if "Delete" in a or a.startswith("s3:Replicate")]
+    assert not any(
+        a.startswith("aws_iam_role.corpus_agent")
+        for a in foundation_plans["production"]
+    )

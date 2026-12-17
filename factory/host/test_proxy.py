@@ -29,6 +29,7 @@ API_TOKEN = "github-read-token-not-a-credential"
 PHOENIX_KEY = "phoenix-test-key-not-a-credential"
 OPENAI_KEY = "openai-test-key-not-a-credential"
 ANTHROPIC_KEY = "anthropic-test-key-not-a-credential"
+EXA_KEY = "exa-test-key-not-a-credential"
 
 ECHO = r"""
 import datetime, http.server, json, ssl, threading
@@ -190,6 +191,9 @@ CASES: dict[str, list[Any]] = {
     "openai": ["post", "api.openai.com", "/v1/responses"],
     "openai_chat": ["post", "api.openai.com", "/v1/chat/completions"],
     "openai_files": ["https", "api.openai.com", "/v1/files"],
+    "exa_search": ["post", "api.exa.ai", "/search"],
+    "exa_contents": ["post", "api.exa.ai", "/contents"],
+    "exa_other": ["post", "api.exa.ai", "/websets/v0/websets"],
     "registry_pull": [
         "https",
         "registry-1.docker.io",
@@ -201,13 +205,14 @@ SANDBOX = {
     "pypi", "cloudflare_release", "rds_bundle", "repository", "repository_page",
     "repository_api", "repository_push", "worker_poll", "registry_pull",
     "unlisted_host", "unlisted_https", "pypi_upload", "registry_push", "rds_suffix",
-    "phoenix", "anthropic", "openai", "openai_chat",
+    "phoenix", "anthropic", "openai", "openai_chat", "exa_search", "exa_contents",
 }  # fmt: skip
 ALLOWED = {
     "subscription": {"anthropic", "pypi", "cloudflare_release", "rds_bundle", "worker_poll",
                      "pypi_upload", "anthropic_batches"},
     "sandbox-read": SANDBOX,
     "sandbox-write": SANDBOX,
+    "sandbox-corpus": SANDBOX,
 }  # fmt: skip
 
 
@@ -228,7 +233,7 @@ def results() -> Iterator[dict[str, Any]]:
     docker("network", "create", "--internal", tag)
     aliases = ["api.anthropic.com", "pypi.org", "github.com", "api.github.com", "evil"]
     aliases += ["truststore.pki.rds.amazonaws.com", "registry-1.docker.io", "phoenix"]
-    aliases += ["api.openai.com"]
+    aliases += ["api.openai.com", "api.exa.ai"]
     try:
         docker("run", "--detach", "--name", f"{tag}-echo", "--network", tag,
                *[a for alias in aliases for a in ("--network-alias", alias)],
@@ -243,6 +248,7 @@ def results() -> Iterator[dict[str, Any]]:
                 [*sandbox_env(), "--env", f"GITHUB_TOKEN={GITHUB_TOKEN}"],
                 sandbox_proxy_command(),
             ),
+            "sandbox-corpus": (corpus_env(), sandbox_proxy_command()),
         }
         for name, (env, command) in proxies.items():
             docker("run", "--detach", "--name", f"{tag}-{name}", "--network", tag,
@@ -259,7 +265,7 @@ def results() -> Iterator[dict[str, Any]]:
         yield {name: json.loads(run.result().stdout) for name, run in runs.items()}
     finally:
         docker("rm", "--force", f"{tag}-echo",
-               *[f"{tag}-{name}" for name in ("subscription", "sandbox-read", "sandbox-write")],
+               *[f"{tag}-{name}" for name in ALLOWED],
                check=False)  # fmt: skip
         docker("network", "rm", tag, check=False)
         docker("image", "rm", f"{tag}:test", check=False)
@@ -287,6 +293,21 @@ def sandbox_env() -> list[str]:
         f"OPENAI_API_KEY={OPENAI_KEY}",
         "--env",
         f"ANTHROPIC_API_KEY={ANTHROPIC_KEY}",
+    ]
+
+
+def corpus_env() -> list[str]:
+    return [
+        "--env",
+        "ALLOWLIST=sandbox-allowlist.txt",
+        "--env",
+        f"GITHUB_API_TOKEN={API_TOKEN}",
+        "--env",
+        "PHOENIX_ENDPOINT=https://phoenix",
+        "--env",
+        f"PHOENIX_API_KEY={PHOENIX_KEY}",
+        "--env",
+        f"EXA_API_KEY={EXA_KEY}",
     ]
 
 
@@ -340,12 +361,23 @@ def test_sandbox_proxies_pass_the_worker_key_and_hold_the_github_and_phoenix_key
         assert authorization(found["pypi"]) == "Bearer from-the-sandbox", proxy
 
 
-def test_both_sandbox_proxies_add_the_model_keys(results: dict[str, Any]) -> None:
+def test_read_and_write_proxies_add_the_model_keys_and_only_corpus_adds_exa(
+    results: dict[str, Any],
+) -> None:
     services = (FACTORY / "sandbox/compose.yaml").read_text().split("\n  proxy-")[1:]
-    assert [service.split(":", 1)[0] for service in services] == ["read", "write"]
-    for service in services:
-        assert "OPENAI_API_KEY: ${OPENAI_API_KEY:?}" in service
-        assert "ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?}" in service
+    names = [service.split(":", 1)[0] for service in services]
+    assert names == ["read", "write", "corpus"]
+    for name, service in zip(names, services, strict=True):
+        models = "OPENAI_API_KEY: ${OPENAI_API_KEY:?}" in service
+        exa = "EXA_API_KEY: ${EXA_API_KEY:?}" in service
+        assert (models, exa) == (name != "corpus", name == "corpus"), name
+    corpus = results["sandbox-corpus"]
+    for name in ("exa_search", "exa_contents"):
+        assert header(corpus[name], "x-api-key") == EXA_KEY, name
+        assert authorization(corpus[name]) is None, name
+        for proxy in ("sandbox-read", "sandbox-write"):
+            assert header(results[proxy][name], "x-api-key") is None, (proxy, name)
+    assert authorization(corpus["openai"]) == "Bearer from-the-sandbox"
     for proxy in ("sandbox-read", "sandbox-write"):
         found = results[proxy]
         for name in ("openai", "openai_chat"):
@@ -366,3 +398,81 @@ def test_only_allowlisted_requests_reach_upstream(
     else:
         assert found["status"] in {0, 403}, found
         assert "echo" not in found
+
+
+METADATA = r"""
+import http.server, json
+
+class Metadata(http.server.BaseHTTPRequestHandler):
+    def do_PUT(self):
+        self.reply({"token": self.headers.get("x-aws-ec2-metadata-token-ttl-seconds")})
+
+    def do_GET(self):
+        self.reply({"path": self.path, "token": self.headers.get("x-aws-ec2-metadata-token")})
+
+    def reply(self, value):
+        body = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+http.server.ThreadingHTTPServer(("127.0.0.1", 9911), Metadata).serve_forever()
+"""
+
+FETCH = r"""
+import json, sys, time, urllib.request
+
+base = sys.argv[1]
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+for _ in range(60):
+    try:
+        put = urllib.request.Request(base + "/latest/api/token", method="PUT",
+                                     headers={"x-aws-ec2-metadata-token-ttl-seconds": "21600"})
+        token = json.load(opener.open(put, timeout=5))
+        break
+    except OSError:
+        time.sleep(1)
+get = urllib.request.Request(base + "/latest/meta-data/iam/security-credentials/",
+                             headers={"x-aws-ec2-metadata-token": "t"})
+print(json.dumps([token, json.load(opener.open(get, timeout=5))]))
+"""
+
+
+def test_corpus_metadata_forwards_imds_calls_to_the_credential_helper() -> None:
+    if not shutil.which("docker"):
+        if os.environ.get("CI"):
+            pytest.fail("the factory job needs Docker for the proxy checks")
+        pytest.skip("needs Docker")
+    text = (FACTORY / "sandbox/compose.yaml").read_text()
+    service = text.split("\n  corpus-metadata:\n", 1)[1].split("\n\n", 1)[0]
+    block = re.search(r"    command:\n((?:      - .+\n)+)", service + "\n")
+    assert block
+    command = [line.strip()[2:] for line in block.group(1).splitlines()]
+    port = re.search(r'ports: \["10\.249\.0\.1:18092:(\d+)"\]', service)
+    assert port
+    assert (
+        "network_mode: service:corpus-metadata"
+        in text.split("\n  corpus-credentials:\n", 1)[1]
+    )
+    tag = f"factory-metadata-test-{uuid.uuid4().hex[:8]}"
+    docker("build", "--quiet", "--tag", f"{tag}:test", str(FACTORY / "proxy"))
+    docker("network", "create", "--internal", tag)
+    try:
+        docker("run", "--detach", "--name", f"{tag}-metadata", "--network", tag,
+               "--network-alias", "corpus-metadata", f"{tag}:test", *command)  # fmt: skip
+        docker("run", "--detach", "--name", f"{tag}-helper",
+               "--network", f"container:{tag}-metadata", "--entrypoint", "python3",
+               MITMPROXY, "-c", METADATA)  # fmt: skip
+        found = docker("run", "--rm", "--network", tag, "--entrypoint", "python3", MITMPROXY,
+                       "-c", FETCH, f"http://corpus-metadata:{port.group(1)}")  # fmt: skip
+        token, credentials = json.loads(found.stdout)
+        assert token == {"token": "21600"}
+        assert credentials == {
+            "path": "/latest/meta-data/iam/security-credentials/",
+            "token": "t",
+        }
+    finally:
+        docker("rm", "--force", f"{tag}-metadata", f"{tag}-helper", check=False)
+        docker("network", "rm", tag, check=False)
+        docker("image", "rm", f"{tag}:test", check=False)
