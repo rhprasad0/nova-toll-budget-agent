@@ -236,7 +236,7 @@ def fetch_github(
         if _timestamp(row["updated_at"]) < EARLIEST:
             break
         branch = FACTORY_BRANCH.fullmatch(_obj(row.get("head")).get("ref") or "")
-        if not branch:
+        if not branch or _obj(row.get("user")).get("type") != "Bot":
             continue
         merged = _optional_timestamp(row.get("merged_at"))
         merger: dict[str, Any] = {}

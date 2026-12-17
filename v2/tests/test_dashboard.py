@@ -233,9 +233,11 @@ def pull(
     created: str,
     merged: str | None = None,
     merged_by: dict[str, str] | None = None,
+    author: dict[str, str] = FACTORY_APP,
 ) -> dict[str, Any]:
     return {
         "number": number,
+        "user": author,
         "head": {"ref": head},
         "created_at": created,
         "updated_at": merged or created,
@@ -277,7 +279,8 @@ def make_github(*, unreachable: bool = False, shift_days: int = 0) -> FakeGitHub
                 FACTORY_APP,
             ),
             pull(61, "factory/issue-50", f"{DAY_B}T12:00:00Z"),
-            pull(62, "ryan/hand-written", f"{DAY_B}T13:00:00Z"),
+            pull(62, "ryan/hand-written", f"{DAY_B}T13:00:00Z", author=RYAN),
+            pull(63, "factory/issue-50", f"{DAY_B}T14:00:00Z", author=RYAN),
             pull(20, "factory/issue-19", "2025-12-01T00:00:00Z"),
         ],
         unreachable=unreachable,
