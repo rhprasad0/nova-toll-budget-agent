@@ -9,8 +9,14 @@ CATALOG = json.loads((REPO_ROOT / "v2/corpus/catalog.schema.json").read_text())
 
 Plan = dict[str, dict[str, Any]]
 CONTRACT = json.loads((REPO_ROOT / "infra/account-contract.json").read_text())
-(WRITE_PATH,) = CONTRACT["shared_access"]["development_to_production_aws_write_paths"]
+WRITE_PATH, LAKEHOUSE_PATH = CONTRACT["shared_access"][
+    "development_to_production_aws_write_paths"
+]
 ROLE = WRITE_PATH["role"]
+LAKEHOUSE_ROLE = LAKEHOUSE_PATH["role"]
+PROD_LAKEHOUSE = (
+    "arn:aws:s3tables:us-east-1:920534282028:bucket/nova-toll-lakehouse-920534282028"
+)
 DEV_BUCKET = "arn:aws:s3:::nova-toll-corpus-903859731897"
 PROD_BUCKET = f"arn:aws:s3:::{WRITE_PATH['bucket']}"
 OBJECT_WRITES = {
@@ -54,12 +60,18 @@ def key_policy(plan: Plan) -> dict[str, dict[str, Any]]:
     return policy(plan, "aws_kms_key.corpus")
 
 
-def test_contract_names_one_write_path_into_the_production_corpus() -> None:
+def test_contract_names_the_two_write_paths_into_the_production_lake() -> None:
     assert WRITE_PATH == {
         "role": "arn:aws:iam::903859731897:role/nova-toll-corpus-replication",
         "bucket": "nova-toll-corpus-920534282028",
         "prefix": "documents/",
         "purpose": "S3 replication of the document corpus",
+    }
+    assert LAKEHOUSE_PATH == {
+        "role": "arn:aws:iam::903859731897:role/nova-toll-lakehouse-replication",
+        "table_bucket": "nova-toll-lakehouse-920534282028",
+        "tables": ["silver/documents", "gold/documents"],
+        "purpose": "S3 Tables replication of the audited silver and gold documents",
     }
     assert CONTRACT["shared_access"]["development_to_production_aws_read_paths"] == []
 
@@ -115,6 +127,7 @@ def test_both_accounts_get_a_hardened_corpus_and_lakehouse(
         } == {"silver", "gold"}
         assert sorted(a for a in plan if "s3tables_table." in a) == (
             [
+                "aws_s3tables_table.gold_documents[0]",
                 "aws_s3tables_table.silver_documents[0]",
                 "aws_s3tables_table.silver_quarantine[0]",
             ]
@@ -264,7 +277,9 @@ def test_only_the_production_key_lets_development_replication_encrypt(
     production = key_policy(foundation_plans["production"])
     grant = production["AllowDevelopmentReplicationToEncryptReplicas"]
     assert grant["Principal"] == {"AWS": "arn:aws:iam::903859731897:root"}
-    assert grant["Condition"] == {"ArnEquals": {"aws:PrincipalArn": ROLE}}
+    assert grant["Condition"] == {
+        "ArnEquals": {"aws:PrincipalArn": [ROLE, LAKEHOUSE_ROLE]}
+    }
     assert set(grant["Action"]) == {"kms:Encrypt", "kms:GenerateDataKey", "kms:Decrypt"}
     assert "AllowDevelopmentReplicationToEncryptReplicas" not in key_policy(
         foundation_plans["development"]
@@ -355,5 +370,76 @@ def test_corpus_silver_role_reads_documents_and_writes_only_silver_tables(
     }
     for sid in ("ReadProvenance", "ReadCatalogs"):
         assert policy[sid]["resources"] == [f"{DEV_BUCKET}/documents/*"]
-    assert "s3tables:PutTableData" in policy["WriteSilverTables"]["actions"]
-    assert len(policy["WriteSilverTables"]["resources"]) == 2
+    assert "s3tables:PutTableData" in policy["WriteLakehouseTables"]["actions"]
+    assert len(policy["WriteLakehouseTables"]["resources"]) == 3
+
+
+def test_development_replicates_only_silver_and_gold_documents_to_production(
+    foundation_plans: dict[str, Plan],
+) -> None:
+    development = foundation_plans["development"]
+    replications = {
+        address: change
+        for address, change in development.items()
+        if address.startswith("aws_s3tables_table_replication.")
+    }
+    assert set(replications) == {
+        'aws_s3tables_table_replication.lakehouse["silver"]',
+        'aws_s3tables_table_replication.lakehouse["gold"]',
+    }
+    for change in replications.values():
+        assert change["rule"] == [
+            {"destination": [{"destination_table_bucket_arn": PROD_LAKEHOUSE}]}
+        ]
+    gold = development["aws_s3tables_table.gold_documents[0]"]
+    assert (gold["namespace"], gold["name"]) == ("gold", "documents")
+    fields = gold["metadata"][0]["iceberg"][0]["schema"][0]["field"]
+    assert fields[-1] == {
+        "name": "silver_snapshot_id",
+        "type": "long",
+        "required": True,
+    }
+    assert [f["name"] for f in fields[:-1]] == [
+        f["name"]
+        for f in development["aws_s3tables_table.silver_documents[0]"]["metadata"][0][
+            "iceberg"
+        ][0]["schema"][0]["field"]
+    ]
+
+    role = development["aws_iam_role.lakehouse_replication[0]"]
+    assert role["name"] == "nova-toll-lakehouse-replication"
+    granted = statements(
+        development, "data.aws_iam_policy_document.lakehouse_replication[0]"
+    )
+    assert granted["CreateProductionReplicas"]["resources"] == [PROD_LAKEHOUSE]
+    assert granted["WriteProductionReplicas"]["resources"] == [
+        f"{PROD_LAKEHOUSE}/table/*"
+    ]
+    assert not any(
+        action.startswith("s3tables:Delete")
+        for statement in granted.values()
+        for action in statement["actions"]
+    )
+
+    production = foundation_plans["production"]
+    assert not any(a.startswith("aws_s3tables_table_replication.") for a in production)
+    replicas = statements(
+        production, "data.aws_iam_policy_document.lakehouse_replicas[0]"
+    )
+    for statement in replicas.values():
+        assert statement["principals"] == [
+            {"type": "AWS", "identifiers": ["arn:aws:iam::903859731897:root"]}
+        ]
+        assert statement["condition"] == [
+            {
+                "test": "ArnEquals",
+                "variable": "aws:PrincipalArn",
+                "values": [LAKEHOUSE_ROLE],
+            }
+        ]
+    assert set(replicas["DevelopmentCreatesReplicas"]["actions"]) == {
+        "s3tables:CreateTable",
+        "s3tables:CreateNamespace",
+    }
+    assert "aws_s3tables_table_bucket_policy.lakehouse[0]" in production
+    assert "aws_s3tables_table_bucket_policy.lakehouse[0]" not in development

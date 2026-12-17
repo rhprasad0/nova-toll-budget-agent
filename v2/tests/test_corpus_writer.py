@@ -405,9 +405,11 @@ def lakehouse(tmp_path: Path, plan: dict[str, Any]) -> SqlCatalog:
         "lake", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}"
     )
     lake.create_namespace("silver")
+    lake.create_namespace("gold")
     for address in (
         "aws_s3tables_table.silver_documents[0]",
         "aws_s3tables_table.silver_quarantine[0]",
+        "aws_s3tables_table.gold_documents[0]",
     ):
         table = plan[address]
         fields = table["metadata"][0]["iceberg"][0]["schema"][0]["field"]
@@ -477,6 +479,7 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
             "catalog: missing",
         ],
     }
+    assert rows(lake, silver.GOLD) == {}
     assert "Wrote 1 documents in silver.documents" in report
     assert "Quarantined 2 documents in silver.quarantine" in report
     assert f"- {key(order)}: catalog: 'commuter' is a required property" in report
@@ -510,6 +513,14 @@ def test_silver_audits_each_document_into_documents_or_quarantine(
         "citation": None,
     }
     assert set(rows(lake, silver.QUARANTINE)) == {uncataloged}
+    published = lake.load_table(silver.TABLE).current_snapshot()
+    assert published is not None
+    assert rows(lake, silver.GOLD) == {
+        key(order): {
+            **rows(lake, silver.TABLE)[key(order)],
+            "silver_snapshot_id": published.snapshot_id,
+        }
+    }
     for name in (silver.TABLE, silver.QUARANTINE):
         assert list(lake.load_table(name).metadata.refs) == ["main"]
 

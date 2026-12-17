@@ -1,9 +1,11 @@
-"""Audit every current corpus document into silver.documents or silver.quarantine.
+"""Audit every current corpus document into silver, then promote gold.
 
 Each run writes both tables on an audit branch, checks what it wrote, and only
 then points main at it, so silver never shows a half-written or unaudited run.
 A document passes when its catalog meets the full schema and its provenance
 agrees with the object; otherwise it is quarantined with its problems.
+gold.documents is then rebuilt from the published silver.documents rows that a
+commuter would ask about, recording the silver snapshot it came from.
 """
 
 import argparse
@@ -32,6 +34,7 @@ from corpus.writer import (
 
 TABLE = "silver.documents"
 QUARANTINE = "silver.quarantine"
+GOLD = "gold.documents"
 BRANCH = "audit"
 REGION = "us-east-1"
 JSON_COLUMNS = ("facilities", "supersedes")
@@ -121,6 +124,24 @@ def staged_keys(table: Table) -> list[tuple[str, str]]:
     ]
 
 
+def promote(catalog: Catalog, silver: Table, passed: list[dict[str, Any]]) -> str:
+    published = silver.current_snapshot()
+    assert published is not None
+    gold = catalog.load_table(GOLD)
+    rows = [
+        {**row, "silver_snapshot_id": published.snapshot_id}
+        for row in passed
+        if row.get("commuter") is True
+    ]
+    gold.overwrite(pa.Table.from_pylist(rows, schema=gold.schema().as_arrow()))
+    snapshot = gold.current_snapshot()
+    return (
+        f"Promoted {len(rows)} commuter documents to {GOLD}, snapshot "
+        f"{snapshot and snapshot.snapshot_id}, from silver snapshot "
+        f"{published.snapshot_id}."
+    )
+
+
 def publish(s3: S3, bucket: str, catalog: Catalog, publishers: dict[str, Any]) -> str:
     passed, quarantined = documents(s3, bucket, publishers)
     tables = {TABLE: passed, QUARANTINE: quarantined}
@@ -151,6 +172,7 @@ def publish(s3: S3, bucket: str, catalog: Catalog, publishers: dict[str, Any]) -
             f"{noun} {len(tables[name])} documents in {name}, snapshot "
             f"{snapshot and snapshot.snapshot_id}."
         )
+    lines.append(promote(catalog, loaded[TABLE], passed))
     lines += [
         f"- {row['key']}: {'; '.join(json.loads(row['problems']))}"
         for row in quarantined

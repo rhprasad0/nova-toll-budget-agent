@@ -35,6 +35,15 @@
         "bucket": "nova-toll-corpus-920534282028",
         "prefix": "documents/",
         "purpose": "S3 replication of the document corpus"
+      },
+      {
+        "role": "arn:aws:iam::903859731897:role/nova-toll-lakehouse-replication",
+        "table_bucket": "nova-toll-lakehouse-920534282028",
+        "tables": [
+          "silver/documents",
+          "gold/documents"
+        ],
+        "purpose": "S3 Tables replication of the audited silver and gold documents"
       }
     ],
     "cloudflare_dns": "separately trusted foundation workflow; not an AWS shared-read grant"
