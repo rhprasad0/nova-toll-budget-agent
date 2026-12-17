@@ -31,6 +31,7 @@ OPENAI_KEY = "openai-test-key-not-a-credential"
 ANTHROPIC_KEY = "anthropic-test-key-not-a-credential"
 EXA_KEY = "exa-test-key-not-a-credential"
 BUCKET_HOST = "nova-toll-corpus-903859731897.s3.us-east-1.amazonaws.com"
+GLOBAL_BUCKET_HOST = "nova-toll-corpus-903859731897.s3.amazonaws.com"
 
 ECHO = r"""
 import datetime, http.server, json, ssl, threading
@@ -196,6 +197,7 @@ CASES: dict[str, list[Any]] = {
     "exa_contents": ["post", "api.exa.ai", "/contents"],
     "exa_other": ["post", "api.exa.ai", "/websets/v0/websets"],
     "corpus_bucket": ["post", BUCKET_HOST, "/documents/www.scc.virginia.gov/x.pdf"],
+    "corpus_bucket_global": ["post", GLOBAL_BUCKET_HOST, "/documents/x.pdf"],
     "other_bucket": ["post", "s3.us-east-1.amazonaws.com", "/attacker/x"],
     "publisher_get": ["https", "www.scc.virginia.gov", "/docketsearch/DOCS/x.PDF"],
     "publisher_post": ["post", "www.scc.virginia.gov", "/x"],
@@ -216,11 +218,11 @@ SANDBOX = {
     "repository_api", "repository_push", "worker_poll", "registry_pull",
     "unlisted_host", "unlisted_https", "pypi_upload", "registry_push", "rds_suffix",
     "phoenix", "anthropic", "openai", "openai_chat", "exa_search", "exa_contents",
-    "exa_other", "corpus_bucket", "other_bucket", "publisher_get", "publisher_post", "registry_blob",
+    "exa_other", "corpus_bucket", "other_bucket", "publisher_get", "publisher_post", "registry_blob", "corpus_bucket_global",
 }  # fmt: skip
 CORPUS = {
     "repository", "repository_page", "repository_push", "worker_poll", "registry_pull",
-    "pypi", "exa_search", "exa_contents", "corpus_bucket", "publisher_get", "registry_blob",
+    "pypi", "exa_search", "exa_contents", "corpus_bucket", "publisher_get", "registry_blob", "corpus_bucket_global",
 }  # fmt: skip
 ALLOWED = {
     "subscription": {"anthropic", "pypi", "cloudflare_release", "rds_bundle", "worker_poll",
@@ -254,7 +256,11 @@ def results() -> Iterator[dict[str, Any]]:
         BUCKET_HOST,
         "s3.us-east-1.amazonaws.com",
     ]
-    aliases += ["www.scc.virginia.gov", "production.cloudfront.docker.com"]
+    aliases += [
+        "www.scc.virginia.gov",
+        "production.cloudfront.docker.com",
+        GLOBAL_BUCKET_HOST,
+    ]
     try:
         docker("run", "--detach", "--name", f"{tag}-echo", "--network", tag,
                *[a for alias in aliases for a in ("--network-alias", alias)],

@@ -82,6 +82,7 @@ def test_corpus_allowlist_has_no_wildcard_and_reads_only_publishers() -> None:
         "api.anthropic.com/v1/skills/",
         "api.exa.ai/search",
         "api.exa.ai/contents",
+        "nova-toll-corpus-903859731897.s3.amazonaws.com",
         "nova-toll-corpus-903859731897.s3.us-east-1.amazonaws.com",
         "github.com/rhprasad0/nova-toll-budget-agent/",
         "github.com/rhprasad0/nova-toll-budget-agent.git/",
