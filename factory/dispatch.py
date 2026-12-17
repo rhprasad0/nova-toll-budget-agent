@@ -229,7 +229,8 @@ in this run, and say why in the pull request.
 
 - `v2/uv.lock`: `uv lock --upgrade` in `v2/`, after moving each `==` pin in \
 `v2/pyproject.toml`, which `--upgrade` won't cross; `[tool.uv] exclude-newer` holds \
-the 7-day cooldown.
+the 7-day cooldown. First drop each `[tool.uv] exclude-newer-package` entry, which the \
+`[cves]` order adds to admit a fix, whose locked release is now at least 7 days old.
 - `v2/package.json` and `v2/lambdas/chat_proxy/package.json`: \
 `npx --yes npm-check-updates@23.1.1 --upgrade --cooldown 7` in each directory, then \
 `npm install --ignore-scripts`.
