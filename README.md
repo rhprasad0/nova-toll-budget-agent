@@ -29,6 +29,7 @@ These lanes find work on their own. The first five file an issue that the same d
 - **Weekly dependency upgrades.** [A workflow](.github/workflows/factory-deps.yml) files a `[deps]` work order to upgrade the application's dependencies past a short cooldown, majors included; I upgrade the factory's own by hand. The dispatcher merges the result once required CI passes.
 - **Daily CVE fixes.** [A workflow](.github/workflows/factory-cves.yml) runs Trivy against `main`. For a fixable HIGH or CRITICAL vulnerability it files a `[cves]` work order, and the dispatcher merges the fix once required CI, including [the Trivy scan](.github/workflows/trivy.yml), passes.
 - **Document corpus.** [A workflow](.github/workflows/factory-corpus.yml) writes public toll documents and their catalogs into the development data lake through the [corpus writer](v2/corpus/writer.py), which fetches every file itself. I run it by hand for now.
+- **Daily silver audit.** [A workflow](.github/workflows/factory-corpus-silver.yml) audits every document in the development data lake with [`silver.py`](v2/corpus/silver.py). Documents whose catalog is complete go to `silver.documents`, and the rest go to `silver.quarantine` with their problems. Both tables are written on an Iceberg branch and published only once the audit passes.
 - **Factory Sync.** When a merge changes an agent, environment or vault, [a workflow](.github/workflows/factory-sync.yml) applies [`main.tf`](factory/main.tf) so the running agents match `main`.
 
 ```mermaid

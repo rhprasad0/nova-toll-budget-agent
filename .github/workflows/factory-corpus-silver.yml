@@ -1,16 +1,18 @@
-name: corpus-silver
+name: factory-corpus-silver
 permissions:
   contents: read
 
 on:
+  schedule:
+    - cron: "0 11 * * *"
   workflow_dispatch:
 
 concurrency:
-  group: corpus-silver
+  group: factory-corpus-silver
   cancel-in-progress: false
 
 jobs:
-  rebuild:
+  audit:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: factory
@@ -27,12 +29,12 @@ jobs:
           version: "0.12.5"
           checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
           python-version: "3.13"
-      - name: Assume the silver documents identity
+      - name: Assume the silver audit identity
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: arn:aws:iam::903859731897:role/nova-toll-corpus-silver
           aws-region: us-east-1
-      - name: Rebuild silver.documents
+      - name: Audit bronze into silver
         working-directory: v2
         run: >-
           uv run --locked python -m corpus.silver

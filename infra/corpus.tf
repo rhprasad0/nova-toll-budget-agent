@@ -191,7 +191,13 @@ resource "aws_s3tables_namespace" "lakehouse" {
   table_bucket_arn = aws_s3tables_table_bucket.lakehouse.arn
 }
 
+moved {
+  from = aws_s3tables_table.silver_documents
+  to   = aws_s3tables_table.silver_documents[0]
+}
+
 resource "aws_s3tables_table" "silver_documents" {
+  count            = local.corpus_dev_count
   name             = "documents"
   namespace        = aws_s3tables_namespace.lakehouse["silver"].namespace
   table_bucket_arn = aws_s3tables_table_bucket.lakehouse.arn
@@ -218,6 +224,38 @@ resource "aws_s3tables_table" "silver_documents" {
             name     = field.value.name
             type     = field.value.type
             required = field.value.required
+          }
+        }
+      }
+    }
+  }
+  maintenance_configuration = {
+    iceberg_compaction = {
+      status   = "enabled"
+      settings = { target_file_size_mb = 512 }
+    }
+    iceberg_snapshot_management = {
+      status   = "enabled"
+      settings = { max_snapshot_age_hours = 8760, min_snapshots_to_keep = 1 }
+    }
+  }
+}
+
+resource "aws_s3tables_table" "silver_quarantine" {
+  count            = local.corpus_dev_count
+  name             = "quarantine"
+  namespace        = aws_s3tables_namespace.lakehouse["silver"].namespace
+  table_bucket_arn = aws_s3tables_table_bucket.lakehouse.arn
+  format           = "ICEBERG"
+  metadata {
+    iceberg {
+      schema {
+        dynamic "field" {
+          for_each = ["key", "version_id", "problems"]
+          content {
+            name     = field.value
+            type     = "string"
+            required = true
           }
         }
       }
@@ -454,7 +492,7 @@ data "aws_iam_policy_document" "corpus_silver_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:job_workflow_ref"
-      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/corpus-silver.yml@refs/heads/main"]
+      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus-silver.yml@refs/heads/main"]
     }
   }
 }
@@ -479,6 +517,11 @@ data "aws_iam_policy_document" "corpus_silver" {
     }
   }
   statement {
+    sid       = "ReadProvenance"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["${local.corpus_bucket_arn}/${local.corpus_documents}/*"]
+  }
+  statement {
     sid       = "ReadCatalogs"
     actions   = ["s3:GetObjectAnnotation", "s3:GetObjectVersionAnnotation"]
     resources = ["${local.corpus_bucket_arn}/${local.corpus_documents}/*"]
@@ -489,7 +532,7 @@ data "aws_iam_policy_document" "corpus_silver" {
     resources = [aws_s3tables_table_bucket.lakehouse.arn]
   }
   statement {
-    sid = "WriteSilverDocuments"
+    sid = "WriteSilverTables"
     actions = [
       "s3tables:GetTable",
       "s3tables:GetTableMetadataLocation",
@@ -497,7 +540,7 @@ data "aws_iam_policy_document" "corpus_silver" {
       "s3tables:GetTableData",
       "s3tables:PutTableData",
     ]
-    resources = [aws_s3tables_table.silver_documents.arn]
+    resources = [aws_s3tables_table.silver_documents[0].arn, aws_s3tables_table.silver_quarantine[0].arn]
   }
   statement {
     sid       = "ReadCatalogsWithCorpusKey"
@@ -523,7 +566,7 @@ data "aws_iam_policy_document" "corpus_silver" {
 
 resource "aws_iam_role_policy" "corpus_silver" {
   count  = local.corpus_dev_count
-  name   = "rebuild-silver-documents"
+  name   = "audit-silver-tables"
   role   = aws_iam_role.corpus_silver[0].id
   policy = data.aws_iam_policy_document.corpus_silver[0].json
 }

@@ -113,9 +113,14 @@ def test_both_accounts_get_a_hardened_corpus_and_lakehouse(
             plan[f'aws_s3tables_namespace.lakehouse["{name}"]']["namespace"]
             for name in ("silver", "gold")
         } == {"silver", "gold"}
-        assert [a for a in plan if "s3tables_table." in a] == [
-            "aws_s3tables_table.silver_documents"
-        ]
+        assert sorted(a for a in plan if "s3tables_table." in a) == (
+            [
+                "aws_s3tables_table.silver_documents[0]",
+                "aws_s3tables_table.silver_quarantine[0]",
+            ]
+            if account == "903859731897"
+            else []
+        )
         denied = bucket_policy(plan)["DenyInsecureTransport"]
         assert denied["Effect"] == "Deny" and denied["Action"] == "s3:*"
         assert denied["Condition"] == {"Bool": {"aws:SecureTransport": "false"}}
@@ -281,20 +286,34 @@ def test_only_the_production_key_lets_development_replication_encrypt(
         }
 
 
-def test_silver_documents_holds_every_catalog_field_and_keeps_a_year_of_snapshots(
-    foundation_plans: dict[str, Plan],
+def test_development_silver_tables_hold_every_catalog_field_and_keep_a_year_of_snapshots(
+    foundation_development_plan: Plan,
 ) -> None:
-    for plan in foundation_plans.values():
-        table = plan["aws_s3tables_table.silver_documents"]
-        assert (table["namespace"], table["name"]) == ("silver", "documents")
-        fields = table["metadata"][0]["iceberg"][0]["schema"][0]["field"]
-        assert [f["name"] for f in fields if f["required"]] == ["key", "version_id"]
-        assert {f["name"] for f in fields} == {
-            "key",
-            "version_id",
-            *CATALOG["properties"],
-        }
-        assert {f["name"]: f["type"] for f in fields}["commuter"] == "boolean"
+    tables = {
+        name: foundation_development_plan[f"aws_s3tables_table.silver_{name}[0]"]
+        for name in ("documents", "quarantine")
+    }
+    fields = {
+        name: table["metadata"][0]["iceberg"][0]["schema"][0]["field"]
+        for name, table in tables.items()
+    }
+    assert [f["name"] for f in fields["documents"] if f["required"]] == [
+        "key",
+        "version_id",
+    ]
+    assert {f["name"] for f in fields["documents"]} == {
+        "key",
+        "version_id",
+        *CATALOG["properties"],
+    }
+    assert {f["name"]: f["type"] for f in fields["documents"]}["commuter"] == "boolean"
+    assert [(f["name"], f["type"], f["required"]) for f in fields["quarantine"]] == [
+        ("key", "string", True),
+        ("version_id", "string", True),
+        ("problems", "string", True),
+    ]
+    for name, table in tables.items():
+        assert (table["namespace"], table["name"]) == ("silver", name)
         assert table["maintenance_configuration"] == {
             "iceberg_compaction": {
                 "settings": {"target_file_size_mb": 512},
@@ -310,7 +329,7 @@ def test_silver_documents_holds_every_catalog_field_and_keeps_a_year_of_snapshot
         }
 
 
-def test_corpus_silver_role_reads_catalogs_and_writes_only_silver_documents(
+def test_corpus_silver_role_reads_documents_and_writes_only_silver_tables(
     foundation_development_plan: Plan,
 ) -> None:
     trust = foundation_development_plan[
@@ -320,7 +339,7 @@ def test_corpus_silver_role_reads_catalogs_and_writes_only_silver_documents(
     assert conditions(statement)[
         ("StringEquals", "token.actions.githubusercontent.com:job_workflow_ref")
     ] == [
-        "rhprasad0/nova-toll-budget-agent/.github/workflows/corpus-silver.yml@refs/heads/main"
+        "rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus-silver.yml@refs/heads/main"
     ]
 
     policy = statements(
@@ -329,8 +348,12 @@ def test_corpus_silver_role_reads_catalogs_and_writes_only_silver_documents(
     actions = {action for s in policy.values() for action in s["actions"]}
     assert {a for a in actions if a.startswith("s3:")} == {
         "s3:ListBucketVersions",
+        "s3:GetObject",
+        "s3:GetObjectVersion",
         "s3:GetObjectAnnotation",
         "s3:GetObjectVersionAnnotation",
     }
-    assert policy["ReadCatalogs"]["resources"] == [f"{DEV_BUCKET}/documents/*"]
-    assert "s3tables:PutTableData" in policy["WriteSilverDocuments"]["actions"]
+    for sid in ("ReadProvenance", "ReadCatalogs"):
+        assert policy[sid]["resources"] == [f"{DEV_BUCKET}/documents/*"]
+    assert "s3tables:PutTableData" in policy["WriteSilverTables"]["actions"]
+    assert len(policy["WriteSilverTables"]["resources"]) == 2

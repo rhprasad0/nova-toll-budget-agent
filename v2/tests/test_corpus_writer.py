@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import json
@@ -122,8 +123,16 @@ class FakeS3:
             ]
         return [{"Contents": [{"Key": k, "ETag": o["etag"]} for k, o in found]}]
 
-    def head_object(self, Bucket: str, Key: str) -> dict[str, Any]:
-        return {"Metadata": self.objects[Key]["metadata"]}
+    def head_object(
+        self, Bucket: str, Key: str, VersionId: str = "", ChecksumMode: str = ""
+    ) -> dict[str, Any]:
+        found = self.objects[Key]
+        assert VersionId in ("", found["version"])
+        digest = hashlib.sha256(found["body"]).digest()
+        return {
+            "Metadata": found["metadata"],
+            "ChecksumSHA256": base64.b64encode(digest).decode(),
+        }
 
     def put_object(
         self,
@@ -319,7 +328,9 @@ def test_dry_run_fetches_without_writing(base: str) -> None:
     assert "Redirected" in writer.summary(results, dry_run=True)
 
 
-def test_refuses_proposals_outside_the_allowlist_or_schema() -> None:
+def test_refuses_proposals_outside_the_allowlist_or_schema_but_allows_partial_catalogs() -> (
+    None
+):
     with pytest.raises(writer.Refused):
         writer.check_proposals(
             [{"action": "add", "url": "http://localhost/x", "catalog": catalog()}],
@@ -336,13 +347,27 @@ def test_refuses_proposals_outside_the_allowlist_or_schema() -> None:
             ],
             PUBLISHERS,
         )
-    unmarked = catalog()
-    del unmarked["commuter"]
-    with pytest.raises(Exception, match="'commuter' is a required property"):
+    with pytest.raises(Exception, match="is not of type 'boolean'"):
         writer.check_proposals(
-            [{"action": "add", "url": "https://localhost/x", "catalog": unmarked}],
+            [
+                {
+                    "action": "add",
+                    "url": "https://localhost/x",
+                    "catalog": catalog(commuter="yes"),
+                }
+            ],
             PUBLISHERS,
         )
+    writer.check_proposals(
+        [
+            {
+                "action": "add",
+                "url": "https://localhost/x",
+                "catalog": {"title": "Order"},
+            }
+        ],
+        PUBLISHERS,
+    )
 
 
 def test_one_failed_catalog_does_not_stop_the_run(base: str) -> None:
@@ -375,38 +400,49 @@ def test_one_failed_catalog_does_not_stop_the_run(base: str) -> None:
     assert "PreconditionFailed" in results[0].error
 
 
-def test_silver_holds_the_catalog_of_every_current_document(
-    base: str, tmp_path: Path, foundation_development_plan: dict[str, Any]
-) -> None:
-    table = foundation_development_plan["aws_s3tables_table.silver_documents"]
-    fields = table["metadata"][0]["iceberg"][0]["schema"][0]["field"]
+def lakehouse(tmp_path: Path, plan: dict[str, Any]) -> SqlCatalog:
     lake = SqlCatalog(
         "lake", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}"
     )
-    lake.create_namespace(table["namespace"])
-    lake.create_table(
-        f"{table['namespace']}.{table['name']}",
-        Schema(
-            *(
-                NestedField(
-                    i,
-                    f["name"],
-                    IcebergType.model_validate(f["type"]),
-                    required=f["required"],
+    lake.create_namespace("silver")
+    for address in (
+        "aws_s3tables_table.silver_documents[0]",
+        "aws_s3tables_table.silver_quarantine[0]",
+    ):
+        table = plan[address]
+        fields = table["metadata"][0]["iceberg"][0]["schema"][0]["field"]
+        lake.create_table(
+            f"{table['namespace']}.{table['name']}",
+            Schema(
+                *(
+                    NestedField(
+                        i,
+                        f["name"],
+                        IcebergType.model_validate(f["type"]),
+                        required=f["required"],
+                    )
+                    for i, f in enumerate(fields, 1)
                 )
-                for i, f in enumerate(fields, 1)
-            )
-        ),
-    )
+            ),
+        )
+    return lake
+
+
+def rows(lake: SqlCatalog, name: str) -> dict[str, dict[str, Any]]:
+    return {r["key"]: r for r in lake.load_table(name).scan().to_arrow().to_pylist()}
+
+
+def test_silver_audits_each_document_into_documents_or_quarantine(
+    base: str, tmp_path: Path, foundation_development_plan: dict[str, Any]
+) -> None:
+    lake = lakehouse(tmp_path, foundation_development_plan)
     s3 = FakeS3()
     order, faq = f"{base}/order.pdf", f"{base}/faq"
+    partial = catalog(effective_from="2026-01-01")
+    del partial["commuter"]
     writer.run(
         [
-            {
-                "action": "add",
-                "url": order,
-                "catalog": catalog(effective_from="2026-01-01"),
-            },
+            {"action": "add", "url": order, "catalog": partial},
             {
                 "action": "add",
                 "url": faq,
@@ -417,23 +453,49 @@ def test_silver_holds_the_catalog_of_every_current_document(
         "bucket",
         PUBLISHERS,
     )
+    uncataloged = "documents/localhost/0000000000000000.html"
     s3.put_object(
         Bucket="bucket",
-        Key="documents/localhost/0000000000000000.html",
+        Key=uncataloged,
         Body=b"<p>unwritten</p>",
         ContentType="text/html",
         ChecksumAlgorithm="SHA256",
-        Metadata={},
+        Metadata={"source-url": f"{base}/x", "retrieved-at": "now", "sha256": "0" * 64},
     )
 
-    silver.publish(s3, "bucket", lake)
-    report = silver.publish(s3, "bucket", lake)
+    report = silver.publish(s3, "bucket", lake, PUBLISHERS)
 
-    scanned = lake.load_table(silver.TABLE).scan().to_arrow().to_pylist()
-    rows = {r["key"]: r for r in scanned}
-    assert len(scanned) == 2
-    assert set(rows) == {key(order), key(faq)}
-    assert rows[key(order)] == {
+    assert set(rows(lake, silver.TABLE)) == {key(faq)}
+    assert json.loads(rows(lake, silver.TABLE)[key(faq)]["supersedes"]) == [key(order)]
+    quarantined = {
+        k: json.loads(r["problems"]) for k, r in rows(lake, silver.QUARANTINE).items()
+    }
+    assert quarantined == {
+        key(order): ["catalog: 'commuter' is a required property"],
+        uncataloged: [
+            "metadata: sha256 does not match the object's checksum",
+            "catalog: missing",
+        ],
+    }
+    assert "Wrote 1 documents in silver.documents" in report
+    assert "Quarantined 2 documents in silver.quarantine" in report
+    assert f"- {key(order)}: catalog: 'commuter' is a required property" in report
+
+    writer.run(
+        [
+            {
+                "action": "update",
+                "url": order,
+                "catalog": catalog(effective_from="2026-01-01"),
+            }
+        ],
+        s3,
+        "bucket",
+        PUBLISHERS,
+    )
+    silver.publish(s3, "bucket", lake, PUBLISHERS)
+
+    assert rows(lake, silver.TABLE)[key(order)] == {
         "key": key(order),
         "version_id": s3.objects[key(order)]["version"],
         "title": "Order",
@@ -447,7 +509,33 @@ def test_silver_holds_the_catalog_of_every_current_document(
         "supersedes": None,
         "citation": None,
     }
-    assert rows[key(faq)]["commuter"] is False
-    assert json.loads(rows[key(faq)]["supersedes"]) == [key(order)]
-    assert "Wrote 2 documents" in report
-    assert "No catalog yet: documents/localhost/0000000000000000.html" in report
+    assert set(rows(lake, silver.QUARANTINE)) == {uncataloged}
+    for name in (silver.TABLE, silver.QUARANTINE):
+        assert list(lake.load_table(name).metadata.refs) == ["main"]
+
+
+def test_silver_publishes_nothing_when_the_audit_fails(
+    base: str, tmp_path: Path, foundation_development_plan: dict[str, Any]
+) -> None:
+    lake = lakehouse(tmp_path, foundation_development_plan)
+    s3 = FakeS3()
+    order = f"{base}/order.pdf"
+    writer.run(
+        [{"action": "add", "url": order, "catalog": catalog()}],
+        s3,
+        "bucket",
+        PUBLISHERS,
+    )
+    silver.publish(s3, "bucket", lake, PUBLISHERS)
+    published = lake.load_table(silver.TABLE).current_snapshot()
+    listing = s3.paginate
+
+    def twice(Bucket: str, Prefix: str) -> list[dict[str, Any]]:
+        return listing(Bucket, Prefix) * 2
+
+    s3.paginate = twice
+
+    with pytest.raises(SystemExit, match="Nothing was published"):
+        silver.publish(s3, "bucket", lake, PUBLISHERS)
+
+    assert lake.load_table(silver.TABLE).current_snapshot() == published
