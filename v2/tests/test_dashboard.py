@@ -599,15 +599,21 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
         for path in github.requests
         if "/actions/workflows/" in path
     ]
-    assert sorted(run_queries[:4]) == [
-        f"factory-{name}.yml >=2026-01-01"
-        for name in ("cves", "deps", "log-scan", "rate-check")
+    from dashboard.report import LANES
+
+    workflows = sorted(
+        lane.source.rsplit("/", 1)[1] for lane in LANES.values() if lane.unit == "runs"
+    )
+    since = {
+        "factory-cves.yml": "2026-11-18",
+        "factory-log-scan.yml": "2026-11-18",
+        "factory-rate-check.yml": "2026-09-28",
+    }
+    assert sorted(run_queries[: len(workflows)]) == [
+        f"{name} >=2026-01-01" for name in workflows
     ]
-    assert sorted(set(run_queries[4:])) == [
-        "factory-cves.yml >=2026-11-18",
-        "factory-deps.yml >=2026-01-01",
-        "factory-log-scan.yml >=2026-11-18",
-        "factory-rate-check.yml >=2026-09-28",
+    assert sorted(set(run_queries[len(workflows) :])) == [
+        f"{name} >={since.get(name, '2026-01-01')}" for name in workflows
     ]
     pages = [
         query.get("page", [""])[0]
@@ -785,7 +791,7 @@ def test_automation_pages_show_each_day_and_explain_each_lane(
     assert 'href="/automations/2026-12"' not in page
     assert get("/automations/2026-11")[1] == page
     assert get("/")[1] == page
-    assert page.count("cell future") == 7 * 6
+    assert page.count("cell future") == 7 * (len(LANES) - 1)
 
     october = cells(get("/automations/2026-10")[1])
     assert october["month:rates:1"] == "1"
