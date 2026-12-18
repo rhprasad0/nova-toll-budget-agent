@@ -1,6 +1,7 @@
 """Checks that need no Docker: the toolchain image and the proxy allowlists keep their shape."""
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -105,3 +106,40 @@ def test_setup_keeps_one_environment_key_from_an_edited_file(tmp_path: Path) -> 
         ["bash", "-c", script], capture_output=True, text=True, check=True
     )
     assert result.stdout == "env_1|sk-ant-oat01-test"
+
+
+def test_setup_removes_every_toolchain_image_but_the_pinned_one(tmp_path: Path) -> None:
+    setup = (FACTORY / "sandbox/setup.sh").read_text()
+    start = setup.index('  as_user "$user" docker images --digests')
+    end = setup.index("  systemctl daemon-reload", start)
+    (pin,) = [line for line in setup.splitlines() if line.startswith("toolchain=")]
+    dockerfile = (FACTORY / "sandbox/Dockerfile").read_text()
+    pinned = dockerfile.splitlines()[0].removeprefix("FROM ")
+    repository = pinned.partition("@")[0]
+    old = [f"{repository}@sha256:{digit * 64}" for digit in "12"]
+    listed = tmp_path / "listed"
+    removed = tmp_path / "removed"
+    docker = tmp_path / "docker"
+    docker.write_text(
+        "#!/usr/bin/env bash\n"
+        f'[[ "$1" == images && "${{@: -1}}" == "{repository}" ]] && cat {listed}\n'
+        f'[[ "$1 $2" == "image rm" ]] && printf "%s\\n" "${{@:3}}" >> {removed}\n'
+        "exit 0\n"
+    )
+    docker.chmod(0o755)
+    script = "\n".join(
+        [
+            "set -euo pipefail",
+            f"here={FACTORY / 'sandbox'} user=factory-read",
+            'as_user() { shift; "$@"; }',
+            pin,
+            setup[start:end],
+        ]
+    )
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    listed.write_text(f"{pinned}\n")
+    subprocess.run(["bash", "-c", script], env=env, check=True)
+    assert not removed.exists()
+    listed.write_text("\n".join([old[0], pinned, old[1]]) + "\n")
+    subprocess.run(["bash", "-c", script], env=env, check=True)
+    assert removed.read_text().split() == old
