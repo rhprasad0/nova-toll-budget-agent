@@ -1,0 +1,251 @@
+# /// script
+# requires-python = ">=3.13"
+# dependencies = ["boto3==1.43.72"]
+# ///
+"""Collect what AWS knows about a toll-fetcher outage, then heal it once it ends.
+
+The issue this reports on is public, so it writes only log lines and metrics of
+the fetcher, which never logs its feed tokens.
+"""
+
+import argparse
+import json
+import os
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, cast
+
+type Aws = Callable[[str], Any]
+
+REGION = "us-east-1"
+FETCHER = "toll-fetcher"
+ALARM = "toll-fetcher-errors"
+FETCHER_LOGS = "/aws/lambda/toll-fetcher"
+LOADER_LOGS = "/aws/lambda/toll-v2-pricing-loader-dev"
+FEEDS = ("i95", "i66")
+LOOKBACK = timedelta(hours=7)
+RECENT = timedelta(minutes=20)
+LOAD_SECONDS = 600
+MAX_LINES = 60
+MAX_LISTED = 50
+CONFIGURATION = ("LastModified", "State", "StateReason", "LastUpdateStatus", "Timeout")
+
+
+def poll_successes(
+    aws: Aws, feed: str, start: datetime, end: datetime
+) -> list[datetime]:
+    points = aws("cloudwatch").get_metric_statistics(
+        Namespace="NovaToll",
+        MetricName="PollSuccess",
+        Dimensions=[{"Name": "feed", "Value": feed}],
+        StartTime=start,
+        EndTime=end,
+        Period=300,
+        Statistics=["Sum"],
+    )["Datapoints"]
+    return sorted(point["Timestamp"] for point in points if point["Sum"])
+
+
+def lambda_metric(
+    aws: Aws, metric: str, start: datetime, end: datetime
+) -> dict[str, int]:
+    points = aws("cloudwatch").get_metric_statistics(
+        Namespace="AWS/Lambda",
+        MetricName=metric,
+        Dimensions=[{"Name": "FunctionName", "Value": FETCHER}],
+        StartTime=start,
+        EndTime=end,
+        Period=300,
+        Statistics=["Sum"],
+    )["Datapoints"]
+    return {
+        f"{point['Timestamp']:%Y-%m-%dT%H:%MZ}": int(point["Sum"])
+        for point in sorted(points, key=lambda point: point["Timestamp"])
+        if point["Sum"]
+    }
+
+
+def log_lines(
+    aws: Aws, group: str, pattern: str, start: datetime, end: datetime
+) -> list[str]:
+    pages = aws("logs").get_paginator("filter_log_events")
+    return [
+        event["message"].strip()
+        for page in pages.paginate(
+            logGroupName=group,
+            startTime=int(start.timestamp() * 1000),
+            endTime=int(end.timestamp() * 1000),
+            filterPattern=pattern,
+        )
+        for event in page["events"]
+    ]
+
+
+def alarm_state(aws: Aws) -> str:
+    (alarm,) = aws("cloudwatch").describe_alarms(AlarmNames=[ALARM])["MetricAlarms"]
+    return alarm["StateValue"]
+
+
+def backfill(
+    aws: Aws, start: datetime, end: datetime, dry_run: bool = False
+) -> dict[str, Any]:
+    window = {"start": start.isoformat(), "end": end.isoformat(), "dry_run": dry_run}
+    reply = aws("lambda").invoke(
+        FunctionName=FETCHER, Payload=json.dumps({"backfill": window}).encode()
+    )
+    result = json.loads(reply["Payload"].read())
+    if "FunctionError" in reply:
+        raise RuntimeError(f"toll-fetcher failed: {result.get('errorType')}")
+    return result
+
+
+def collect(aws: Aws, start: datetime, end: datetime) -> dict[str, Any]:
+    configuration = aws("lambda").get_function_configuration(FunctionName=FETCHER)
+    concurrency = aws("lambda").get_function_concurrency(FunctionName=FETCHER)
+    try:
+        lost: Any = backfill(aws, start, end, dry_run=True)["pending"]
+    except Exception as error:
+        lost = f"could not ask toll-fetcher: {type(error).__name__}"
+    successes = {feed: poll_successes(aws, feed, start, end) for feed in FEEDS}
+    return {
+        "window": {"start": start.isoformat(), "end": end.isoformat()},
+        "alarm_state": alarm_state(aws),
+        "polls_lost_until_15_minutes_ago": lost,
+        "last_successful_poll": {
+            feed: f"{times[-1]:%Y-%m-%dT%H:%MZ}" if times else None
+            for feed, times in successes.items()
+        },
+        "metrics_by_5_minutes": {
+            metric: lambda_metric(aws, metric, start, end)
+            for metric in ("Errors", "Throttles", "AsyncEventsDropped")
+        },
+        "function": {
+            **{
+                key: configuration[key] for key in CONFIGURATION if key in configuration
+            },
+            "ReservedConcurrentExecutions": concurrency.get(
+                "ReservedConcurrentExecutions"
+            ),
+        },
+        "error_lines": log_lines(
+            aws,
+            FETCHER_LOGS,
+            '?"[ERROR]" ?"Task timed out" ?"Runtime exited" ?"Runtime."',
+            start,
+            end,
+        )[-MAX_LINES:],
+    }
+
+
+def unloaded(
+    aws: Aws,
+    keys: list[str],
+    start: datetime,
+    clock: Callable[[], datetime],
+    sleep: Callable[[float], None],
+) -> list[str]:
+    deadline = clock() + timedelta(seconds=LOAD_SECONDS)
+    while True:
+        lines = log_lines(aws, LOADER_LOGS, "V2_LOAD_OBJECT_OK", start, clock())
+        loaded = {line.rsplit(" ", 1)[-1] for line in lines}
+        waiting = [key for key in keys if key not in loaded]
+        if not waiting or clock() >= deadline:
+            return waiting
+        sleep(30)
+
+
+def listed(keys: list[str]) -> str:
+    lines = [f"- {key}" for key in keys[:MAX_LISTED]]
+    if len(keys) > MAX_LISTED:
+        lines.append(f"- and {len(keys) - MAX_LISTED} more")
+    return "\n".join(lines)
+
+
+def heal(
+    aws: Aws,
+    start: datetime,
+    owner: str,
+    clock: Callable[[], datetime],
+    sleep: Callable[[float], None],
+) -> tuple[str, str]:
+    """Backfill the outage and say whether it is healed, stuck or not over yet."""
+    if (state := alarm_state(aws)) != "OK":
+        return "waiting", f"{ALARM} is {state} again, so the outage is not over."
+    now = clock()
+    quiet = [feed for feed in FEEDS if not poll_successes(aws, feed, now - RECENT, now)]
+    if quiet:
+        return "stuck", (
+            f"@{owner} the alarm cleared, but no {' or '.join(quiet)} poll has "
+            f"succeeded in the last {RECENT.seconds // 60} minutes, so nothing was "
+            "backfilled."
+        )
+    filled: list[str] = []
+    while True:
+        result = backfill(aws, start, now)
+        filled += result["filled"]
+        if not result["pending"] or not result["filled"]:
+            break
+    waiting = unloaded(aws, filled, now, clock, sleep) if filled else []
+    problems = {key: f"`{key}`: {why}" for key, why in result["unfilled"].items()}
+    problems |= {key: f"`{key}`: not attempted" for key in result["pending"]}
+    problems |= {key: f"`{key}`: stored, but not loaded" for key in waiting}
+    counts = " and ".join(
+        f"{sum(f'/feed={feed}/' in key for key in filled)} {feed}" for feed in FEEDS
+    )
+    report = (
+        f"Polls are landing again. Backfilled {counts} lost polls from VDOT's archive."
+        if filled
+        else "Polls are landing again. No poll is missing that the archive could fill."
+    )
+    if problems:
+        return "stuck", (
+            f"@{owner} {report}\n\nThese polls are still missing from the "
+            f"data:\n\n{listed(sorted(problems.values()))}"
+        )
+    if filled:
+        stored = listed([f"`{key}`" for key in filled])
+        report += (
+            " The loader loaded every one, so the data has no gap.\n\n"
+            f"<details><summary>Backfilled files</summary>\n\n{stored}\n\n</details>"
+        )
+    return "healed", report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["collect", "heal"])
+    parser.add_argument("--opened", type=datetime.fromisoformat, required=True)
+    parser.add_argument("--owner", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+
+    import boto3
+    from botocore.config import Config
+
+    session = cast(Any, boto3).Session(region_name=REGION)
+    config = Config(read_timeout=120, retries={"total_max_attempts": 1})
+    aws = {
+        "cloudwatch": session.client("cloudwatch"),
+        "logs": session.client("logs"),
+        "lambda": session.client("lambda", config=config),
+    }.__getitem__
+
+    def clock() -> datetime:
+        return datetime.now(UTC)
+
+    start = args.opened - LOOKBACK
+    if args.command == "collect":
+        args.output.write_text(json.dumps(collect(aws, start, clock()), indent=1))
+        return
+    outcome, report = heal(aws, start, args.owner, clock, time.sleep)
+    print(f"{outcome}: {report}")
+    args.output.write_text(report)
+    if path := os.environ.get("GITHUB_OUTPUT"):
+        with open(path, "a") as file:
+            file.write(f"outcome={outcome}\n")
+
+
+if __name__ == "__main__":
+    main()

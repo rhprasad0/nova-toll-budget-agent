@@ -1,0 +1,216 @@
+import importlib.util
+import io
+import json
+import urllib.error
+from datetime import UTC, datetime, timedelta
+from email.message import Message
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from factory import remediate
+
+FETCHER = Path(__file__).resolve().parents[1] / "v2/lambdas/fetcher/handler.py"
+OPENED = datetime(2026, 12, 17, 14, 12, tzinfo=UTC)
+LOST = [
+    "raw/feed=i66/date=2026-12-17/1406Z.xml",
+    "raw/feed=i66/date=2026-12-17/1412Z.xml",
+]
+
+
+class World:
+    """Development's AWS account and VDOT, with the real fetcher as the Lambda."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        spec = importlib.util.spec_from_file_location("fetcher_handler", FETCHER)
+        assert spec and spec.loader
+        self.fetcher: Any = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.fetcher)
+        self.now = OPENED + timedelta(minutes=40)
+        self.alarm = "OK"
+        self.stopped = False
+        self.archive_down = False
+        self.loader_down = False
+        self.quiet: set[str] = set()
+        self.loads: list[tuple[datetime, str]] = []
+        self.stored = {
+            self.fetcher._s3_key(feed, tick, cfg["extension"], cfg["tick_minutes"])
+            for feed, cfg in self.fetcher.FEEDS.items()
+            for tick in (
+                datetime(2026, 12, 17, 0, tzinfo=UTC) + timedelta(minutes=minute)
+                for minute in range(0, 24 * 60, cfg["tick_minutes"])
+            )
+        } - set(LOST)
+        world = self
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz: object = None) -> datetime:
+                return world.now
+
+        monkeypatch.setattr(self.fetcher, "datetime", Clock)
+        monkeypatch.setattr(self.fetcher.urllib.request, "urlopen", self.vdot)
+        for name in ("I95", "I66"):
+            monkeypatch.setenv(f"{name}_TOKEN_PARAM", name)
+        monkeypatch.setenv("RAW_BUCKET", "raw")
+        monkeypatch.setenv("RAW_KMS_KEY_ARN", "key")
+        self.fetcher._clients.update(ssm=self, s3=self)
+
+    def aws(self, service: str) -> "World":
+        assert service in ("cloudwatch", "logs", "lambda")
+        return self
+
+    def clock(self) -> datetime:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += timedelta(seconds=seconds)
+
+    def vdot(self, url: str, timeout: float) -> io.BytesIO:
+        if self.archive_down:
+            raise urllib.error.HTTPError(url, 503, "down", Message(), None)
+        assert "/I66/archive/2026/12/17/09/" in url
+        return io.BytesIO(
+            b'<opt IntervalEndDateTime="2026-12-17T14:06:00Z" />'
+            b'<opt IntervalEndDateTime="2026-12-17T14:12:00Z" />'
+        )
+
+    def get_parameter(self, **_: object) -> dict[str, Any]:
+        return {"Parameter": {"Value": "secret-token"}}
+
+    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict[str, Any]:
+        return {"Contents": [{"Key": k} for k in self.stored if k.startswith(Prefix)]}
+
+    def put_object(self, *, Key: str, **_: object) -> None:
+        assert Key not in self.stored
+        self.stored.add(Key)
+        if not self.loader_down:
+            self.loads.append((self.now + timedelta(seconds=45), Key))
+
+    def get_remaining_time_in_millis(self) -> int:
+        return 90_000
+
+    def invoke(self, *, FunctionName: str, Payload: bytes) -> dict[str, Any]:
+        assert FunctionName == "toll-fetcher"
+        if self.stopped:
+            raise ConnectionError("TooManyRequestsException")
+        result = self.fetcher.handler(json.loads(Payload), self)
+        return {"Payload": io.BytesIO(json.dumps(result).encode())}
+
+    def describe_alarms(self, *, AlarmNames: list[str]) -> dict[str, Any]:
+        assert AlarmNames == ["toll-fetcher-errors"]
+        return {"MetricAlarms": [{"StateValue": self.alarm}]}
+
+    def get_metric_statistics(
+        self, *, MetricName: str, Dimensions: list[dict[str, str]], **window: object
+    ) -> dict[str, Any]:
+        if MetricName == "PollSuccess" and Dimensions[0]["Value"] in self.quiet:
+            return {"Datapoints": []}
+        count = 1 if MetricName in ("PollSuccess", "AsyncEventsDropped") else 0
+        return {"Datapoints": [{"Timestamp": window["EndTime"], "Sum": count}]}
+
+    def get_function_configuration(self, **_: object) -> dict[str, Any]:
+        return {"State": "Active", "Environment": {"Variables": {"X": "private"}}}
+
+    def get_function_concurrency(self, **_: object) -> dict[str, Any]:
+        return {"ReservedConcurrentExecutions": 0} if self.stopped else {}
+
+    def get_paginator(self, name: str) -> "World":
+        assert name == "filter_log_events"
+        return self
+
+    def paginate(
+        self, *, logGroupName: str, startTime: int, endTime: int, filterPattern: str
+    ) -> list[dict[str, Any]]:
+        if logGroupName == "/aws/lambda/toll-fetcher":
+            return [{"events": [{"message": "[ERROR] i66 fetch failed: HTTP 503\n"}]}]
+        assert filterPattern == "V2_LOAD_OBJECT_OK"
+        return [
+            {"events": [{"message": f"[INFO] V2_LOAD_OBJECT_OK i66 {key}\n"}]}
+            for at, key in self.loads
+            if startTime <= at.timestamp() * 1000 <= endTime
+        ]
+
+    def heal(self) -> tuple[str, str]:
+        start = OPENED - remediate.LOOKBACK
+        return remediate.heal(self.aws, start, "ryan", self.clock, self.sleep)
+
+
+@pytest.fixture
+def world(monkeypatch: pytest.MonkeyPatch) -> World:
+    return World(monkeypatch)
+
+
+def test_the_evidence_names_the_lost_polls_and_what_failed(world: World) -> None:
+    world.alarm = "ALARM"
+    before = set(world.stored)
+
+    found = remediate.collect(world.aws, OPENED - remediate.LOOKBACK, world.now)
+
+    assert found["polls_lost_until_15_minutes_ago"] == LOST
+    assert found["error_lines"] == ["[ERROR] i66 fetch failed: HTTP 503"]
+    assert found["metrics_by_5_minutes"]["AsyncEventsDropped"]
+    assert found["metrics_by_5_minutes"]["Throttles"] == {}
+    assert "private" not in json.dumps(found)
+    assert world.stored == before
+
+
+def test_evidence_is_still_collected_when_lambda_will_not_run_the_fetcher(
+    world: World,
+) -> None:
+    world.stopped = True
+
+    found = remediate.collect(world.aws, OPENED - remediate.LOOKBACK, world.now)
+
+    assert found["polls_lost_until_15_minutes_ago"] == (
+        "could not ask toll-fetcher: ConnectionError"
+    )
+    assert found["function"]["ReservedConcurrentExecutions"] == 0
+
+
+def test_recovery_backfills_every_lost_poll_and_waits_for_it_to_load(
+    world: World,
+) -> None:
+    outcome, report = world.heal()
+
+    assert outcome == "healed"
+    assert "0 i95 and 2 i66" in report and "no gap" in report
+    assert "@" not in report
+    assert set(LOST) <= world.stored
+    assert world.heal() == (
+        "healed",
+        "Polls are landing again. No poll is missing that the archive could fill.",
+    )
+
+
+def test_a_gap_that_cannot_be_filled_tags_ryan(world: World) -> None:
+    world.archive_down = True
+
+    outcome, report = world.heal()
+
+    assert outcome == "stuck" and report.startswith("@ryan ")
+    for key in LOST:
+        assert f"`{key}`: i66 fetch failed: HTTP 503" in report
+    assert "secret-token" not in report
+
+
+def test_a_file_the_loader_never_loads_is_not_called_healed(world: World) -> None:
+    world.loader_down = True
+
+    outcome, report = world.heal()
+
+    assert outcome == "stuck" and report.startswith("@ryan ")
+    assert report.count("stored, but not loaded") == len(LOST)
+
+
+def test_an_outage_that_is_not_over_backfills_nothing(world: World) -> None:
+    before = set(world.stored)
+    world.alarm = "ALARM"
+    assert world.heal()[0] == "waiting"
+
+    world.alarm, world.quiet = "OK", {"i95"}
+    outcome, report = world.heal()
+
+    assert outcome == "stuck" and "no i95 poll" in report and "@ryan" in report
+    assert world.stored == before

@@ -184,6 +184,76 @@ resource "aws_iam_role_policy" "factory_log_scan" {
   })
 }
 
+data "aws_iam_policy_document" "factory_remediate_assume" {
+  count = local.factory_count
+
+  statement {
+    sid     = "GitHubFactoryRemediateWorkflow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:job_workflow_ref"
+      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-remediate.yml@refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "factory_remediate" {
+  count                = local.factory_count
+  name                 = "nova-toll-factory-remediate"
+  assume_role_policy   = data.aws_iam_policy_document.factory_remediate_assume[0].json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy" "factory_remediate" {
+  count = local.factory_count
+  name  = "assess-and-backfill-toll-fetcher"
+  role  = aws_iam_role.factory_remediate[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ReadFetcherAndLoaderLogs"
+        Effect = "Allow"
+        Action = "logs:FilterLogEvents"
+        Resource = [for name in ["toll-fetcher", "toll-v2-pricing-loader-dev"] :
+          "arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${name}:*"
+        ]
+      },
+      {
+        Sid      = "ReadMetricsAndAlarms"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:GetMetricStatistics", "cloudwatch:DescribeAlarms"]
+        Resource = "*"
+      },
+      {
+        Sid      = "InspectAndBackfillFetcher"
+        Effect   = "Allow"
+        Action   = ["lambda:GetFunctionConfiguration", "lambda:GetFunctionConcurrency", "lambda:InvokeFunction"]
+        Resource = "arn:aws:lambda:us-east-1:${data.aws_caller_identity.current.account_id}:function:${aws_lambda_function.fetcher.function_name}"
+      },
+    ]
+  })
+}
+
 output "factory" {
   description = "What the thin client's aws_signing_helper configuration needs; null outside development."
   value = local.factory_count == 1 ? {

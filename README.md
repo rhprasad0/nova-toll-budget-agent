@@ -4,7 +4,8 @@
 
 **[Factory dashboard](https://factory.tollchat.ai/)**: what each automation ran this month, a diagram of how each one works, and what the factory spent, refreshed daily from GitHub and Anthropic.
 
-[How the factory works](#how-the-factory-works) · [What runs without me](#what-runs-without-me) ·
+[How the factory works](#how-the-factory-works) · [Self-healing data pipeline](#a-data-pipeline-that-heals-itself) ·
+[What runs without me](#what-runs-without-me) ·
 [Factory controls](#factory-controls) · [Factory dashboard](https://factory.tollchat.ai/) ·
 [TollChat live demo](https://tollchat.ai/) · [Engineering evidence](#engineering-evidence) ·
 [Technical guide](v2/README.md)
@@ -19,12 +20,41 @@
 
 [The factory's README](factory/README.md) explains each piece and run with diagrams. Design history is in the [factory plan](v2/plans/FACTORY-PLAN.md) and the earlier [local-runner spec](v2/plans/FACTORY-SPEC.md), which it replaced.
 
+## A data pipeline that heals itself
+
+TollChat's prices come from two VDOT feeds that [a Lambda](v2/lambdas/fetcher/handler.py) polls every 5 and 6 minutes. VDOT's live files hold only the current prices, so a lost poll used to leave a permanent gap. In development, the pipeline now repairs itself:
+
+```mermaid
+flowchart TB
+  poll["Poll of a VDOT toll feed fails"] --> retry{"Retry works?"}
+  retry -- yes --> data[("No gap in the toll data")]
+  retry -- no --> issue["The alarm files an issue"]
+  issue --> agent["Remediation agent reads<br/>the logs and metrics"]
+  agent -- "our code is at fault" --> build["Factory builds a fix"]
+  build --> merge([I merge and deploy])
+  agent -- "VDOT is down, or it needs a person" --> me([It tags me])
+  agent -- "a passing failure" --> ok["Polls succeed again<br/>and the alarm clears"]
+  merge --> ok
+  me --> ok
+  ok --> backfill["Backfill every lost poll<br/>from VDOT's archive"]
+  backfill --> check{"All of it loaded?"}
+  check -- yes --> closed["Close the issue"] --> data
+  check -- no --> me
+```
+
+- **Quiet until data is lost.** The alarm counts polls whose retry failed too, not single errors.
+- **The agent judges; code repairs.** The [remediation agent](factory/agents/remediate.md), graded by [its rubric](factory/rubrics/remediate.md), holds no AWS credentials and only decides what went wrong. [A script](factory/remediate.py) does the backfill, the same way every time.
+- **Nothing is guessed.** Each archived file must hold the exact toll interval that was lost, and the issue closes only once the loader confirms every file. A gap the archive cannot fill stays open and tags me.
+
+[The workflow](.github/workflows/factory-remediate.yml) runs both halves: the assessment when the alarm fires and the backfill when it clears.
+
 ## What runs without me
 
-These lanes find work on their own. The first five file an issue that the same dispatcher builds, so every change still gets a failing test first, a grade, an independent review and required CI.
+These lanes find work on their own. The first six can file an issue that the same dispatcher builds, so every change still gets a failing test first, a grade, an independent review and required CI.
 
 - **Nightly log triage.** [A workflow](.github/workflows/factory-log-scan.yml) collects the errors TollChat's development deployment logged. A [log-triage agent](factory/agents/log-triage.md), graded by [its rubric](factory/rubrics/log-triage.md), files a `[bug]` issue for each new one, and I label the ones worth building.
 - **Alarm to fix.** When a CloudWatch alarm on the factory dashboard fires, [a Lambda](dashboard/alarm_issues.py) files an issue as its own GitHub App and labels it `factory`, so a build starts without me.
+- **Data healing.** When a toll feed poll is lost, [a workflow](.github/workflows/factory-remediate.yml) has a [remediation agent](factory/agents/remediate.md) assess the outage, files a `[heal]` issue when our code is at fault, and [backfills the lost data](#a-data-pipeline-that-heals-itself) once polls succeed again.
 - **Monthly rate check.** [A workflow](.github/workflows/factory-rate-check.yml) runs one [rate checker](factory/agents/rate-check.md) per publisher against the rates TollChat hardcodes in [`rates.py`](v2/agent_tools/rates.py). When a rate changed it files a `[rates]` issue, a [rate reviewer](factory/agents/rate-review.md) re-reads the publisher in a separate session, and its approval starts the build.
 - **Weekly dependency upgrades.** [A workflow](.github/workflows/factory-deps.yml) files a `[deps]` work order to upgrade the application's dependencies past a short cooldown, majors included; I upgrade the factory's own by hand. The dispatcher merges the result once required CI passes.
 - **Daily CVE fixes.** [A workflow](.github/workflows/factory-cves.yml) runs Trivy against `main`. For a fixable HIGH or CRITICAL vulnerability it files a `[cves]` work order, and the dispatcher merges the fix once required CI, including [the Trivy scan](.github/workflows/trivy.yml), passes.
@@ -39,6 +69,7 @@ flowchart LR
   logs[Nightly log triage] -- "[bug] issue" --> label
   label --> D
   alarm[CloudWatch alarm] -- "issue, labelled by its app" --> D
+  heal[Lost toll feed poll] -- "[heal] issue, if our code is at fault" --> D
   rates[Monthly rate check] -- "[rates] issue, re-reviewed" --> D
   deps[Weekly upgrades] -- "[deps] order" --> D
   cves[Daily Trivy scan] -- "[cves] order" --> D

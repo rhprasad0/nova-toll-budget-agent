@@ -537,3 +537,22 @@ def test_the_fetcher_alarm_waits_for_a_poll_whose_retry_failed_too(
     assert alarm["treat_missing_data"] == "notBreaching"
     retries = plan["aws_lambda_function_event_invoke_config.fetcher"]
     assert retries["maximum_retry_attempts"] == 1
+
+
+def test_only_developments_fetcher_alarm_starts_a_remediation(
+    foundation_plans: dict[str, dict[str, dict[str, Any]]],
+) -> None:
+    from dashboard.alarm_issues import REMEDIATED_ALARMS
+    from factory import remediate
+
+    development, production = (
+        foundation_plans[name] for name in ("development", "production")
+    )
+    alarm = "aws_cloudwatch_metric_alarm.fetcher_errors"
+    assert development[alarm]["alarm_name"] == remediate.ALARM
+    assert remediate.ALARM in REMEDIATED_ALARMS
+    assert not production[alarm].get("ok_actions")
+    assert "aws_sns_topic.factory_dashboard_alarms[0]" not in production
+
+    role = "aws_iam_role_policy.factory_remediate[0]"
+    assert role not in production

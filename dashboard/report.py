@@ -7,7 +7,7 @@ from decimal import Decimal
 import psycopg
 
 from dashboard.agents import OTHER, SLOTS, labeller
-from dashboard.alarm_issues import ALARM_PREFIX
+from dashboard.alarm_issues import ALARM_PREFIX, REMEDIATED_ALARMS
 
 SINCE = date(2026, 1, 1)
 RANGES = {"30d": "Last 30 days", "all": "All data since 2026-01-01"}
@@ -81,6 +81,22 @@ LANES = {
             ("bot", "The alarm app files an issue and labels it factory"),
             *BUILD,
             ("human", "Ryan reviews and merges"),
+        ),
+    ),
+    "remediate": Lane(
+        "Data healing",
+        "When a poll of VDOT's toll feeds is lost for good, an agent assesses the outage; once polls succeed again, the lost data is backfilled from VDOT's archive and the issue closes.",
+        ".github/workflows/factory-remediate.yml",
+        "When a toll feed poll is lost",
+        (
+            ("when", "A poll of a toll feed fails, and so does its retry"),
+            ("bot", "The alarm app files an issue"),
+            ("agent", "Assesses the outage from its logs and metrics"),
+            ("agent", "If our code is at fault, the factory builds a fix"),
+            ("human", "Ryan merges the fix, or steps in when no code can help"),
+            ("check", "Polls succeed again and the alarm clears"),
+            ("bot", "Backfills every lost poll from VDOT's archive"),
+            ("ship", "Checks the data loaded and closes the issue"),
         ),
     ),
     "rates": Lane(
@@ -212,6 +228,8 @@ PREFIXES = {
     "[cves] ": "cves",
     "[rates] ": "rates",
     "[bug] ": "bug",
+    "[heal] ": "remediate",
+    **{f"{ALARM_PREFIX}{name}": "remediate" for name in REMEDIATED_ALARMS},
     ALARM_PREFIX: "alarm",
 }
 
@@ -237,6 +255,8 @@ def session_lane(metadata: dict[str, str], lanes: dict[int, str]) -> str:
     role = metadata.get("role") or ""
     if role.startswith("rate"):
         return "rates"
+    if role == "remediate":
+        return "remediate"
     if role.startswith("log"):
         return "bug"
     if role == "corpus-research":

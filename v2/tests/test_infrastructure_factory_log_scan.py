@@ -3,7 +3,7 @@
 import json
 from typing import Any
 
-from factory import log_scan
+from factory import log_scan, remediate
 
 
 def test_the_log_scan_role_queries_only_the_groups_the_scan_reads(
@@ -19,3 +19,26 @@ def test_the_log_scan_role_queries_only_the_groups_the_scan_reads(
         for prefix in (*log_scan.RUNTIMES, *log_scan.LAMBDAS)
     ]
     assert read["Action"] == ["logs:DescribeLogGroups", "logs:GetQueryResults"]
+
+
+def test_the_remediation_role_can_only_read_and_invoke_the_fetcher(
+    foundation_development_plan: dict[str, dict[str, Any]],
+) -> None:
+    raw = foundation_development_plan["aws_iam_role_policy.factory_remediate[0]"]
+    logs, metrics, function = json.loads(raw["policy"])["Statement"]
+    assert logs["Resource"] == [
+        f"arn:aws:logs:us-east-1:903859731897:log-group:{group}:*"
+        for group in (remediate.FETCHER_LOGS, remediate.LOADER_LOGS)
+    ]
+    assert metrics["Action"] == [
+        "cloudwatch:GetMetricStatistics",
+        "cloudwatch:DescribeAlarms",
+    ]
+    assert function["Action"] == [
+        "lambda:GetFunctionConfiguration",
+        "lambda:GetFunctionConcurrency",
+        "lambda:InvokeFunction",
+    ]
+    assert function["Resource"] == (
+        f"arn:aws:lambda:us-east-1:903859731897:function:{remediate.FETCHER}"
+    )

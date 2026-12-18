@@ -10,6 +10,9 @@ import jwt
 
 GITHUB = "https://api.github.com"
 LABEL = "factory"
+REMEDIATE_LABEL = "remediate"
+RECOVERED_LABEL = "recovered"
+REMEDIATED_ALARMS = frozenset({"toll-fetcher-errors"})
 ALARM_PREFIX = "Alarm: "
 type Json = Any
 Api = Callable[[str, str, dict[str, Any] | None], Json]
@@ -47,6 +50,15 @@ def installation_api(client_id: str, private_key: str, repo: str) -> Api:
 
 
 def issue_body(alarm: dict[str, Any]) -> str:
+    if alarm["AlarmName"] in REMEDIATED_ALARMS:
+        return (
+            f"CloudWatch alarm `{alarm['AlarmName']}` went to ALARM at "
+            f"{alarm.get('StateChangeTime', 'an unknown time')}.\n\n"
+            f"{alarm.get('AlarmDescription') or ''}\n\n"
+            "The remediation agent posts its assessment below. When the alarm "
+            "clears, the lost polls are backfilled from VDOT's archive and this "
+            "issue closes. It stays open if it needs a person.\n"
+        )
     return (
         "## Change\n\n"
         f"CloudWatch alarm `{alarm['AlarmName']}` went to ALARM at "
@@ -64,7 +76,9 @@ def issue_body(alarm: dict[str, Any]) -> str:
 
 
 def file_issue(api: Api, repo: str, app_slug: str, alarm: dict[str, Any]) -> int | None:
-    if alarm.get("NewStateValue") != "ALARM":
+    remediated = alarm["AlarmName"] in REMEDIATED_ALARMS
+    recovered = remediated and alarm.get("NewStateValue") == "OK"
+    if alarm.get("NewStateValue") != "ALARM" and not recovered:
         return None
     title = f"{ALARM_PREFIX}{alarm['AlarmName']}"
     open_issues = api(
@@ -72,12 +86,25 @@ def file_issue(api: Api, repo: str, app_slug: str, alarm: dict[str, Any]) -> int
         f"/repos/{repo}/issues?state=open&creator={app_slug}%5Bbot%5D&per_page=100",
         None,
     )
-    if any(issue["title"] == title for issue in open_issues):
+    filed = [issue["number"] for issue in open_issues if issue["title"] == title]
+    if recovered:
+        for number in filed:
+            api(
+                "POST",
+                f"/repos/{repo}/issues/{number}/labels",
+                {"labels": [RECOVERED_LABEL]},
+            )
+        return None
+    if filed:
         return None
     number = api(
         "POST", f"/repos/{repo}/issues", {"title": title, "body": issue_body(alarm)}
     )["number"]
-    api("POST", f"/repos/{repo}/issues/{number}/labels", {"labels": [LABEL]})
+    api(
+        "POST",
+        f"/repos/{repo}/issues/{number}/labels",
+        {"labels": [REMEDIATE_LABEL if remediated else LABEL]},
+    )
     return number
 
 
