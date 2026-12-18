@@ -89,11 +89,16 @@ def alarm_state(aws: Aws) -> str:
 
 
 def backfill(
-    aws: Aws, start: datetime, end: datetime, dry_run: bool = False
+    aws: Aws,
+    feeds: tuple[str, ...],
+    start: datetime,
+    end: datetime,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     window = {"start": start.isoformat(), "end": end.isoformat(), "dry_run": dry_run}
+    event = {"feeds": feeds, "backfill": window}
     reply = aws("lambda").invoke(
-        FunctionName=FETCHER, Payload=json.dumps({"backfill": window}).encode()
+        FunctionName=FETCHER, Payload=json.dumps(event).encode()
     )
     result = json.loads(reply["Payload"].read())
     if "FunctionError" in reply:
@@ -101,11 +106,38 @@ def backfill(
     return result
 
 
+def tick_of(key: str) -> datetime:
+    """When the poll stored at raw/feed=<feed>/date=<date>/<HHMM>Z.<ext> was due."""
+    day, name = key.split("/date=")[1].split("/")
+    return datetime.strptime(f"{day} {name[:4]}+0000", "%Y-%m-%d %H%M%z")
+
+
+def backfill_all(
+    aws: Aws, start: datetime, end: datetime
+) -> tuple[list[str], dict[str, str]]:
+    """Try every lost poll once, over as many fetcher runs as that takes."""
+    filled: list[str] = []
+    unfilled: dict[str, str] = {}
+    for feed in FEEDS:
+        begin = start
+        while True:
+            result = backfill(aws, (feed,), begin, end)
+            filled += result["filled"]
+            unfilled |= result["unfilled"]
+            if not result["pending"]:
+                break
+            if not result["filled"] and not result["unfilled"]:
+                unfilled |= dict.fromkeys(result["pending"], "not attempted")
+                break
+            begin = tick_of(result["pending"][0])
+    return filled, unfilled
+
+
 def collect(aws: Aws, start: datetime, end: datetime) -> dict[str, Any]:
     configuration = aws("lambda").get_function_configuration(FunctionName=FETCHER)
     concurrency = aws("lambda").get_function_concurrency(FunctionName=FETCHER)
     try:
-        lost: Any = backfill(aws, start, end, dry_run=True)["pending"]
+        lost: Any = backfill(aws, FEEDS, start, end, dry_run=True)["pending"]
     except Exception as error:
         lost = f"could not ask toll-fetcher: {type(error).__name__}"
     successes = {feed: poll_successes(aws, feed, start, end) for feed in FEEDS}
@@ -181,15 +213,9 @@ def heal(
             f"succeeded in the last {RECENT.seconds // 60} minutes, so nothing was "
             "backfilled."
         )
-    filled: list[str] = []
-    while True:
-        result = backfill(aws, start, now)
-        filled += result["filled"]
-        if not result["pending"] or not result["filled"]:
-            break
+    filled, unfilled = backfill_all(aws, start, now)
     waiting = unloaded(aws, filled, now, clock, sleep) if filled else []
-    problems = {key: f"`{key}`: {why}" for key, why in result["unfilled"].items()}
-    problems |= {key: f"`{key}`: not attempted" for key in result["pending"]}
+    problems = {key: f"`{key}`: {why}" for key, why in unfilled.items()}
     problems |= {key: f"`{key}`: stored, but not loaded" for key in waiting}
     counts = " and ".join(
         f"{sum(f'/feed={feed}/' in key for key in filled)} {feed}" for feed in FEEDS

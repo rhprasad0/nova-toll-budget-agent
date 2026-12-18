@@ -8,11 +8,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from factory import remediate
 
 FETCHER = Path(__file__).resolve().parents[1] / "v2/lambdas/fetcher/handler.py"
-OPENED = datetime(2026, 12, 17, 14, 12, tzinfo=UTC)
+WORKFLOW = FETCHER.parents[3] / ".github/workflows/factory-remediate.yml"
+OPENED = datetime(2026, 12, 17, 14, 15, tzinfo=UTC)
 LOST = [
     "raw/feed=i66/date=2026-12-17/1406Z.xml",
     "raw/feed=i66/date=2026-12-17/1412Z.xml",
@@ -28,6 +30,8 @@ class World:
         self.fetcher: Any = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.fetcher)
         self.now = OPENED + timedelta(minutes=40)
+        self.request_seconds = 0
+        self.spent_seconds = 0
         self.alarm = "OK"
         self.stopped = False
         self.archive_down = False
@@ -68,7 +72,8 @@ class World:
         self.now += timedelta(seconds=seconds)
 
     def vdot(self, url: str, timeout: float) -> io.BytesIO:
-        if self.archive_down:
+        self.spent_seconds += self.request_seconds
+        if self.archive_down or "/I95/" in url:
             raise urllib.error.HTTPError(url, 503, "down", Message(), None)
         assert "/I66/archive/2026/12/17/09/" in url
         return io.BytesIO(
@@ -89,12 +94,13 @@ class World:
             self.loads.append((self.now + timedelta(seconds=45), Key))
 
     def get_remaining_time_in_millis(self) -> int:
-        return 90_000
+        return (90 - self.spent_seconds) * 1000
 
     def invoke(self, *, FunctionName: str, Payload: bytes) -> dict[str, Any]:
         assert FunctionName == "toll-fetcher"
         if self.stopped:
             raise ConnectionError("TooManyRequestsException")
+        self.spent_seconds = 0
         result = self.fetcher.handler(json.loads(Payload), self)
         return {"Payload": io.BytesIO(json.dumps(result).encode())}
 
@@ -156,6 +162,25 @@ def test_the_evidence_names_the_lost_polls_and_what_failed(world: World) -> None
     assert world.stored == before
 
 
+@pytest.mark.parametrize("job", ["assess", "heal"])
+def test_each_job_waits_until_the_poll_that_fired_the_alarm_can_be_seen(
+    world: World, job: str
+) -> None:
+    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"][job]["steps"]
+    runs = [step.get("run", "") for step in steps]
+    (wait,) = (at for at, run in enumerate(runs) if run.startswith("sleep "))
+    (script,) = (at for at, run in enumerate(runs) if "remediate.py" in run)
+    assert wait < script
+
+    def lost(after: timedelta) -> list[str]:
+        world.now = OPENED + after
+        found = remediate.collect(world.aws, OPENED - remediate.LOOKBACK, world.now)
+        return found["polls_lost_until_15_minutes_ago"]
+
+    assert lost(timedelta(minutes=2)) == []
+    assert lost(timedelta(seconds=int(runs[wait].split()[1]))) == LOST
+
+
 def test_evidence_is_still_collected_when_lambda_will_not_run_the_fetcher(
     world: World,
 ) -> None:
@@ -193,6 +218,23 @@ def test_a_gap_that_cannot_be_filled_tags_ryan(world: World) -> None:
     for key in LOST:
         assert f"`{key}`: i66 fetch failed: HTTP 503" in report
     assert "secret-token" not in report
+
+
+def test_many_unfillable_polls_do_not_keep_the_rest_from_being_filled(
+    world: World,
+) -> None:
+    absent = sorted(key for key in world.stored if "i95" in key and "/12" in key)
+    absent = [key for key in absent if key.rsplit("/", 1)[1].startswith("12")]
+    assert len(absent) == 12
+    world.stored -= set(absent)
+    world.request_seconds = 10
+
+    outcome, report = world.heal()
+
+    assert outcome == "stuck" and "0 i95 and 2 i66" in report
+    assert set(LOST) <= world.stored
+    assert report.count("i95 fetch failed: HTTP 503") == len(absent)
+    assert "not attempted" not in report
 
 
 def test_a_file_the_loader_never_loads_is_not_called_healed(world: World) -> None:

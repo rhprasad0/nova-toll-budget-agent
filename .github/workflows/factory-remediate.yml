@@ -15,7 +15,7 @@ jobs:
     if: github.event.label.name == 'remediate' && github.event.issue.user.login == 'tollchat-alarms[bot]'
     runs-on: ubuntu-latest
     environment: factory
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       actions: write
       contents: read
@@ -41,6 +41,8 @@ jobs:
           version: "0.12.5"
           checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
           python-version: "3.13"
+      - name: Wait until the lost poll and the next ones can be seen
+        run: sleep 1200
       - name: Assume the remediation identity
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
