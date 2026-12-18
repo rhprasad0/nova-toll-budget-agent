@@ -43,6 +43,7 @@ resource "aws_lambda_function" "fetcher" {
 # WAF etiquette: one attempt per tick — a re-fetch a minute later is normal
 # client behavior, not a retry storm, so this stays low but nonzero.
 resource "aws_lambda_function_event_invoke_config" "fetcher" {
-  function_name          = aws_lambda_function.fetcher.function_name
-  maximum_retry_attempts = 1
+  function_name                = aws_lambda_function.fetcher.function_name
+  maximum_retry_attempts       = 1
+  maximum_event_age_in_seconds = 240
 }

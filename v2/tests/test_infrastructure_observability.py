@@ -537,6 +537,14 @@ def test_the_fetcher_alarm_waits_for_a_poll_whose_retry_failed_too(
     assert alarm["treat_missing_data"] == "notBreaching"
     retries = plan["aws_lambda_function_event_invoke_config.fetcher"]
     assert retries["maximum_retry_attempts"] == 1
+    shortest_tick = min(
+        int(plan[rule]["schedule_expression"].split("/")[1].split()[0]) * 60
+        for rule in (
+            "aws_cloudwatch_event_rule.poll_tick",
+            "aws_cloudwatch_event_rule.poll_tick_i66",
+        )
+    )
+    assert 180 <= retries["maximum_event_age_in_seconds"] < shortest_tick
 
 
 def test_only_developments_fetcher_alarm_starts_a_remediation(

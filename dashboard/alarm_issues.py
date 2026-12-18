@@ -87,15 +87,11 @@ def file_issue(api: Api, repo: str, app_slug: str, alarm: dict[str, Any]) -> int
         None,
     )
     filed = [issue["number"] for issue in open_issues if issue["title"] == title]
-    if recovered:
+    if remediated:
+        label = RECOVERED_LABEL if recovered else REMEDIATE_LABEL
         for number in filed:
-            api(
-                "POST",
-                f"/repos/{repo}/issues/{number}/labels",
-                {"labels": [RECOVERED_LABEL]},
-            )
-        return None
-    if filed:
+            api("POST", f"/repos/{repo}/issues/{number}/labels", {"labels": [label]})
+    if filed or recovered:
         return None
     number = api(
         "POST", f"/repos/{repo}/issues", {"title": title, "body": issue_body(alarm)}

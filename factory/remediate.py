@@ -30,6 +30,7 @@ RECENT = timedelta(minutes=20)
 LOAD_SECONDS = 600
 MAX_LINES = 60
 MAX_LISTED = 50
+MAX_LINE = 500
 CONFIGURATION = ("LastModified", "State", "StateReason", "LastUpdateStatus", "Timeout")
 
 
@@ -141,6 +142,13 @@ def collect(aws: Aws, start: datetime, end: datetime) -> dict[str, Any]:
     except Exception as error:
         lost = f"could not ask toll-fetcher: {type(error).__name__}"
     successes = {feed: poll_successes(aws, feed, start, end) for feed in FEEDS}
+    errors = log_lines(
+        aws,
+        FETCHER_LOGS,
+        '?"[ERROR]" ?"Task timed out" ?"Runtime exited" ?"Runtime."',
+        start,
+        end,
+    )
     return {
         "window": {"start": start.isoformat(), "end": end.isoformat()},
         "alarm_state": alarm_state(aws),
@@ -161,13 +169,7 @@ def collect(aws: Aws, start: datetime, end: datetime) -> dict[str, Any]:
                 "ReservedConcurrentExecutions"
             ),
         },
-        "error_lines": log_lines(
-            aws,
-            FETCHER_LOGS,
-            '?"[ERROR]" ?"Task timed out" ?"Runtime exited" ?"Runtime."',
-            start,
-            end,
-        )[-MAX_LINES:],
+        "error_lines": [line[:MAX_LINE] for line in errors[-MAX_LINES:]],
     }
 
 
@@ -211,10 +213,14 @@ def heal(
         return "stuck", (
             f"@{owner} the alarm cleared, but no {' or '.join(quiet)} poll has "
             f"succeeded in the last {RECENT.seconds // 60} minutes, so nothing was "
-            "backfilled."
+            "backfilled. To check again, add the `recovered` label to this issue."
         )
     filled, unfilled = backfill_all(aws, start, now)
-    waiting = unloaded(aws, filled, now, clock, sleep) if filled else []
+    lines = log_lines(aws, FETCHER_LOGS, '"backfill succeeded"', start, now)
+    stored = sorted({line.rsplit("key=", 1)[-1] for line in lines} | set(filled))
+    waiting = unloaded(aws, stored, start, clock, sleep) if stored else []
+    if (state := alarm_state(aws)) != "OK":
+        return "waiting", f"{ALARM} is {state} again, so the outage is not over."
     problems = {key: f"`{key}`: {why}" for key, why in unfilled.items()}
     problems |= {key: f"`{key}`: stored, but not loaded" for key in waiting}
     counts = " and ".join(
@@ -228,13 +234,14 @@ def heal(
     if problems:
         return "stuck", (
             f"@{owner} {report}\n\nThese polls are still missing from the "
-            f"data:\n\n{listed(sorted(problems.values()))}"
+            f"data:\n\n{listed(sorted(problems.values()))}\n\n"
+            "To check again, add the `recovered` label to this issue."
         )
     if filled:
-        stored = listed([f"`{key}`" for key in filled])
+        files = listed([f"`{key}`" for key in filled])
         report += (
             " The loader loaded every one, so the data has no gap.\n\n"
-            f"<details><summary>Backfilled files</summary>\n\n{stored}\n\n</details>"
+            f"<details><summary>Backfilled files</summary>\n\n{files}\n\n</details>"
         )
     return "healed", report
 

@@ -30,7 +30,7 @@
     "infra/iam.tf": "f3254cd55ac0291f7922d9a8e50ca89e650f781e4d56c687cec146e353d86b2c",
     "infra/kms.tf": "75cc656020e2231fc88d3ccbcc4ceec135223e22d29a4f0cecfdd630984ad57a",
     "infra/lambda-stub/handler.py": "d86cf7746868e087960da8c551496bcf21aa71d79baf4d910e60fb3f43a05868",
-    "infra/lambda.tf": "c95fafdc5f815820273eb9f314787532e8b6e5c1f601f50c2481f51b5c48ce0c",
+    "infra/lambda.tf": "81f821f03cad4bccc0cd48e085147ea21a1375ead3b3084bb7067408c0df5566",
     "infra/network.tf": "9563ed49f827cea47a2b13855a640cfcb9b9d7db2c31ca3c90010b4af516a081",
     "infra/observability.tf": "6e96132837545c12799a13fb0bb56cc9f9a609e7929069bc045b3763fb971e5a",
     "infra/outputs.tf": "252052ed70c9b1e03232a2b4d3ccbf12d65712209a5f262401fec2b13aa965f6",

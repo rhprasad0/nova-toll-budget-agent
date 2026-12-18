@@ -12,7 +12,10 @@ concurrency:
 
 jobs:
   assess:
-    if: github.event.label.name == 'remediate' && github.event.issue.user.login == 'tollchat-alarms[bot]'
+    if: >-
+      github.event.label.name == 'remediate' &&
+      github.event.issue.user.login == 'tollchat-alarms[bot]' &&
+      github.event.issue.title == 'Alarm: toll-fetcher-errors'
     runs-on: ubuntu-latest
     environment: factory
     timeout-minutes: 90
@@ -41,6 +44,8 @@ jobs:
           version: "0.12.5"
           checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
           python-version: "3.13"
+      - name: Let another alarm start this again
+        run: gh issue edit "$ISSUE" --remove-label remediate
       - name: Wait until the lost poll and the next ones can be seen
         run: sleep 1200
       - name: Assume the remediation identity
@@ -69,11 +74,14 @@ jobs:
           gh issue edit "$FILED" --add-label factory
           gh workflow run factory-dispatch.yml --ref main -f issue="$FILED"
       - name: Report a failed assessment
-        if: failure()
+        if: (failure() || cancelled()) && steps.assess.outputs.reported != 'true'
         run: gh issue comment "$ISSUE" --body "@$OWNER the remediation failed and needs you; see the [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
 
   heal:
-    if: github.event.label.name == 'recovered' && github.event.issue.user.login == 'tollchat-alarms[bot]'
+    if: >-
+      github.event.label.name == 'recovered' &&
+      github.event.issue.user.login == 'tollchat-alarms[bot]' &&
+      github.event.issue.title == 'Alarm: toll-fetcher-errors'
     runs-on: ubuntu-latest
     environment: factory
     timeout-minutes: 90
@@ -99,27 +107,25 @@ jobs:
         run: gh issue edit "$ISSUE" --remove-label recovered
       - name: Wait until the last lost poll is old enough to backfill
         run: sleep 1200
-      - name: Check the issue is still open
-        id: issue
-        run: echo "state=$(gh issue view "$ISSUE" --json state --jq .state)" >>"$GITHUB_OUTPUT"
       - name: Assume the remediation identity
-        if: steps.issue.outputs.state == 'OPEN'
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::903859731897:role/nova-toll-factory-remediate
           aws-region: us-east-1
       - name: Backfill the lost polls
         id: heal
-        if: steps.issue.outputs.state == 'OPEN'
         env:
           OPENED: ${{ github.event.issue.created_at }}
         run: uv run --locked --script factory/remediate.py heal --opened "$OPENED" --owner "$OWNER" --output "$RUNNER_TEMP/report.md"
       - name: Report on the issue
         if: steps.heal.outputs.outcome == 'healed' || steps.heal.outputs.outcome == 'stuck'
         run: gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/report.md"
+      - name: Keep the issue open while data is missing
+        if: steps.heal.outputs.outcome == 'stuck'
+        run: test "$(gh issue view "$ISSUE" --json state --jq .state)" = OPEN || gh issue reopen "$ISSUE"
       - name: Close the healed issue
         if: steps.heal.outputs.outcome == 'healed'
-        run: gh issue close "$ISSUE"
+        run: test "$(gh issue view "$ISSUE" --json state --jq .state)" = CLOSED || gh issue close "$ISSUE"
       - name: Report a failed backfill
-        if: failure()
+        if: failure() || cancelled()
         run: gh issue comment "$ISSUE" --body "@$OWNER the backfill failed and needs you; see the [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."

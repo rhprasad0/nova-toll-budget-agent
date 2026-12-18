@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
+from dashboard.alarm_issues import ALARM_PREFIX, RECOVERED_LABEL, REMEDIATE_LABEL
 from factory import remediate
 
 FETCHER = Path(__file__).resolve().parents[1] / "v2/lambdas/fetcher/handler.py"
@@ -38,6 +39,8 @@ class World:
         self.loader_down = False
         self.quiet: set[str] = set()
         self.loads: list[tuple[datetime, str]] = []
+        self.fetcher_lines: list[tuple[datetime, str]] = []
+        self.alarm_after_loading: str | None = None
         self.stored = {
             self.fetcher._s3_key(feed, tick, cfg["extension"], cfg["tick_minutes"])
             for feed, cfg in self.fetcher.FEEDS.items()
@@ -70,6 +73,7 @@ class World:
 
     def sleep(self, seconds: float) -> None:
         self.now += timedelta(seconds=seconds)
+        self.alarm = self.alarm_after_loading or self.alarm
 
     def vdot(self, url: str, timeout: float) -> io.BytesIO:
         self.spent_seconds += self.request_seconds
@@ -90,6 +94,7 @@ class World:
     def put_object(self, *, Key: str, **_: object) -> None:
         assert Key not in self.stored
         self.stored.add(Key)
+        self.fetcher_lines.append((self.now, f"[INFO] backfill succeeded key={Key}"))
         if not self.loader_down:
             self.loads.append((self.now + timedelta(seconds=45), Key))
 
@@ -129,6 +134,13 @@ class World:
     def paginate(
         self, *, logGroupName: str, startTime: int, endTime: int, filterPattern: str
     ) -> list[dict[str, Any]]:
+        if filterPattern == '"backfill succeeded"':
+            assert logGroupName == "/aws/lambda/toll-fetcher"
+            return [
+                {"events": [{"message": line}]}
+                for at, line in self.fetcher_lines
+                if startTime <= at.timestamp() * 1000 <= endTime
+            ]
         if logGroupName == "/aws/lambda/toll-fetcher":
             return [{"events": [{"message": "[ERROR] i66 fetch failed: HTTP 503\n"}]}]
         assert filterPattern == "V2_LOAD_OBJECT_OK"
@@ -179,6 +191,20 @@ def test_each_job_waits_until_the_poll_that_fired_the_alarm_can_be_seen(
 
     assert lost(timedelta(minutes=2)) == []
     assert lost(timedelta(seconds=int(runs[wait].split()[1]))) == LOST
+
+
+def test_the_workflow_acts_only_on_the_fetchers_alarm_and_always_reports() -> None:
+    title = f"{ALARM_PREFIX}{remediate.ALARM}"
+    labels = {"assess": REMEDIATE_LABEL, "heal": RECOVERED_LABEL}
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    for name, label in labels.items():
+        job = jobs[name]
+        assert f"github.event.label.name == '{label}'" in job["if"]
+        assert f"github.event.issue.title == '{title}'" in job["if"]
+        assert "github.event.issue.user.login == 'tollchat-alarms[bot]'" in job["if"]
+        runs = [step.get("run", "") for step in job["steps"]]
+        assert f'gh issue edit "$ISSUE" --remove-label {label}' in runs
+        assert "failure() || cancelled()" in job["steps"][-1]["if"]
 
 
 def test_evidence_is_still_collected_when_lambda_will_not_run_the_fetcher(
@@ -244,6 +270,21 @@ def test_a_file_the_loader_never_loads_is_not_called_healed(world: World) -> Non
 
     assert outcome == "stuck" and report.startswith("@ryan ")
     assert report.count("stored, but not loaded") == len(LOST)
+    assert "`recovered`" in report
+
+    outcome, report = world.heal()
+
+    assert outcome == "stuck"
+    assert report.count("stored, but not loaded") == len(LOST)
+
+    world.loads += [(world.now, key) for key in LOST]
+    assert world.heal()[0] == "healed"
+
+
+def test_a_new_outage_while_healing_keeps_the_issue_open(world: World) -> None:
+    world.alarm_after_loading = "ALARM"
+
+    assert world.heal()[0] == "waiting"
 
 
 def test_an_outage_that_is_not_over_backfills_nothing(world: World) -> None:

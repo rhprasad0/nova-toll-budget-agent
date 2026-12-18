@@ -1420,6 +1420,8 @@ def run_remediation(
         f"cost {dollars([cents(session)])}.",
         tokens.refresh(),
     )
+    if not sound:
+        write_outputs(reported="true")
     summarize_filing("remediation", session, session_id, rubric, filed)
     if not sound:
         raise SystemExit(f"The remediation of #{issue} ended {verdict!r} with {filed}.")

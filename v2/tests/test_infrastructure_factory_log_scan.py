@@ -24,6 +24,25 @@ def test_the_log_scan_role_queries_only_the_groups_the_scan_reads(
 def test_the_remediation_role_can_only_read_and_invoke_the_fetcher(
     foundation_development_plan: dict[str, dict[str, Any]],
 ) -> None:
+    trust = foundation_development_plan[
+        "data.aws_iam_policy_document.factory_remediate_assume[0]"
+    ]
+    (statement,) = trust["statement"]
+    assert statement["actions"] == ["sts:AssumeRoleWithWebIdentity"]
+    claims = "token.actions.githubusercontent.com"
+    assert {
+        condition["variable"]: condition["values"]
+        for condition in statement["condition"]
+        if condition["test"] == "StringEquals"
+    } == {
+        f"{claims}:aud": ["sts.amazonaws.com"],
+        f"{claims}:sub": [
+            "repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"
+        ],
+        f"{claims}:job_workflow_ref": [
+            "rhprasad0/nova-toll-budget-agent/.github/workflows/factory-remediate.yml@refs/heads/main"
+        ],
+    }
     raw = foundation_development_plan["aws_iam_role_policy.factory_remediate[0]"]
     logs, metrics, function = json.loads(raw["policy"])["Statement"]
     assert logs["Resource"] == [

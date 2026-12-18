@@ -1176,9 +1176,10 @@ def test_a_lost_toll_poll_goes_to_the_remediation_agent_and_comes_back_when_it_c
     assert fire("OK") == [] and github["labels"] == []
     assert fire("ALARM") == [900]
     assert github["labels"] == [(labels, {"labels": ["remediate"]})]
-    assert fire("ALARM") == []
     assert fire("OK") == []
     assert github["labels"][1:] == [(labels, {"labels": ["recovered"]})]
+    assert fire("ALARM") == []
+    assert github["labels"][2:] == [(labels, {"labels": ["remediate"]})]
     (issue,) = github["issues"]
     assert issue_lane(issue["title"], bot=True) == "remediate"
     assert issue_lane("[heal] I-66 feed moved", bot=True) == "remediate"

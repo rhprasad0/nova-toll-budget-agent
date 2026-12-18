@@ -1151,6 +1151,7 @@ def test_an_unsound_remediation_builds_nothing_and_tags_ryan(
     ((_, comment, _),) = github.posted
     assert comment.startswith(f"@{OWNER} ") and "building" not in comment
     assert "filed=" not in outputs.read_text()
+    assert "reported=true\n" in outputs.read_text()
 
 
 def test_corpus_quarantine_runs_in_the_corpus_sandbox_with_the_documents_as_evidence() -> (
