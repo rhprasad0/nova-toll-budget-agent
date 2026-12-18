@@ -1153,6 +1153,39 @@ def test_an_alarm_files_one_labeled_issue_as_the_alarm_app(
     assert len(github["issues"]) == 1
 
 
+def test_a_lost_toll_poll_goes_to_the_remediation_agent_and_comes_back_when_it_clears(
+    github: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dashboard import alarm_issues
+    from dashboard.report import issue_lane
+
+    monkeypatch.setattr(
+        alarm_issues.boto3, "client", ssm({"/app-key": github["private_key"]})
+    )
+    monkeypatch.setenv("APP_PRIVATE_KEY_PARAMETER", "/app-key")
+    monkeypatch.setenv("APP_CLIENT_ID", "Iv23client")
+    monkeypatch.setenv("APP_SLUG", "tollchat-alarms")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+
+    def fire(state: str) -> list[int]:
+        message = {**alarm(state), "AlarmName": "toll-fetcher-errors"}
+        event = {"Records": [{"Sns": {"Message": json.dumps(message)}}]}
+        return alarm_issues.handler(event, None)
+
+    labels = "/repos/o/r/issues/900/labels"
+    assert fire("OK") == [] and github["labels"] == []
+    assert fire("ALARM") == [900]
+    assert github["labels"] == [(labels, {"labels": ["remediate"]})]
+    assert fire("OK") == []
+    assert github["labels"][1:] == [(labels, {"labels": ["recovered"]})]
+    assert fire("ALARM") == []
+    assert github["labels"][2:] == [(labels, {"labels": ["remediate"]})]
+    (issue,) = github["issues"]
+    assert issue_lane(issue["title"], bot=True) == "remediate"
+    assert issue_lane("[heal] I-66 feed moved", bot=True) == "remediate"
+    assert issue_lane("Alarm: factory-dashboard-web-5xx", bot=True) == "alarm"
+
+
 @pytest.mark.parametrize(
     ("role", "lane"),
     [
@@ -1160,6 +1193,7 @@ def test_an_alarm_files_one_labeled_issue_as_the_alarm_app(
         ("corpus-quarantine", "quarantine"),
         ("rate-check-aaa", "rates"),
         ("log-triage", "bug"),
+        ("remediate", "remediate"),
     ],
 )
 def test_agent_sessions_land_on_their_lanes(role: str, lane: str) -> None:

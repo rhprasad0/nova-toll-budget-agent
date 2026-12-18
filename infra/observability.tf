@@ -21,7 +21,8 @@ resource "aws_cloudwatch_metric_alarm" "fetcher_errors" {
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alerts.arn]
+  alarm_actions       = [local.factory_dashboard_count == 1 ? aws_sns_topic.factory_dashboard_alarms[0].arn : aws_sns_topic.alerts.arn]
+  ok_actions          = aws_sns_topic.factory_dashboard_alarms[*].arn
 }
 
 resource "aws_cloudwatch_metric_alarm" "bucket_storage" {

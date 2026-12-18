@@ -1071,6 +1071,89 @@ def test_a_log_triage_that_misses_its_rubric_fails_and_names_what_it_filed() -> 
     assert github.labeled == []
 
 
+def remediate(client: FakeClient, github: FakeGitHub) -> int | None:
+    return dispatch.run_remediation(
+        client=client,
+        github=github,
+        tokens=FakeTokens(),
+        lock=TRIAGE_LOCK,
+        repo=REPO,
+        issue=799,
+        evidence='{"alarm_state": "ALARM"}',
+        factory_login=BOT,
+        budget_cents=500,
+        minutes=40,
+        clock=FakeClock(),  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.parametrize(
+    ("verdict", "numbers", "tagged"),
+    [("TRANSIENT", (), False), ("CODE", (42,), False), ("HUMAN", (), True)],
+)
+def test_a_remediation_reports_on_the_alarm_and_builds_only_a_code_fix(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    verdict: str,
+    numbers: tuple[int, ...],
+    tagged: bool,
+) -> None:
+    outputs = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = f"{verdict}\n\nVDOT returned HTTP 503."
+    github.authored = [filed(30), filed(30, *numbers)]
+
+    assert remediate(client, github) == (numbers[0] if numbers else None)
+
+    (created,) = client.created
+    assert (created["agent"], created["environment_id"]) == (
+        "toll_remediate",
+        "toll_read",
+    )
+    assert created["metadata"]["issue"] == "799"
+    (kickoff,) = created["initial_events"]
+    assert '{"alarm_state": "ALARM"}' in kickoff["description"]
+    ((number, comment, _),) = github.posted
+    assert number == 799 and "VDOT returned HTTP 503." in comment
+    assert (f"@{OWNER}" in comment) is tagged
+    assert ("building #42" in comment) is bool(numbers)
+    assert ("filed=42\n" in outputs.read_text()) is bool(numbers)
+    assert github.labeled == [] and client.archived == ["sesn_1"]
+
+
+@pytest.mark.parametrize(
+    ("message", "numbers", "rubric"),
+    [
+        ("CODE\n\nA bug.", (), "satisfied"),
+        ("CODE\n\nTwo bugs.", (42, 43), "satisfied"),
+        ("TRANSIENT\n\nFiled anyway.", (42,), "satisfied"),
+        ("It looks fine.", (), "satisfied"),
+        ("CODE\n\nA bug.", (42,), "max_iterations_reached"),
+    ],
+)
+def test_an_unsound_remediation_builds_nothing_and_tags_ryan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    message: str,
+    numbers: tuple[int, ...],
+    rubric: str,
+) -> None:
+    outputs = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+    client, github = FakeClient([phase("idle_1")], rubric=rubric), FakeGitHub()
+    client.messages["sesn_1"] = message
+    github.authored = [filed(30), filed(30, *numbers)]
+
+    with pytest.raises(SystemExit):
+        remediate(client, github)
+
+    ((_, comment, _),) = github.posted
+    assert comment.startswith(f"@{OWNER} ") and "building" not in comment
+    assert "filed=" not in outputs.read_text()
+    assert "reported=true\n" in outputs.read_text()
+
+
 def test_corpus_quarantine_runs_in_the_corpus_sandbox_with_the_documents_as_evidence() -> (
     None
 ):
@@ -1287,6 +1370,8 @@ def test_findings_left_after_every_review_build_nothing(
             "github-actions[bot]",
             True,
         ),
+        ("app/tollchat-factory", "[heal] I-66 moved", "github-actions[bot]", True),
+        ("app/tollchat-alarms", "[heal] I-66 moved", "github-actions[bot]", False),
     ],
 )
 def test_the_workflow_starts_only_rate_issues_the_factory_app_wrote(
