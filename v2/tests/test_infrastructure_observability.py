@@ -523,3 +523,25 @@ def test_usage_rollout_has_no_retired_foundation_step() -> None:
     assert "dynamodb:TransactWriteItems" not in DEPLOYMENT
     assert "tollchat_usage_optout=1" not in DEPLOYMENT
     assert "--consistent-read" not in DEPLOYMENT
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+def test_the_fetcher_alarm_waits_for_a_poll_whose_retry_failed_too(
+    foundation_plans: dict[str, dict[str, dict[str, Any]]], environment: str
+) -> None:
+    plan = foundation_plans[environment]
+    alarm = plan["aws_cloudwatch_metric_alarm.fetcher_errors"]
+    assert alarm["metric_name"] == "AsyncEventsDropped"
+    assert alarm["dimensions"] == {"FunctionName": "toll-fetcher"}
+    assert (alarm["statistic"], alarm["threshold"]) == ("Sum", 1)
+    assert alarm["treat_missing_data"] == "notBreaching"
+    retries = plan["aws_lambda_function_event_invoke_config.fetcher"]
+    assert retries["maximum_retry_attempts"] == 1
+    shortest_tick = min(
+        int(plan[rule]["schedule_expression"].split("/")[1].split()[0]) * 60
+        for rule in (
+            "aws_cloudwatch_event_rule.poll_tick",
+            "aws_cloudwatch_event_rule.poll_tick_i66",
+        )
+    )
+    assert 180 <= retries["maximum_event_age_in_seconds"] < shortest_tick

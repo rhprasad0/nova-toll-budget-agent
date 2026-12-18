@@ -31,6 +31,17 @@ data "aws_iam_policy_document" "fetcher" {
   }
 
   statement {
+    sid       = "FindMissingPolls"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.raw.arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["raw/feed=i95/*", "raw/feed=i66/*"]
+    }
+  }
+
+  statement {
     sid       = "EncryptRawObjects"
     actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
     resources = [aws_kms_key.raw.arn]

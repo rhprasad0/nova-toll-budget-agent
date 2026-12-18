@@ -5,17 +5,21 @@ Polls the two VDOT SmarterRoads feeds and lands raw payloads in S3.
 - One attempt per feed per tick, no retries — WAF etiquette.
 - Each feed is fetched, uploaded, and metriced independently: one feed
   failing must never stop the other's PUT.
-- The token rides in the URL query string, so every error path scrubs it
-  before the message can reach a log line or an exception.
+- The token rides in the URL query string, so a failure is reported by its
+  HTTP status or exception type, never by the exception's own text.
+- A "backfill" event fetches the polls missing from S3 from VDOT's archive.
 """
 
+import csv
+import io
 import logging
 import os
 import re
 import urllib.error
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol, TypedDict, cast
+from zoneinfo import ZoneInfo
 
 import boto3
 
@@ -24,11 +28,19 @@ logger.setLevel(logging.INFO)
 
 TIMEOUT_SECONDS = 30
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+ARCHIVE_DELAY = timedelta(minutes=15)
+BACKFILL_RESERVE_MILLIS = 70_000
+I95_INTERVAL_END_COLUMN = 5
 _DRILL_ID = re.compile(r"[a-f0-9]{16}\Z")
+
+
+class FetchError(RuntimeError):
+    """A failure whose message is safe to log."""
 
 
 class FeedConfig(TypedDict):
     url: str
+    archive_url: str
     token_param_env: str
     extension: str
     tick_minutes: int
@@ -49,6 +61,12 @@ class S3Client(Protocol):
         SSEKMSKeyId: str,
     ) -> object: ...
 
+    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict[str, Any]: ...
+
+
+class LambdaContext(Protocol):
+    def get_remaining_time_in_millis(self) -> int: ...
+
 
 class CloudWatchClient(Protocol):
     def put_metric_data(
@@ -62,6 +80,11 @@ FEEDS: dict[str, FeedConfig] = {
             "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
             "tollRoad/I95/current/tollingTripPricing_I95.csv"
         ),
+        "archive_url": (
+            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+            "tollRoad/I95/archive/{0:%Y/%m/%d/%H/%M}/"
+            "tollingTripPricing_I95_{0:%Y%m%d_%H%M}.csv"
+        ),
         "token_param_env": "I95_TOKEN_PARAM",
         "extension": "csv",
         "tick_minutes": 5,
@@ -70,6 +93,11 @@ FEEDS: dict[str, FeedConfig] = {
         "url": (
             "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
             "tollRoad/I66/current/tollingTripPricing-I66.xml"
+        ),
+        "archive_url": (
+            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+            "tollRoad/I66/archive/{0:%Y/%m/%d/%H/%M}/"
+            "tollingTripPricing-I66_{0:%Y%m%d_%H%M}.xml"
         ),
         "token_param_env": "I66_TOKEN_PARAM",
         "extension": "xml",
@@ -105,9 +133,14 @@ def _load_token(feed: str) -> str:
     return _tokens[feed]
 
 
-def _scrub(text: str, token: str) -> str:
-    """Strip a token value out of a string before it can reach a log/exception."""
-    return text.replace(token, "***")
+def _reason(exc: Exception) -> str:
+    if isinstance(exc, FetchError):
+        return str(exc)
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"HTTP {exc.code}"
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, Exception):
+        return type(exc.reason).__name__
+    return type(exc).__name__
 
 
 def _s3_key(
@@ -133,20 +166,30 @@ def _s3_key(
 def _fetch_feed(feed: str, url: str, token: str) -> bytes:
     """Single-attempt GET, 30s timeout, response capped at 5 MB.
 
-    Any exception raised out of here has the token scrubbed from its text —
-    urllib exceptions can otherwise echo the request URL verbatim.
+    urllib exceptions can echo the request URL and its token, so only the
+    status or type leaves here.
     """
     full_url = f"{url}?token={token}"
     try:
         with urllib.request.urlopen(full_url, timeout=TIMEOUT_SECONDS) as resp:
             body = resp.read(MAX_RESPONSE_BYTES + 1)
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise RuntimeError(_scrub(f"{feed} fetch failed: {exc}", token)) from None
+        raise FetchError(f"{feed} fetch failed: {_reason(exc)}") from None
     if len(body) > MAX_RESPONSE_BYTES:
-        raise RuntimeError(
+        raise FetchError(
             f"{feed} fetch failed: response exceeded {MAX_RESPONSE_BYTES} byte cap"
         )
     return body
+
+
+def _put_raw(key: str, body: bytes) -> None:
+    cast(S3Client, _client("s3")).put_object(
+        Bucket=os.environ["RAW_BUCKET"],
+        Key=key,
+        Body=body,
+        ServerSideEncryption="aws:kms",
+        SSEKMSKeyId=os.environ["RAW_KMS_KEY_ARN"],
+    )
 
 
 def _poll_feed(
@@ -158,13 +201,7 @@ def _poll_feed(
 ) -> str:
     body = _fetch_feed(feed, cfg["url"], token)
     key = _s3_key(feed, now, cfg["extension"], cfg["tick_minutes"], drill_id)
-    cast(S3Client, _client("s3")).put_object(
-        Bucket=os.environ["RAW_BUCKET"],
-        Key=key,
-        Body=body,
-        ServerSideEncryption="aws:kms",
-        SSEKMSKeyId=os.environ["RAW_KMS_KEY_ARN"],
-    )
+    _put_raw(key, body)
     cast(CloudWatchClient, _client("cloudwatch")).put_metric_data(
         Namespace="NovaToll",
         MetricData=[
@@ -180,7 +217,115 @@ def _poll_feed(
     return key
 
 
-def handler(event: dict[str, Any] | None, _context: object) -> dict[str, list[str]]:
+def _missing_ticks(
+    feed: str, start: datetime, end: datetime
+) -> list[tuple[datetime, str]]:
+    cfg = FEEDS[feed]
+    step = timedelta(minutes=cfg["tick_minutes"])
+    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    tick = midnight + -(-(start - midnight) // step) * step
+    expected: list[tuple[datetime, str]] = []
+    while tick <= end:
+        key = _s3_key(feed, tick, cfg["extension"], cfg["tick_minutes"])
+        expected.append((tick, key))
+        tick += step
+    s3 = cast(S3Client, _client("s3"))
+    present = {
+        stored["Key"]
+        for day in sorted({key.rpartition("/")[0] for _, key in expected})
+        for stored in s3.list_objects_v2(
+            Bucket=os.environ["RAW_BUCKET"], Prefix=f"{day}/"
+        ).get("Contents", [])
+    }
+    return [(tick, key) for tick, key in expected if key not in present]
+
+
+def _holds_interval(feed: str, body: bytes, interval_end: datetime) -> bool:
+    text = body.decode("utf-8", "replace")
+    if feed == "i66":
+        return f'IntervalEndDateTime="{interval_end:%Y-%m-%dT%H:%M:%SZ}"' in text
+    local = interval_end.astimezone(ZoneInfo("America/New_York"))
+    return not local.fold and f"{local:%d/%m/%y %H:%M:%S}" in {
+        row[I95_INTERVAL_END_COLUMN].strip()
+        for row in csv.reader(io.StringIO(text))
+        if len(row) > I95_INTERVAL_END_COLUMN
+    }
+
+
+def _fetch_archived(feed: str, tick: datetime, token: str) -> bytes:
+    """The archived file that holds the toll interval the poll at `tick` captures.
+
+    The archive is named in Eastern time. I-95 has a file every 10 minutes,
+    named for the interval's end. I-66 has one every 3 minutes from :01 that
+    holds the current interval and the one before. VDOT can publish a new interval
+    minutes late, so the two files named just after `tick` are sure to hold it.
+    """
+    interval_end = tick
+    offsets = [1, 4]
+    if feed == "i95":
+        interval_end = tick.replace(minute=tick.minute // 10 * 10)
+        offsets = [0]
+    failure = FetchError(
+        f"{feed} archive file does not hold the {interval_end:%Y-%m-%dT%H:%MZ} interval"
+    )
+    for offset in offsets:
+        named = (interval_end + timedelta(minutes=offset)).astimezone(
+            ZoneInfo("America/New_York")
+        )
+        url = FEEDS[feed]["archive_url"].format(named)
+        try:
+            body = _fetch_feed(feed, url, token)
+        except FetchError as exc:
+            failure = exc
+            continue
+        if _holds_interval(feed, body, interval_end):
+            return body
+    raise failure
+
+
+def _backfill(
+    request: object, feeds: list[str], now: datetime, context: LambdaContext
+) -> dict[str, Any]:
+    """Fill the polls missing from S3 between start and end from VDOT's archive.
+
+    Returns the keys filled, the keys the archive could not fill with the
+    reason, and the keys still pending because time ran out or it was a dry run.
+    """
+    try:
+        window = cast(dict[str, Any], request)
+        start = datetime.fromisoformat(window["start"])
+        end = datetime.fromisoformat(window.get("end", now.isoformat()))
+        if start.tzinfo is None or end.tzinfo is None:
+            raise ValueError
+        dry_run = window.get("dry_run") is True
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise RuntimeError(
+            "backfill needs a start, and optionally an end, as ISO times with a timezone"
+        ) from None
+    end = min(end, now - ARCHIVE_DELAY).astimezone(UTC)
+    filled: list[str] = []
+    unfilled: dict[str, str] = {}
+    pending: list[str] = []
+    for feed in feeds:
+        for tick, key in _missing_ticks(feed, start.astimezone(UTC), end):
+            if (
+                dry_run
+                or context.get_remaining_time_in_millis() < BACKFILL_RESERVE_MILLIS
+            ):
+                pending.append(key)
+                continue
+            try:
+                _put_raw(key, _fetch_archived(feed, tick, _load_token(feed)))
+            except Exception as exc:
+                unfilled[key] = _reason(exc)
+                logger.error("backfill failed key=%s: %s", key, unfilled[key])
+            else:
+                filled.append(key)
+                logger.info("backfill succeeded key=%s", key)
+    return {"filled": filled, "unfilled": unfilled, "pending": pending}
+
+
+def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
     """Poll the feeds named in event["feeds"], or every feed if unspecified.
 
     The two feeds publish on different cadences, so infra/triggers.tf gives
@@ -202,6 +347,10 @@ def handler(event: dict[str, Any] | None, _context: object) -> dict[str, list[st
     unknown = [feed for feed in requested if feed not in FEEDS]
     if unknown:
         raise RuntimeError(f"unknown feed(s) requested: {', '.join(unknown)}")
+    if "backfill" in (event or {}):
+        return _backfill(
+            (event or {})["backfill"], requested, now, cast(LambdaContext, context)
+        )
     drill_id = (event or {}).get("drill_id")
     if drill_id is not None and (
         not isinstance(drill_id, str) or not _DRILL_ID.fullmatch(drill_id)
@@ -217,7 +366,7 @@ def handler(event: dict[str, Any] | None, _context: object) -> dict[str, list[st
             keys.append(_poll_feed(feed, cfg, token, now, drill_id))
         except Exception as exc:
             # Messages and tracebacks can contain a token, including before lookup succeeds.
-            logger.error("feed=%s poll failed: %s", feed, type(exc).__name__)
+            logger.error("feed=%s poll failed: %s", feed, _reason(exc))
             failed_feeds.append(feed)
     if failed_feeds:
         # Surfaces as a Lambda Errors metric
