@@ -2,7 +2,8 @@ import io
 import logging
 import traceback
 import urllib.error
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from email.message import Message
 from unittest.mock import MagicMock
 
 import handler
@@ -77,20 +78,38 @@ def test_s3_key_buckets_never_collide_within_a_feeds_own_tick() -> None:
         assert len(keys) == 60 // tick
 
 
-def test_fetch_feed_scrubs_token_from_exception_text(
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (
+            urllib.error.HTTPError(
+                f"https://example.com/?token={TOKEN_I95}",
+                503,
+                TOKEN_I95,
+                Message(),
+                None,
+            ),
+            "HTTP 503",
+        ),
+        (urllib.error.URLError(TimeoutError(TOKEN_I95)), "TimeoutError"),
+        (urllib.error.URLError(f"refused for {TOKEN_I95}"), "URLError"),
+        (ConnectionResetError(TOKEN_I95), "ConnectionResetError"),
+    ],
+)
+def test_a_failed_poll_logs_why_without_the_token(
     monkeypatch: pytest.MonkeyPatch,
+    stub_aws: dict[str, MagicMock],
+    caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    reason: str,
 ) -> None:
-    def fake_urlopen(url: str, timeout: float | None = None) -> None:
-        # Simulate a urllib exception that echoes the full request URL.
-        raise urllib.error.URLError(f"connection refused for {url}")
+    monkeypatch.setattr(handler.urllib.request, "urlopen", MagicMock(side_effect=error))
 
-    monkeypatch.setattr(handler.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(RuntimeError, match="i95"):
+        handler.handler({"feeds": ["i95"]}, None)
 
-    with pytest.raises(RuntimeError) as exc_info:
-        handler._fetch_feed("i95", "https://example.com/feed", TOKEN_I95)
-
-    assert TOKEN_I95 not in str(exc_info.value)
-    assert "***" in str(exc_info.value)
+    assert caplog.messages == [f"feed=i95 poll failed: i95 fetch failed: {reason}"]
+    stub_aws["s3"].put_object.assert_not_called()
 
 
 def test_fetch_feed_enforces_5mb_cap(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -278,3 +297,247 @@ def test_token_never_appears_in_logs_or_exception(
     assert TOKEN_I95 not in rendered
     assert TOKEN_I66 not in rendered
     assert not any(record.exc_info for record in caplog.records)
+
+
+ARCHIVE = "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/tollRoad"
+I95_HEADER = (
+    "ZONETOLLRATE,ODPAIRNAME,ODPAIRID,STARTZONENAME,STARTZONEID,INTERVALENDDATETI,"
+    "CURRENTDATETIME,ENDZONENAME,ENDZONEID,CORRIDORN,CORRIDORID,CALULCATEDDATETIM,"
+    "LINKSTATUS"
+)
+
+
+def i95_file(interval_end: str, calculated: str) -> bytes:
+    return (
+        f"\n{I95_HEADER}\n-----,-----\n 11.40,WESTPARK,1000,NB 495,495008,"
+        f"{interval_end},{interval_end},I-495 N,495009,495,1,{calculated},OPEN\n"
+    ).encode()
+
+
+def i66_file(*interval_ends: str) -> bytes:
+    return "".join(
+        f'<opt IntervalEndDateTime="{end}" ZoneTollRate="1.0" />'
+        for end in interval_ends
+    ).encode()
+
+
+class Vdot:
+    """VDOT's archive: the files it holds by path, and 403 for anything else."""
+
+    def __init__(self, files: dict[str, bytes]) -> None:
+        self.files = files
+        self.requests: list[str] = []
+
+    def __call__(self, url: str, timeout: float | None = None) -> io.BytesIO:
+        path, token = url.removeprefix(ARCHIVE).split("?token=")
+        assert token == (TOKEN_I95 if path.startswith("/I95/") else TOKEN_I66)
+        self.requests.append(path)
+        if path not in self.files:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", Message(), None)
+        return io.BytesIO(self.files[path])
+
+
+class Bucket:
+    """The raw bucket: what is stored, by key."""
+
+    def __init__(self, keys: set[str]) -> None:
+        self.objects = dict.fromkeys(keys, b"live")
+
+    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict[str, object]:
+        return {
+            "Contents": [{"Key": key} for key in self.objects if key.startswith(Prefix)]
+        }
+
+    def put_object(self, *, Key: str, Body: bytes, **_: object) -> None:
+        assert Key not in self.objects
+        self.objects[Key] = Body
+
+
+def scheduled_keys(feed: str, start: datetime, end: datetime) -> set[str]:
+    cfg = handler.FEEDS[feed]
+    step = timedelta(minutes=cfg["tick_minutes"])
+    ticks = (start + step * n for n in range((end - start) // step + 1))
+    return {
+        handler._s3_key(feed, tick, cfg["extension"], cfg["tick_minutes"])
+        for tick in ticks
+    }
+
+
+@pytest.fixture
+def outage(monkeypatch: pytest.MonkeyPatch) -> tuple[Bucket, Vdot]:
+    """Dec 17, 04:54-05:06Z lost: midnight in Virginia falls inside it."""
+    start, end = (datetime(2026, 12, 17, hour, tzinfo=UTC) for hour in (4, 6))
+    bucket = Bucket(
+        scheduled_keys("i95", start, end) | scheduled_keys("i66", start, end)
+    )
+    for lost in ("i95", "0455Z.csv"), ("i95", "0500Z.csv"), ("i95", "0505Z.csv"):
+        del bucket.objects[f"raw/feed={lost[0]}/date=2026-12-17/{lost[1]}"]
+    for lost in ("i66", "0454Z.xml"), ("i66", "0500Z.xml"), ("i66", "0506Z.xml"):
+        del bucket.objects[f"raw/feed={lost[0]}/date=2026-12-17/{lost[1]}"]
+    vdot = Vdot(
+        {
+            "/I95/archive/2026/12/16/23/50/tollingTripPricing_I95_20261216_2350.csv": i95_file(
+                "16/12/26 23:50:00", "16/12/26 23:40:00"
+            ),
+            "/I95/archive/2026/12/17/00/00/tollingTripPricing_I95_20261217_0000.csv": i95_file(
+                "17/12/26 00:00:00", "16/12/26 23:50:00"
+            ),
+            "/I66/archive/2026/12/16/23/55/tollingTripPricing-I66_20261216_2355.xml": i66_file(
+                "2026-12-17T04:54:00Z", "2026-12-17T05:00:00Z"
+            ),
+            "/I66/archive/2026/12/17/00/01/tollingTripPricing-I66_20261217_0001.xml": i66_file(
+                "2026-12-17T04:54:00Z", "2026-12-17T05:00:00Z"
+            ),
+            "/I66/archive/2026/12/17/00/07/tollingTripPricing-I66_20261217_0007.xml": i66_file(
+                "2026-12-17T05:00:00Z", "2026-12-17T05:06:00Z"
+            ),
+        }
+    )
+    ssm = MagicMock()
+
+    def parameter(Name: str, WithDecryption: bool) -> dict[str, dict[str, str]]:
+        return {"Parameter": {"Value": TOKEN_I95 if "i95" in Name else TOKEN_I66}}
+
+    ssm.get_parameter.side_effect = parameter
+    handler._clients.update(ssm=ssm, s3=bucket, cloudwatch=MagicMock())
+    monkeypatch.setattr(handler.urllib.request, "urlopen", vdot)
+    return bucket, vdot
+
+
+class Context:
+    def __init__(self, *remaining: int) -> None:
+        self.remaining = list(remaining)
+
+    def get_remaining_time_in_millis(self) -> int:
+        return self.remaining.pop(0) if self.remaining else 90_000
+
+
+WINDOW = {"start": "2026-12-17T04:00:00+00:00", "end": "2026-12-17T06:00:00+00:00"}
+LOST = [
+    "raw/feed=i95/date=2026-12-17/0455Z.csv",
+    "raw/feed=i95/date=2026-12-17/0500Z.csv",
+    "raw/feed=i95/date=2026-12-17/0505Z.csv",
+    "raw/feed=i66/date=2026-12-17/0454Z.xml",
+    "raw/feed=i66/date=2026-12-17/0500Z.xml",
+    "raw/feed=i66/date=2026-12-17/0506Z.xml",
+]
+
+
+def test_backfill_fills_exactly_the_lost_polls_from_the_archive(
+    outage: tuple[Bucket, Vdot],
+) -> None:
+    bucket, vdot = outage
+
+    result = handler.handler({"backfill": WINDOW}, Context())
+
+    assert result == {"filled": LOST, "unfilled": {}, "pending": []}
+    assert b"17/12/26 00:00:00" in bucket.objects[LOST[1]]
+    assert b"2026-12-17T05:06:00Z" in bucket.objects[LOST[5]]
+    assert handler.handler({"backfill": WINDOW}, Context())["filled"] == []
+    assert len(vdot.requests) == len(LOST)
+
+
+def test_a_dry_run_lists_the_gaps_and_fetches_nothing(
+    outage: tuple[Bucket, Vdot],
+) -> None:
+    bucket, vdot = outage
+    before = dict(bucket.objects)
+
+    result = handler.handler({"backfill": {**WINDOW, "dry_run": True}}, Context())
+
+    assert result == {"filled": [], "unfilled": {}, "pending": LOST}
+    assert vdot.requests == []
+    assert bucket.objects == before
+
+
+def test_backfill_reports_what_the_archive_cannot_fill(
+    outage: tuple[Bucket, Vdot], caplog: pytest.LogCaptureFixture
+) -> None:
+    bucket, vdot = outage
+    (midnight,) = (path for path in vdot.files if path.endswith("_20261217_0000.csv"))
+    vdot.files[midnight] = i95_file("17/12/26 00:10:00", "17/12/26 00:00:00")
+    (late,) = (path for path in vdot.files if path.endswith("_20261217_0007.xml"))
+    del vdot.files[late]
+
+    result = handler.handler({"backfill": WINDOW}, Context())
+
+    wrong = "i95 archive file does not hold the 2026-12-17T05:00Z interval"
+    assert result["unfilled"] == {
+        LOST[1]: wrong,
+        LOST[2]: wrong,
+        LOST[5]: "i66 fetch failed: HTTP 403",
+    }
+    assert result["filled"] == [LOST[0], LOST[3], LOST[4]]
+    assert not set(result["unfilled"]) & set(bucket.objects)
+    assert TOKEN_I95 not in caplog.text
+    assert TOKEN_I66 not in caplog.text
+
+
+def test_backfill_uses_the_next_i66_file_when_one_is_absent(
+    outage: tuple[Bucket, Vdot],
+) -> None:
+    bucket, vdot = outage
+    (path,) = (path for path in vdot.files if path.endswith("_20261217_0007.xml"))
+    vdot.files[path.replace("07", "10")] = vdot.files.pop(path)
+
+    result = handler.handler({"backfill": WINDOW}, Context())
+
+    assert result == {"filled": LOST, "unfilled": {}, "pending": []}
+    assert b"2026-12-17T05:06:00Z" in bucket.objects[LOST[5]]
+
+
+def test_backfill_stops_before_the_lambda_times_out(
+    outage: tuple[Bucket, Vdot],
+) -> None:
+    result = handler.handler(
+        {"backfill": WINDOW}, Context(90_000, 90_000, 30_000, 0, 0, 0)
+    )
+
+    assert result == {"filled": LOST[:2], "unfilled": {}, "pending": LOST[2:]}
+
+
+def test_backfill_leaves_polls_that_may_still_be_retrying(
+    outage: tuple[Bucket, Vdot],
+) -> None:
+    now = datetime.now(UTC)
+    start = now - timedelta(minutes=40)
+
+    result = handler.handler(
+        {"backfill": {"start": start.isoformat(), "dry_run": True}}, Context()
+    )
+
+    stamps = {key.split("date=")[1][:15] for key in result["pending"]}
+    assert stamps
+    assert all(
+        start
+        <= datetime.strptime(stamp + "+0000", "%Y-%m-%d/%H%M%z")
+        <= now - timedelta(minutes=15)
+        for stamp in stamps
+    )
+
+
+def test_the_repeated_autumn_hour_is_reported_not_filled_with_the_wrong_hour(
+    outage: tuple[Bucket, Vdot],
+) -> None:
+    _, vdot = outage
+    vdot.files[
+        "/I95/archive/2026/11/01/01/30/tollingTripPricing_I95_20261101_0130.csv"
+    ] = i95_file("01/11/26 01:30:00", "01/11/26 01:20:00")
+    tick = "2026-11-01T06:30:00+00:00"
+
+    result = handler.handler(
+        {"feeds": ["i95"], "backfill": {"start": tick, "end": tick}}, Context()
+    )
+
+    assert list(result["unfilled"]) == ["raw/feed=i95/date=2026-11-01/0630Z.csv"]
+
+
+@pytest.mark.parametrize(
+    "window", [{}, {"start": "yesterday"}, {"start": "2026-12-17T04:00:00"}, []]
+)
+def test_backfill_needs_a_start_with_a_timezone(
+    stub_aws: dict[str, MagicMock], window: object
+) -> None:
+    with pytest.raises(RuntimeError, match="backfill"):
+        handler.handler({"backfill": window}, Context())
+    stub_aws["ssm"].get_parameter.assert_not_called()

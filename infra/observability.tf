@@ -11,14 +11,16 @@ resource "aws_sns_topic_subscription" "alerts_email" {
 
 resource "aws_cloudwatch_metric_alarm" "fetcher_errors" {
   alarm_name          = "toll-fetcher-errors"
+  alarm_description   = "toll-fetcher (v2/lambdas/fetcher/handler.py) lost a scheduled poll of a VDOT toll feed: its retry failed too, or Lambda could not run it. Logs: /aws/lambda/toll-fetcher."
   namespace           = "AWS/Lambda"
-  metric_name         = "Errors"
+  metric_name         = "AsyncEventsDropped"
   dimensions          = { FunctionName = aws_lambda_function.fetcher.function_name }
   period              = 300
   evaluation_periods  = 1
   statistic           = "Sum"
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
 }
 
