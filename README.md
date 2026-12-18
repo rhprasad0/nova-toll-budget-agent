@@ -48,6 +48,8 @@ flowchart TB
 
 [The workflow](.github/workflows/factory-remediate.yml) runs both halves: the assessment when the alarm fires and the backfill when it clears.
 
+[See one healed outage](https://github.com/rhprasad0/nova-toll-budget-agent/issues/1002). It was a drill: I stopped the development fetcher for 10 minutes, which lost four polls. The alarm filed the issue, the agent assessed it, and all four polls were backfilled and loaded within 33 minutes of the issue opening, with nobody touching it.
+
 ## What runs without me
 
 These lanes find work on their own. The first six can file an issue that the same dispatcher builds, so every change still gets a failing test first, a grade, an independent review and required CI.
