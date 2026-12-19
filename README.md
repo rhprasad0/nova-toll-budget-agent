@@ -2,7 +2,7 @@
 
 **One engineer and an AI software factory that finds its own work.** Claude agents read TollChat's error logs, answer its alarms, check published toll rates and scan for vulnerabilities. They file an issue for what they find, build each change test first in an isolated sandbox, have a separate session review it, and open a pull request that CI checks. I merge everything except dependency upgrades and CVE fixes, which the factory merges itself once required CI passes. TollChat, a Northern Virginia toll-pricing chat agent, is the production application the factory builds and maintains.
 
-**[Factory dashboard](https://factory.tollchat.ai/)**: what each automation ran this month, a diagram of how each one works, and what the factory spent, refreshed daily from GitHub and Anthropic.
+**[Factory dashboard](https://factory.tollchat.ai/)**: what each automation ran this month and whether an agent or a script does it, diagrams of how each one works and how the data heals itself, and what the factory spent, refreshed daily from GitHub and Anthropic.
 
 [How the factory works](#how-the-factory-works) · [Self-healing data pipeline](#a-data-pipeline-that-heals-itself) ·
 [What runs without me](#what-runs-without-me) ·

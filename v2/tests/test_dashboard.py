@@ -783,6 +783,18 @@ def test_automation_pages_show_each_day_and_explain_each_lane(
     assert values["month:issue:21"] == "1"
     assert values["month:issue:total"] == "1 session"
     assert values["month:alarm:total"] == "0 sessions"
+    assert [values[f"month:{key}:doer"] for key in ("issue", "cves", "guard")] == [
+        "Agent",
+        "Agent if needed",
+        "Deterministic",
+    ]
+    spending = cells(get("/spending")[1])
+    for key in ("pulls", "merged", "filed-by-factory", "issue-to-pull"):
+        assert values[f"results:{key}"] == spending[f"results:{key}"]
+    for key, lane in LANES.items():
+        if key != "other":
+            section = page.split(f"<h3>{lane.group}</h3>")[1].split("</section>")[0]
+            assert f'data-k="month:{key}:name"' in section
     assert "month:other:total" not in values
     assert 'class="run manual" data-k="month:cves:21"' in page
     assert 'class="run fail" data-k="month:bug:21"' in page

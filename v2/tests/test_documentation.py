@@ -143,7 +143,7 @@ def test_readme_leads_with_the_factory() -> None:
 
 def test_factory_lanes_are_on_the_readme_and_dashboard() -> None:
     """Every factory workflow is shown where people look for it."""
-    from dashboard.report import LANES
+    from dashboard.report import DOERS, GROUPS, LANES
 
     readme = (REPO_ROOT / "README.md").read_text()
     section = readme.split("\n## What runs without me\n", 1)[1].split("\n## ", 1)[0]
@@ -166,6 +166,16 @@ def test_factory_lanes_are_on_the_readme_and_dashboard() -> None:
         assert key == "other" or lane.steps, (
             f"Give LANES[{key!r}] in dashboard/report.py its steps for the "
             "automation's explainer diagram."
+        )
+        assert key == "other" or (lane.group in GROUPS and lane.doer in DOERS), (
+            f"Give LANES[{key!r}] in dashboard/report.py a group from GROUPS and a "
+            "doer from DOERS, or the front page leaves it out."
+        )
+        assert key == "other" or (lane.doer == "script") == (
+            "agent" not in dict(lane.steps)
+        ), (
+            f"LANES[{key!r}] in dashboard/report.py is a 'script' lane only if none "
+            "of its steps is an agent's: fix its doer or its steps."
         )
     for source in set(lanes) - {""}:
         assert (REPO_ROOT / source).exists(), (
