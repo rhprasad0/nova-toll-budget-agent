@@ -143,18 +143,16 @@ LANES = {
     ),
     "corpus": Lane(
         "Document research",
-        "Each week, an agent searches for new or changed public toll documents and writes them and their catalogs into the development data lake, then the silver audit runs.",
+        "Each month, an agent searches for public toll documents TollChat does not track yet and proposes them in a pull request.",
         ".github/workflows/factory-corpus.yml",
-        "Every Monday",
+        "First of every month",
         (
-            ("when", "Every Monday, or when Ryan runs it with a request"),
-            ("agent", "Searches Exa for documents published since the last run"),
-            ("check", "The writer checks each publisher, file type, size and hash"),
-            (
-                "bot",
-                "Writes new documents and catalogs to bronze and retires replaced ones",
-            ),
-            ("ship", "Starts the silver audit, which quarantines incomplete catalogs"),
+            ("when", "First of every month, or when Ryan runs it with a request"),
+            ("agent", "Searches Exa and publishers' sitemaps for untracked documents"),
+            ("check", "The dispatcher checks each URL against the allowed publishers"),
+            ("bot", "Opens a pull request that edits only v2/corpus/sources.json"),
+            ("human", "Ryan reviews and merges"),
+            ("ship", "The document refresh fetches what was added"),
         ),
     ),
     "refresh": Lane(
