@@ -4,7 +4,7 @@ permissions:
 
 on:
   schedule:
-    - cron: "0 6 2 * *"
+    - cron: "0 6 * * *"
   push:
     branches: [main]
     paths: ["v2/corpus/**"]
@@ -15,18 +15,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refresh:
+  due:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - name: Run on the second of the month, and daily while a refresh is broken
+        id: due
+        env:
+          EVENT: ${{ github.event_name }}
+          FACTORY_GITHUB_LOGIN: ${{ vars.FACTORY_GITHUB_LOGIN }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          due=true
+          if [[ "$EVENT" == schedule && "$(date -u +%d)" != 02 ]]; then
+            due="$(gh issue list --state open --author "app/${FACTORY_GITHUB_LOGIN%\[bot\]}" --limit 200 --json title --jq 'any(.title | startswith("[refresh] "))')"
+          fi
+          echo "due=$due" >>"$GITHUB_OUTPUT"
+
+  refresh:
+    needs: due
+    if: needs.due.outputs.due == 'true'
+    runs-on: ubuntu-latest
     environment: factory
-    timeout-minutes: 120
+    timeout-minutes: 240
     permissions:
       actions: write
       contents: read
       id-token: write
+      issues: write
+      pull-requests: read
+      checks: read
+      statuses: read
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
+      OWNER: ${{ github.repository_owner }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      FACTORY_APP_CLIENT_ID: ${{ vars.FACTORY_APP_CLIENT_ID }}
+      FACTORY_GITHUB_LOGIN: ${{ vars.FACTORY_GITHUB_LOGIN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,11 +79,69 @@ jobs:
           aws-region: us-east-1
           role-duration-seconds: 7200
       - name: Make the corpus match its sources
+        id: refresh
+        continue-on-error: true
         working-directory: v2
-        run: >-
-          uv run --locked python -m corpus.refresh
-          --bucket nova-toll-corpus-903859731897
-          --summary "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          uv run --locked python -m corpus.refresh \
+            --bucket nova-toll-corpus-903859731897 \
+            --outcome "$RUNNER_TEMP/outcome.json" \
+            --summary "$GITHUB_STEP_SUMMARY" 2>&1 | tee "$RUNNER_TEMP/refresh.log"
       - name: Audit what was written
         if: always()
         run: gh workflow run factory-corpus-silver.yml --ref main
+      - name: Read the lock from the state branch
+        run: |
+          git fetch --quiet --depth=1 origin factory-state
+          git show FETCH_HEAD:claude-lock.json >factory/claude-lock.json
+      - name: Open, assess or close the issue
+        id: heal
+        env:
+          FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+        run: >-
+          uv run --locked --script factory/dispatch.py --repo "$GH_REPO" corpus-heal
+          --outcome "$RUNNER_TEMP/outcome.json" --log "$RUNNER_TEMP/refresh.log"
+          --proposal "$RUNNER_TEMP/proposal.json" --run-url "$RUN_URL"
+      - name: Start the build
+        if: steps.heal.outputs.filed != ''
+        env:
+          FILED: ${{ steps.heal.outputs.filed }}
+        run: |
+          gh issue edit "$FILED" --add-label factory
+          gh workflow run factory-dispatch.yml --ref main -f issue="$FILED"
+      - name: Assume the refresh identity again
+        if: steps.heal.outputs.proposed == 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::903859731897:role/nova-toll-corpus-refresh
+          aws-region: us-east-1
+      - name: Compare moved pages with the stored copies
+        id: moved
+        if: steps.heal.outputs.proposed == 'true'
+        working-directory: v2
+        run: >-
+          uv run --locked python -m corpus.refresh
+          --bucket nova-toll-corpus-903859731897 --moved "$RUNNER_TEMP/proposal.json"
+      - name: Propose the sources
+        if: steps.heal.outputs.proposed == 'true'
+        env:
+          FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          ISSUE: ${{ steps.heal.outputs.issue }}
+          MOVED: ${{ steps.moved.outputs.moved }}
+        run: >-
+          uv run --locked --script factory/dispatch.py --repo "$GH_REPO" --issue "$ISSUE"
+          corpus-sources --proposal "$RUNNER_TEMP/proposal.json" --moved "$MOVED"
+      - name: Report a failed run
+        if: (failure() || cancelled()) && steps.heal.outputs.reported != 'true'
+        env:
+          ISSUE: ${{ steps.heal.outputs.issue }}
+        run: |
+          body="@$OWNER the corpus refresh could not heal itself and needs you; see the [workflow run]($RUN_URL)."
+          title="[corpus] The refresh could not report its outcome"
+          ISSUE="${ISSUE:-$(gh issue list --state open --limit 200 --json number,title | jq -r --arg title "$title" '[.[] | select(.title == $title)][0].number // ""')}"
+          if [[ -n "$ISSUE" ]]; then
+            gh issue comment "$ISSUE" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

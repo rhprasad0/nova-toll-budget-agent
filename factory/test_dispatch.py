@@ -284,6 +284,7 @@ class FakeGitHub:
         self.created: list[tuple[str, str, str]] = []
         self.merged: list[tuple[int, str, str]] = []
         self.merge_error: str | None = None
+        self.closed: list[tuple[int, str]] = []
         self.sources = sources_file({SCC_OLD: {}, VDOT_FAQ: {}})
         self.proposed: list[tuple[str, str, str, str]] = []
 
@@ -357,6 +358,9 @@ class FakeGitHub:
         if self.merge_error:
             raise subprocess.CalledProcessError(1, "gh", stderr=self.merge_error)
         self.merged.append((pr, head, token))
+
+    def close_issue(self, number: int, comment: str, token: str) -> None:
+        self.closed.append((number, comment))
 
     def propose_file(
         self,
@@ -1110,7 +1114,7 @@ def remediate(client: FakeClient, github: FakeGitHub) -> int | None:
         lock=TRIAGE_LOCK,
         repo=REPO,
         issue=799,
-        evidence='{"alarm_state": "ALARM"}',
+        kickoff=dispatch.remediate_kickoff(REPO, 799, '{"alarm_state": "ALARM"}'),
         factory_login=BOT,
         budget_cents=500,
         minutes=40,
@@ -1355,6 +1359,170 @@ def test_proposing_a_file_commits_the_edit_to_a_new_branch_from_main(
         ),
         (("pr", "create"), {"body": "Body"}),
     ]
+
+
+BROKEN: dict[str, Any] = {
+    "tracked": 2,
+    "broken": [{"url": SCC_OLD, "error": "HTTP Error 404", "stored_copy_from": "x"}],
+}
+MOVE = {"add": SCC_NEW, "replaces": [SCC_OLD], "reason": "It moved."}
+
+
+def corpus_heal(
+    client: FakeClient,
+    github: FakeGitHub,
+    tmp_path: Path,
+    outcome: dict[str, Any] | None = BROKEN,
+) -> int | None:
+    return dispatch.run_corpus_heal(
+        client=client,
+        github=github,
+        tokens=FakeTokens(),
+        lock=TRIAGE_LOCK,
+        repo=REPO,
+        outcome=outcome,
+        log="Traceback\nKeyError: 'ETag'",
+        proposal=tmp_path / "proposal.json",
+        run_url="https://run",
+        factory_login=BOT,
+        budget_cents=500,
+        minutes=40,
+        clock=FakeClock(),  # type: ignore[arg-type]
+        now=datetime(2027, 1, 9, 7, tzinfo=UTC),
+    )
+
+
+@pytest.fixture
+def tracked_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "v2/corpus").mkdir(parents=True)
+    (tmp_path / dispatch.SOURCES).write_text(sources_file({SCC_OLD: {}, VDOT_FAQ: {}}))
+    (tmp_path / "factory").mkdir()
+    (tmp_path / "factory/rubrics").symlink_to(dispatch.FACTORY / "rubrics")
+    monkeypatch.setattr(dispatch, "FACTORY", tmp_path / "factory")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "outputs"))
+
+
+@pytest.mark.usefixtures("tracked_sources")
+@pytest.mark.parametrize(
+    ("verdict", "numbers", "tagged"),
+    [
+        ("TRANSIENT", (), False),
+        ("SOURCES", (), False),
+        ("CODE", (42,), False),
+        ("HUMAN", (), True),
+    ],
+)
+def test_a_broken_refresh_opens_one_issue_and_is_assessed_there(
+    tmp_path: Path, verdict: str, numbers: tuple[int, ...], tagged: bool
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = changes_report([MOVE], f"{verdict}\n\nIt moved.")
+    github.authored = [filed(30), filed(30, 900, *numbers)]
+
+    assert corpus_heal(client, github, tmp_path) == (numbers[0] if numbers else None)
+
+    ((title, body, _),) = github.created
+    assert title == dispatch.REFRESH_TITLE and "HTTP Error 404" in body
+    (created,) = client.created
+    assert (created["agent"], created["environment_id"]) == (
+        "toll_corpusremediate",
+        "toll_read",
+    )
+    assert created["metadata"]["issue"] == "900"
+    ((number, comment, _),) = github.posted
+    assert number == 900 and (f"@{OWNER}" in comment) is tagged
+    outputs = (tmp_path / "outputs").read_text()
+    assert "issue=900\n" in outputs
+    assert ("filed=42\n" in outputs) is bool(numbers)
+    assert ("proposed=true\n" in outputs) is (verdict == "SOURCES")
+    if verdict == "SOURCES":
+        proposal = json.loads((tmp_path / "proposal.json").read_text())
+        assert (proposal["changes"], proposal["session"]) == ([MOVE], "sesn_1")
+
+
+@pytest.mark.usefixtures("tracked_sources")
+@pytest.mark.parametrize(
+    "changes",
+    [[], [{"add": "https://example.org/x", "replaces": [SCC_OLD], "reason": "x"}]],
+)
+def test_an_unusable_list_of_sources_is_not_proposed(
+    tmp_path: Path, changes: list[dict[str, Any]]
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = changes_report(changes, "SOURCES\n\nIt moved.")
+    with pytest.raises(SystemExit):
+        corpus_heal(client, github, tmp_path)
+    assert "proposed" not in (tmp_path / "outputs").read_text()
+    ((_, comment, _),) = github.posted
+    assert comment.startswith(f"@{OWNER} ")
+
+
+def test_a_crashed_refresh_is_assessed_from_its_log(tmp_path: Path) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = "HUMAN\n\nAWS refused the role."
+    corpus_heal(client, github, tmp_path, None)
+    (created,) = client.created
+    assert "KeyError: 'ETag'" in created["initial_events"][0]["description"]
+
+
+@pytest.mark.parametrize(
+    ("opened", "tagged"), [("2027-01-07", False), ("2027-01-02", True)]
+)
+def test_an_open_refresh_issue_is_not_assessed_again_and_tags_ryan_weekly(
+    tmp_path: Path, opened: str, tagged: bool
+) -> None:
+    client, github = FakeClient([]), FakeGitHub()
+    found = {"number": 900, "title": dispatch.REFRESH_TITLE}
+    github.open_issues = [{**found, "createdAt": f"{opened}T09:30:00Z"}]
+    assert corpus_heal(client, github, tmp_path) is None
+    assert client.created == [] and github.created == []
+    assert [f"@{OWNER}" in body for _, body, _ in github.posted] == [True] * tagged
+
+
+def test_a_healthy_refresh_closes_the_open_issue_and_is_otherwise_silent(
+    tmp_path: Path,
+) -> None:
+    client, github = FakeClient([]), FakeGitHub()
+    healthy: dict[str, Any] = {"tracked": 2, "broken": []}
+    assert corpus_heal(client, github, tmp_path, healthy) is None
+    assert github.closed == []
+    found = {"number": 900, "title": dispatch.REFRESH_TITLE}
+    github.open_issues = [{**found, "createdAt": "2027-01-02T06:30:00Z"}]
+    assert corpus_heal(client, github, tmp_path, healthy) is None
+    ((number, _),) = github.closed
+    assert number == 900
+    assert client.created == [] and github.created == [] and github.posted == []
+
+
+@pytest.mark.parametrize(
+    ("moved", "checks", "merge_error", "merged"),
+    [
+        (True, PASSING, None, True),
+        (False, PASSING, None, False),
+        (True, failing("v2-loader"), None, False),
+        (True, PASSING, "not mergeable", False),
+    ],
+)
+def test_the_factory_merges_only_a_list_that_just_moves_pages_once_ci_passes(
+    moved: bool, checks: list[dict[str, str]], merge_error: str | None, merged: bool
+) -> None:
+    github = FakeGitHub(checks=[checks])
+    github.merge_error = merge_error
+    dispatch.run_corpus_sources(
+        github=github,
+        tokens=FakeTokens(),
+        repo=REPO,
+        issue=900,
+        proposal={"session": "sesn_1", "changes": [MOVE], "report": "SOURCES"},
+        moved=moved,
+        minutes=45,
+        clock=FakeClock(),  # type: ignore[arg-type]
+    )
+    ((_, text, _, _),) = github.proposed
+    assert text == sources_file({SCC_NEW: {"supersedes": [SCC_OLD]}, VDOT_FAQ: {}})
+    assert github.merged == ([(pr()["number"], HEAD, "ghs_app")] if merged else [])
+    ((number, comment, _),) = github.posted
+    assert number == 900 and (f"@{OWNER}" in comment) is not merged
 
 
 def rate_check(

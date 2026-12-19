@@ -72,6 +72,14 @@ locals {
       web         = false
       github      = local.github_issue_tools.filer
     }
+    corpus-remediate = {
+      name        = "tollchat-corpus-remediate"
+      description = "Assesses one broken corpus refresh, finds where a moved document went, and files a GitHub issue when a code change would fix it."
+      prompt      = "corpus-remediate"
+      effort      = "high"
+      web         = true
+      github      = local.github_issue_tools.filer
+    }
     rate-check-dtr = {
       name        = "tollchat-rate-check-dtr"
       description = "Checks the Dulles Toll Road's published toll rates against TollChat's and files a GitHub issue when one changed."
