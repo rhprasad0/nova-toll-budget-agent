@@ -5,7 +5,7 @@ permissions:
 
 on:
   schedule:
-    - cron: "0 12 * * 1"
+    - cron: "0 12 1 * *"
   workflow_dispatch:
     inputs:
       request:
@@ -24,10 +24,11 @@ jobs:
     environment: factory
     timeout-minutes: 120
     permissions:
-      actions: write
+      actions: read
       contents: read
       id-token: write
       issues: read
+      pull-requests: read
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
@@ -55,7 +56,7 @@ jobs:
         run: |
           git fetch --quiet --depth=1 origin factory-state
           git show FETCH_HEAD:claude-lock.json >factory/claude-lock.json
-      - name: Research and write documents
+      - name: Research documents and propose sources
         env:
           FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           REQUEST: ${{ inputs.request }}
@@ -63,6 +64,3 @@ jobs:
         run: |
           printf '%s' "$REQUEST" >"$RUNNER_TEMP/request.txt"
           uv run --locked --script factory/dispatch.py --repo "$GH_REPO" corpus-research --since "$SINCE" --request "$RUNNER_TEMP/request.txt"
-      - name: Audit what was written
-        if: always()
-        run: gh workflow run factory-corpus-silver.yml --ref main

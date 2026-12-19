@@ -114,7 +114,7 @@ locals {
     }
     corpus-research = {
       name        = "tollchat-corpus-research"
-      description = "Each week, searches for new or changed public toll documents and writes them with their catalogs into the development corpus, retiring the ones they replace."
+      description = "Each month, searches for public toll documents the corpus does not track yet and lists the URLs to add or drop, writing nothing."
       prompt      = "corpus-research"
       effort      = "high"
       web         = false
