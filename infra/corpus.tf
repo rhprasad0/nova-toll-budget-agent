@@ -589,10 +589,10 @@ resource "aws_s3_bucket_replication_configuration" "corpus" {
   }
 }
 
-data "aws_iam_policy_document" "corpus_silver_assume" {
-  count = local.corpus_dev_count
+data "aws_iam_policy_document" "corpus_workflow_assume" {
+  for_each = toset(local.corpus_dev_count == 1 ? ["silver", "refresh"] : [])
   statement {
-    sid     = "GitHubCorpusSilverWorkflow"
+    sid     = "GitHubCorpus${title(each.key)}Workflow"
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
@@ -611,7 +611,7 @@ data "aws_iam_policy_document" "corpus_silver_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:job_workflow_ref"
-      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus-silver.yml@refs/heads/main"]
+      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus-${each.key}.yml@refs/heads/main"]
     }
   }
 }
@@ -619,7 +619,7 @@ data "aws_iam_policy_document" "corpus_silver_assume" {
 resource "aws_iam_role" "corpus_silver" {
   count                = local.corpus_dev_count
   name                 = "nova-toll-corpus-silver"
-  assume_role_policy   = data.aws_iam_policy_document.corpus_silver_assume[0].json
+  assume_role_policy   = data.aws_iam_policy_document.corpus_workflow_assume["silver"].json
   max_session_duration = 3600
 }
 
@@ -748,5 +748,19 @@ resource "aws_iam_role_policy" "corpus_agent" {
   count  = local.corpus_dev_count
   name   = "write-corpus-documents"
   role   = aws_iam_role.corpus_agent[0].id
+  policy = data.aws_iam_policy_document.corpus_agent[0].json
+}
+
+resource "aws_iam_role" "corpus_refresh" {
+  count                = local.corpus_dev_count
+  name                 = "nova-toll-corpus-refresh"
+  assume_role_policy   = data.aws_iam_policy_document.corpus_workflow_assume["refresh"].json
+  max_session_duration = 7200
+}
+
+resource "aws_iam_role_policy" "corpus_refresh" {
+  count  = local.corpus_dev_count
+  name   = "write-corpus-documents"
+  role   = aws_iam_role.corpus_refresh[0].id
   policy = data.aws_iam_policy_document.corpus_agent[0].json
 }
