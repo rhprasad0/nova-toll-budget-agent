@@ -13,6 +13,7 @@ read_token="$owner_home/.config/factory/github-read-token"
 phoenix="$owner_home/.config/factory/phoenix.env"
 models="$owner_home/.config/factory/models.env"
 factory_env="$owner_home/.config/factory/factory.env"
+toolchain="$(sed -n '1s/^FROM //p' "$here/Dockerfile")"
 declare -A ports=([factory-read]=18080 [factory-write]=18081 [factory-corpus]=18082)
 
 if [[ ! -s "$read_token" ]]; then
@@ -199,7 +200,7 @@ for user in "${!ports[@]}"; do
   as_user "$user" systemctl --user daemon-reload
   as_user "$user" systemctl --user restart docker.service
   as_user "$user" docker pull --quiet postgis/postgis:17-3.5 >/dev/null
-  as_user "$user" docker pull --quiet "$(sed -n '1s/^FROM //p' "$here/Dockerfile")" >/dev/null
+  as_user "$user" docker pull --quiet "$toolchain" >/dev/null
   build="$(mktemp -d)"
   cp "$here/Dockerfile" "$build/"
   install -m 644 /etc/factory-sandbox/mitm-ca.pem "$build/mitmproxy-ca-cert.pem"
@@ -207,6 +208,9 @@ for user in "${!ports[@]}"; do
   as_user "$user" docker build --quiet --tag factory-sandbox:latest \
     --build-context "certs=$build" "$build" >/dev/null
   rm -rf "$build"
+  as_user "$user" docker images --digests --format '{{.Repository}}@{{.Digest}}' "${toolchain%@*}" |
+    grep -vxF "$toolchain" |
+    as_user "$user" xargs --no-run-if-empty docker image rm >/dev/null || true
   systemctl daemon-reload
   systemctl enable --now "factory-sessions-clean@$user.timer"
 done
