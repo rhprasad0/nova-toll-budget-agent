@@ -1,0 +1,53 @@
+name: factory-corpus-refresh
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: "0 6 2 * *"
+  push:
+    branches: [main]
+    paths: ["v2/corpus/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: factory-corpus-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: factory
+    timeout-minutes: 120
+    permissions:
+      actions: write
+      contents: read
+      id-token: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.5"
+          checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
+          python-version: "3.13"
+      - name: Assume the refresh identity
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::903859731897:role/nova-toll-corpus-refresh
+          aws-region: us-east-1
+          role-duration-seconds: 7200
+      - name: Make the corpus match its sources
+        working-directory: v2
+        run: >-
+          uv run --locked python -m corpus.refresh
+          --bucket nova-toll-corpus-903859731897
+          --summary "$GITHUB_STEP_SUMMARY"
+      - name: Audit what was written
+        if: always()
+        run: gh workflow run factory-corpus-silver.yml --ref main

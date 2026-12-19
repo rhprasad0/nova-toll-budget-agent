@@ -157,9 +157,22 @@ LANES = {
             ("ship", "Starts the silver audit, which quarantines incomplete catalogs"),
         ),
     ),
+    "refresh": Lane(
+        "Document refresh",
+        "Each month, fetches every tracked document again and writes new versions of the ones that changed into the development data lake, then the silver audit runs.",
+        ".github/workflows/factory-corpus-refresh.yml",
+        "Second of every month",
+        (
+            ("when", "Second of every month, or when the list of sources changes"),
+            ("bot", "Fetches every URL in v2/corpus/sources.json"),
+            ("check", "Compares each PDF's bytes and each page's visible text"),
+            ("bot", "Writes changed and new documents, and retires unlisted ones"),
+            ("ship", "Starts the silver audit, which hands their catalogs to an agent"),
+        ),
+    ),
     "silver": Lane(
         "Silver audit",
-        "Each day, audits every current bronze document: complete catalogs go to silver.documents and the rest to silver.quarantine, and the commuter documents are promoted to gold.documents.",
+        "Each day, audits every current bronze document: complete catalogs go to silver.documents and the rest to silver.quarantine, and the current commuter documents are promoted to gold.documents.",
         ".github/workflows/factory-corpus-silver.yml",
         "Every day",
         (
@@ -170,7 +183,7 @@ LANES = {
             ("bot", "Publishes both tables"),
             (
                 "ship",
-                "Promotes commuter documents to gold.documents, replicated to production",
+                "Promotes current commuter documents to gold.documents, replicated to production",
             ),
         ),
     ),

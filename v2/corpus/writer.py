@@ -195,6 +195,20 @@ def put_document(
     result.object = "written"
 
 
+def put_catalog(
+    s3: S3, bucket: str, target: dict[str, str], catalog: dict[str, Any]
+) -> None:
+    s3.put_object_annotation(
+        Bucket=bucket,
+        Key=target["key"],
+        AnnotationName=ANNOTATION,
+        AnnotationPayload=json.dumps(
+            catalog, ensure_ascii=False, sort_keys=True
+        ).encode(),
+        ObjectIfMatch=target["etag"],
+    )
+
+
 def write_objects(
     s3: S3 | None,
     bucket: str,
@@ -291,15 +305,7 @@ def write_catalogs(
             catalog = desired_catalog(proposal, current, publishers, known)
             if catalog == current:
                 continue
-            s3.put_object_annotation(
-                Bucket=bucket,
-                Key=target["key"],
-                AnnotationName=ANNOTATION,
-                AnnotationPayload=json.dumps(
-                    catalog, ensure_ascii=False, sort_keys=True
-                ).encode(),
-                ObjectIfMatch=target["etag"],
-            )
+            put_catalog(s3, bucket, target, catalog)
             result.catalog = "written"
         except (Refused, jsonschema.ValidationError, ClientError) as error:
             result.catalog = "failed"
