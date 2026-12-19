@@ -1,3 +1,5 @@
+import base64
+import json
 import re
 import subprocess
 from collections.abc import Callable
@@ -241,6 +243,20 @@ class FakeClient:
         self.deleted_credentials.append(credential_id)
 
 
+SCC_OLD = "https://www.scc.virginia.gov/old.pdf"
+SCC_NEW = "https://www.scc.virginia.gov/new.pdf"
+VDOT_FAQ = "https://www.vdot.virginia.gov/faq"
+
+
+def sources_file(entries: dict[str, dict[str, list[str]]]) -> str:
+    lines = (f"  {json.dumps(u)}: {json.dumps(entries[u])}" for u in sorted(entries))
+    return "{\n" + ",\n".join(lines) + "\n}\n"
+
+
+def changes_report(changes: object, lead: str = "Searched.") -> str:
+    return f"{lead}\n\n```json\n{json.dumps(changes, indent=2)}\n```"
+
+
 class FakeGitHub:
     def __init__(
         self,
@@ -268,6 +284,8 @@ class FakeGitHub:
         self.created: list[tuple[str, str, str]] = []
         self.merged: list[tuple[int, str, str]] = []
         self.merge_error: str | None = None
+        self.sources = sources_file({SCC_OLD: {}, VDOT_FAQ: {}})
+        self.proposed: list[tuple[str, str, str, str]] = []
 
     def issue(self, number: int) -> dict[str, Any]:
         return self.issue_data
@@ -339,6 +357,19 @@ class FakeGitHub:
         if self.merge_error:
             raise subprocess.CalledProcessError(1, "gh", stderr=self.merge_error)
         self.merged.append((pr, head, token))
+
+    def propose_file(
+        self,
+        branch: str,
+        path: str,
+        edit: Callable[[str], str],
+        title: str,
+        body: str,
+        token: str,
+    ) -> dict[str, Any]:
+        assert path == dispatch.SOURCES and token == "ghs_app"
+        self.proposed.append((branch, edit(self.sources), title, body))
+        return pr()
 
 
 class FakeTokens:
@@ -1191,26 +1222,31 @@ def test_corpus_quarantine_runs_in_the_corpus_sandbox_with_the_documents_as_evid
     assert client.archived == ["sesn_1"]
 
 
-@pytest.mark.parametrize("request_text", ["", "Add the SCC order in PUR-2025-00191."])
-def test_corpus_research_searches_since_the_last_run_and_adds_ryans_request(
-    request_text: str,
-) -> None:
-    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
-    github.authored = [filed(30), filed(30)]
-    dispatch.run_filer(
+def corpus_research(
+    client: FakeClient, github: FakeGitHub, request: str = ""
+) -> dict[str, Any] | None:
+    return dispatch.run_corpus_research(
         client=client,
         github=github,
         tokens=FakeTokens(),
         lock=TRIAGE_LOCK,
         repo=REPO,
-        role="corpus_research",
-        kickoff=dispatch.corpus_research_kickoff("2026-12-13", request_text),
+        since="2026-12-13",
+        request=request,
         factory_login=BOT,
         budget_cents=500,
         minutes=90,
         clock=FakeClock(),  # type: ignore[arg-type]
-        environment="corpus",
     )
+
+
+@pytest.mark.parametrize("request_text", ["", "Add the SCC order in PUR-2025-00191."])
+def test_corpus_research_searches_since_the_last_run_and_adds_ryans_request(
+    request_text: str,
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = changes_report([])
+    assert corpus_research(client, github, request_text) is None
     (created,) = client.created
     assert (created["agent"], created["environment_id"]) == (
         "toll_corpusresearch",
@@ -1222,6 +1258,114 @@ def test_corpus_research_searches_since_the_last_run_and_adds_ryans_request(
     assert "since 2026-12-13" in kickoff["description"]
     assert ("asked for the following" in kickoff["description"]) == bool(request_text)
     assert request_text in kickoff["description"]
+    assert github.proposed == [] and client.archived == ["sesn_1"]
+
+
+def test_corpus_research_opens_a_pull_request_that_edits_only_the_sources() -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = changes_report(
+        [
+            {
+                "add": SCC_NEW,
+                "replaces": [SCC_OLD],
+                "reason": "Closes #12, fixes https://github.com/o/r/issues/3, GH-4 @x.",
+            },
+            {"remove": VDOT_FAQ, "reason": "Not about tolls."},
+        ]
+    )
+    assert corpus_research(client, github) == pr()
+    ((branch, text, title, body),) = github.proposed
+    assert branch == "factory/sources-sesn_1"
+    assert text == sources_file({SCC_NEW: {"supersedes": [SCC_OLD]}})
+    assert title == "Track 1 more toll documents and drop 2"
+    assert f"- Drop {VDOT_FAQ}: Not about tolls." in body
+    assert f"  - It replaces {SCC_OLD}" in body
+    assert not dispatch.CLOSING.search(body)
+    assert not re.search(r"@\w|github\.com/o|GH-", body)
+    assert github.merged == [] and github.created == []
+
+
+@pytest.mark.parametrize(
+    ("message", "error"),
+    [
+        ("Nothing to list.", "no JSON list"),
+        (changes_report({"add": SCC_NEW}), "not a list"),
+        (changes_report([{"add": SCC_NEW}]), "with a reason"),
+        (changes_report([{"add": 3, "reason": "x"}]), "not text"),
+        (
+            changes_report([{"add": "https://example.org/x", "reason": "x"}]),
+            "allowlist",
+        ),
+        (changes_report([{"add": VDOT_FAQ, "reason": "x"}]), "already tracked"),
+        (
+            changes_report([{"add": SCC_OLD, "replaces": [SCC_OLD], "reason": "x"}]),
+            "already tracked",
+        ),
+        (changes_report([{"add": f"{SCC_NEW}\n\n@x", "reason": "x"}]), "allowlist"),
+        (changes_report([{"add": f"{SCC_NEW}\u2013", "reason": "x"}]), "allowlist"),
+        (changes_report([{"remove": SCC_NEW, "reason": "x"}]), "not tracked"),
+    ],
+)
+def test_corpus_research_with_a_bad_list_opens_nothing(
+    message: str, error: str
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = message
+    with pytest.raises(ValueError, match=error):
+        corpus_research(client, github)
+    assert github.proposed == []
+
+
+def test_editing_the_tracked_sources_keeps_the_files_format() -> None:
+    text = (dispatch.FACTORY.parent / dispatch.SOURCES).read_text()
+    assert dispatch.edit_sources(text, []) == text
+
+
+def test_proposing_a_file_commits_the_edit_to_a_new_branch_from_main(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[tuple[str, ...], dict[str, Any]]] = []
+
+    def gh(
+        self: dispatch.GhCli, *args: str, token: str | None = None, stdin: str = "{}"
+    ) -> str:
+        if "branches/main" in args[1]:
+            return f"{HEAD}\n"
+        if args[:1] == ("api",) and "?ref=" in args[1]:
+            assert args[1].endswith(f"/contents/a.json?ref={HEAD}")
+            return json.dumps(
+                {"sha": "blob1", "content": base64.b64encode(b"old").decode()}
+            )
+        if args[:2] == ("pr", "view"):
+            return json.dumps({"number": 7})
+        assert token == "ghs_app"
+        if args[0] == "api":
+            calls.append((args[2:4], json.loads(stdin)))
+        else:
+            calls.append((args[:2], {"body": stdin}))
+        return ""
+
+    monkeypatch.setattr(dispatch.GhCli, "gh", gh)
+    opened = dispatch.GhCli(REPO).propose_file(
+        "factory/x", "a.json", lambda text: f"{text} new", "Title", "Body", "ghs_app"
+    )
+    assert opened == {"number": 7}
+    assert calls == [
+        (
+            ("POST", f"repos/{REPO}/git/refs"),
+            {"ref": "refs/heads/factory/x", "sha": HEAD},
+        ),
+        (
+            ("PUT", f"repos/{REPO}/contents/a.json"),
+            {
+                "message": "Title",
+                "content": base64.b64encode(b"old new").decode(),
+                "sha": "blob1",
+                "branch": "factory/x",
+            },
+        ),
+        (("pr", "create"), {"body": "Body"}),
+    ]
 
 
 def rate_check(
