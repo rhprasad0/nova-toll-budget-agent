@@ -148,7 +148,7 @@ LANES = {
         "First of every month",
         (
             ("when", "First of every month, or when Ryan runs it with a request"),
-            ("agent", "Searches Exa and publishers' sitemaps for untracked documents"),
+            ("agent", "Searches Exa, sitemaps and agency meeting pages"),
             ("check", "The dispatcher checks each URL against the allowed publishers"),
             ("bot", "Opens a pull request that edits only v2/corpus/sources.json"),
             ("human", "Ryan reviews and merges"),
