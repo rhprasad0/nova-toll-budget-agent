@@ -6,8 +6,8 @@ unaudited run. The audit copies stand in for an Iceberg branch, which S3 Tables
 replication does not support.
 A document passes when its catalog meets the full schema and its provenance
 agrees with the object; otherwise it is quarantined with its problems.
-gold.documents is then rebuilt from the published silver.documents rows that a
-commuter would ask about, recording the silver snapshot it came from.
+gold.documents is then rebuilt from the published silver.documents rows that
+in_gold accepts, recording the silver snapshot it came from.
 
 --outcome writes the documents quarantined since the last acknowledged hand-off
 (--acknowledge records it once the workflow has handed them off): those
@@ -133,6 +133,10 @@ def staged_keys(table: Table) -> list[tuple[str, str]]:
     ]
 
 
+def in_gold(row: dict[str, Any]) -> bool:
+    return row.get("commuter") is True and row.get("status") != "superseded"
+
+
 def promote(catalog: Catalog, silver: Table, passed: list[dict[str, Any]]) -> str:
     published = silver.current_snapshot()
     assert published is not None
@@ -140,12 +144,12 @@ def promote(catalog: Catalog, silver: Table, passed: list[dict[str, Any]]) -> st
     rows = [
         {**row, "silver_snapshot_id": published.snapshot_id}
         for row in passed
-        if row.get("commuter") is True
+        if in_gold(row)
     ]
     gold.overwrite(pa.Table.from_pylist(rows, schema=gold.schema().as_arrow()))
     snapshot = gold.current_snapshot()
     return (
-        f"Promoted {len(rows)} commuter documents to {GOLD}, snapshot "
+        f"Promoted {len(rows)} current commuter documents to {GOLD}, snapshot "
         f"{snapshot and snapshot.snapshot_id}, from silver snapshot "
         f"{published.snapshot_id}."
     )
