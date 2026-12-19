@@ -788,6 +788,8 @@ def test_automation_pages_show_each_day_and_explain_each_lane(
         "Agent if needed",
         "Deterministic",
     ]
+    for number in (1002, 1010):
+        assert f"/issues/{number}" in page
     spending = cells(get("/spending")[1])
     for key in ("pulls", "merged", "filed-by-factory", "issue-to-pull"):
         assert values[f"results:{key}"] == spending[f"results:{key}"]

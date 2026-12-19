@@ -141,6 +141,7 @@ table.month small{display:block;color:var(--ink-2);font-size:.8rem}
 .band nav.pages{margin:0 -12px}
 .band h1{margin:20px 0 12px;font-size:clamp(2.1rem,5vw,3.25rem);line-height:1.05}
 .band .lede{max-width:42rem;margin:0 0 26px;color:var(--ink);font-size:1.12rem}
+.band .lede a{color:var(--agent-ink)}
 .band b{font-size:.95rem}
 .beam{height:20px;margin-top:8px;background:var(--steel);border-bottom:4px solid rgba(0,0,0,.22)}
 .signs{display:flex;flex-wrap:wrap;gap:0 16px;padding-top:0}
@@ -167,7 +168,7 @@ table.month small{display:block;color:var(--ink-2);font-size:.8rem}
 .broken{color:var(--bad)}.moved{color:var(--ok-ink)}.dropped{color:var(--ink-2);stroke-dasharray:2 3}
 .step{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;font-size:1.12rem;font-weight:600;line-height:1.25}
 .step b{display:block;color:var(--ink-2);font-size:.88rem}
-.disc{flex:none;display:flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:50%;background:var(--script);color:#fff;animation:beat 4s 3 both}
+.disc{flex:none;display:flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:50%;background:var(--script);color:#fff;animation:beat 4s both}
 .disc.agent{background:var(--agent);animation-delay:.8s}.disc.human{background:var(--human)}
 .step:nth-of-type(4) .disc{animation-delay:1.6s}
 .next{flex:none;margin-top:22px;color:var(--steel)}
@@ -175,7 +176,7 @@ table.month small{display:block;color:var(--ink-2);font-size:.8rem}
 .receipt span{color:var(--ink)}
 @keyframes beat{0%,18%,100%{transform:none}8%{transform:scale(1.14)}}
 @keyframes drive{from{transform:translateX(-70vw)}}
-@media (max-width:820px){.heal{flex-direction:column;align-items:stretch}.end{flex:none}.step{flex-direction:row;text-align:left}.next{margin:0 0 0 22px;transform:rotate(90deg)}}
+@media (max-width:820px){table.month th:first-child,table.month td:first-child{position:static}.heal{flex-direction:column;align-items:stretch}.end{flex:none}.step{flex-direction:row;text-align:left}.next{margin:0 0 0 22px;transform:rotate(90deg)}}
 @media (prefers-reduced-motion:reduce){.disc,.truck{animation:none}}
 .big{font-size:1.25rem;color:var(--ink-2);max-width:46rem;margin:6px 0 0}
 .chip{display:inline-block;margin-top:12px;padding:4px 10px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--ring);font-size:.85rem}
@@ -850,7 +851,7 @@ def _document(title: str, body: str, band: str = "") -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{escape(title)}</title>{FONT}<style>{STYLE}</style></head>"
+        f"<title>{escape(title)}</title>{FONT if band else ''}<style>{STYLE}</style></head>"
         f"<body>{band}<main{' class="front"' if band else ''}>{body}</main>"
         f"<div id='tip' role='tooltip'></div><script>{SCRIPT}</script></body></html>"
     )
@@ -1037,11 +1038,11 @@ HEALING = (
         (_feeds(), "4 polls lost", "The live feed keeps no history"),
         (
             ("script", "Alarm files an issue"),
-            ("agent", "Finds the cause"),
+            ("agent", "Assesses the outage"),
             ("script", "Refills the gap from VDOT's archive"),
         ),
         (_feeds(), "No gap left", "Every file checked, issue closed"),
-        "Drill on December 18: healed within 33 minutes, with nobody touching it.",
+        "Drill on December 18, 2026: healed within 33 minutes, with nobody touching it.",
         1002,
         "If our own code is at fault, the factory builds a fix and Ryan merges it.",
     )
@@ -1062,7 +1063,7 @@ HEALING = (
             "All pages refresh",
             "One moved, one dropped",
         ),
-        "Real outage on December 19: healed in 72 minutes, with one merge from Ryan.",
+        "Real outage on December 19, 2026: healed in 72 minutes, with one merge from Ryan.",
         1010,
         "A page that only changed address merges without him.",
     )
