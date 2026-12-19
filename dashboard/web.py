@@ -19,8 +19,7 @@ def respond(
 ) -> Response:
     if path == "/healthz":
         return 200, "ok\n", "text/plain"
-    today = now.astimezone(UTC).date()
-    latest = today.replace(day=1)
+    latest = now.astimezone(UTC).date().replace(day=1)
     page: Callable[[psycopg.Connection], str]
     if path == "/spending":
         range_key = parse_qs(query).get("range", ["30d"])[0]
@@ -31,7 +30,7 @@ def respond(
         first = date(int(match[1]), int(match[2]), 1) if match else latest
         if not report.SINCE <= first <= latest:
             return 404, "no such month\n", "text/plain"
-        page = partial(_month, first=first, today=today)
+        page = partial(_month, first=first, now=now)
     elif (key := path.removeprefix("/automations/")) in report.LANES and key != "other":
         page = partial(_lane, key=key, now=now)
     else:
@@ -55,8 +54,13 @@ def _overview(connection: psycopg.Connection, range_key: str, now: datetime) -> 
     return render.render(report.build(connection, range_key, now))
 
 
-def _month(connection: psycopg.Connection, first: date, today: date) -> str:
-    return render.render_month(report.month(connection, first), report.SINCE, today)
+def _month(connection: psycopg.Connection, first: date, now: datetime) -> str:
+    return render.render_month(
+        report.month(connection, first),
+        report.build(connection, "30d", now).results,
+        report.SINCE,
+        now.astimezone(UTC).date(),
+    )
 
 
 def _lane(connection: psycopg.Connection, key: str, now: datetime) -> str:

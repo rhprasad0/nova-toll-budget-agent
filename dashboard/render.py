@@ -7,7 +7,9 @@ from html import escape
 
 from dashboard.agents import OTHER, SLOTS
 from dashboard.report import (
+    DOERS,
     GITHUB_REPOSITORY,
+    GROUPS,
     RANGES,
     STEP_KINDS,
     ZERO,
@@ -16,27 +18,36 @@ from dashboard.report import (
     MonthRow,
     PullLink,
     Report,
+    Results,
     next_month,
 )
 
+FONT = (
+    '<link rel="stylesheet" '
+    'href="https://fonts.googleapis.com/css2?family=Overpass:wght@800&amp;display=swap">'
+)
 COST_TYPES = ("tokens", "session_usage", "web_search", "code_execution")
 
 STYLE = """
 :root{color-scheme:light;
---plane:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;
+--plane:#f1f1ee;--surface:#fff;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;
+--agent:#2369bd;--script:#59605f;--human:#b84a14;--ok:#14805a;--bad:#c93a39;
+--quiet:#e4e3dd;--sky:#cfe4ee;--steel:#8b959a;--feed:#8fa3ad;--agent-ink:#1f5fac;--ok-ink:#117350;--bad-ink:#b52f2e;
 --grid:#e1e0d9;--axis:#c3c2b7;--ring:rgba(11,11,11,.10);
 --s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#e34948;--s-other:#a8a69e}
 @media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){color-scheme:dark;
 --plane:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;
+--quiet:#383835;--sky:#17262f;--steel:#5d676c;--feed:#6d818b;--agent-ink:#7db4f0;--ok-ink:#3cc993;--bad-ink:#f08a89;
 --grid:#2c2c2a;--axis:#383835;--ring:rgba(255,255,255,.10);
 --s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--s7:#9085e9;--s8:#e66767;--s-other:#6b6a64}}
 :root[data-theme="dark"]{color-scheme:dark;
 --plane:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;
+--quiet:#383835;--sky:#17262f;--steel:#5d676c;--feed:#6d818b;--agent-ink:#7db4f0;--ok-ink:#3cc993;--bad-ink:#f08a89;
 --grid:#2c2c2a;--axis:#383835;--ring:rgba(255,255,255,.10);
 --s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--s7:#9085e9;--s8:#e66767;--s-other:#6b6a64}
 *{box-sizing:border-box}
 body{margin:0;padding:24px 16px 48px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--plane)}
-main{max-width:64rem;margin:0 auto}
+main{max-width:68rem;margin:0 auto}
 header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:20px}
 h1{font-size:1.6rem;line-height:1.2;margin:0}
 .lede{margin:4px 0 0;color:var(--ink-2)}
@@ -75,8 +86,8 @@ code{font-size:.78rem;color:var(--ink-2)}
 .meter{display:block;height:4px;border-radius:2px;background:var(--grid);margin-top:5px}
 .meter i{display:block;height:4px;border-radius:2px;background:var(--s1);min-width:2px}
 .chart{overflow-x:auto;margin:0 -4px;padding:0 4px}
-svg{width:100%;min-width:560px;height:auto;display:block;overflow:visible}
-svg text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.chart svg{width:100%;min-width:560px;height:auto;display:block;overflow:visible}
+.chart svg text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .gridline{stroke:var(--grid);stroke-width:1}
 .baseline{stroke:var(--axis);stroke-width:1}
 .hit{fill:transparent;cursor:crosshair;outline:none}
@@ -95,19 +106,78 @@ nav span{padding:6px 12px;font-size:.9rem}
 .pages a[aria-current=page]{background:none;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:6px}
 .legend-runs{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;padding:0;list-style:none;font-size:.85rem;color:var(--ink-2)}
 .legend-runs i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px}
-table.month{width:auto;border-collapse:separate;border-spacing:2px}
-table.month th{text-align:center;padding:2px 0;border:0;min-width:20px;font-size:.72rem}
-table.month td{padding:0;border:0;text-align:center}
-table.month th:first-child,table.month td:first-child{text-align:left;padding-right:10px;min-width:9rem;position:sticky;left:0;z-index:1;background:var(--surface)}
-table.month td:last-child{text-align:right;padding-left:10px;color:var(--ink-2);font-size:.82rem}
-table.month small{display:block;color:var(--muted);font-size:.75rem}
-.cell{display:block;width:20px;height:20px;border-radius:4px;background:var(--grid);opacity:.55}
-.cell.future{opacity:.15}
-.run{display:block;width:20px;height:20px;line-height:20px;border-radius:4px;color:#fff;font-size:.72rem;font-weight:600;text-decoration:none}
-.ok{background:var(--s3)}
-.fail{background:var(--s8)}
-.manual{background:transparent;color:var(--s3);box-shadow:inset 0 0 0 2px var(--s3)}
-.sess{background:var(--s1)}
+table.month{width:100%;min-width:1030px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+table.month th{text-align:center;padding:0 0 6px;border:0;font-size:.8rem;color:var(--ink-2)}
+table.month td{padding:8px 0;border:0;border-top:1px solid var(--grid);text-align:center}
+table.month th:first-child,table.month td:first-child{width:18.5%;text-align:left;white-space:normal;position:sticky;left:0;z-index:1;background:var(--surface)}
+table.month th:nth-child(2),table.month td:nth-child(2){width:14.5%;text-align:left}
+table.month th:last-child,table.month td:last-child{width:8.1%;text-align:right;color:var(--ink-2);font-size:.82rem}
+table.month td a:not(.run){font-size:.95rem;font-weight:600}
+table.month small{display:block;color:var(--ink-2);font-size:.8rem}
+.cell,.run{display:block;width:19px;height:19px;margin:0 auto;border-radius:4px}
+.cell{background:var(--quiet);opacity:.75}
+.cell.future{opacity:.3}
+.run{line-height:19px;color:#fff;font-size:.75rem;font-weight:600;text-decoration:none}
+.ok{background:var(--ok)}
+.fail,.legend-runs .fail{background:var(--bad);border-radius:50%}
+.manual{background:transparent;color:var(--ok-ink);box-shadow:inset 0 0 0 2px var(--ok-ink)}
+.sess{background:var(--agent)}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border:1.5px solid var(--quiet);border-radius:999px;background:var(--quiet);font-size:.8rem;line-height:18px;font-weight:600;white-space:nowrap}
+.badge.agent{border-color:var(--agent);background:var(--agent);color:#fff}
+.badge.if-needed{border:1.5px dashed var(--agent-ink);background:none;color:var(--agent-ink)}
+.doers{display:flex;flex-wrap:wrap;gap:10px 22px;margin:0 0 14px;padding:0;list-style:none;font-size:.95rem}
+.doers li{display:flex;align-items:center;gap:10px}
+.band h1,.front h2,.front h3,.sign,.truck{font-family:Overpass,system-ui,sans-serif;font-weight:800}
+.front h2{font-size:2.1rem;line-height:1.1;margin:0 0 8px}
+.front h3{font-size:1.45rem;line-height:1.2;margin:0}
+.front>h2+p{margin-bottom:18px}
+.front>.panel{margin-bottom:18px;padding:20px clamp(12px,2vw,20px)}
+.front>header{margin:52px 0 14px}
+.front>header>div{flex:1 1 30rem}
+.front p{margin:0;color:var(--ink-2)}
+.task{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:10px}
+.band{margin:-24px -16px 48px;background:var(--sky);overflow:hidden}
+.wrap{max-width:70rem;margin:0 auto;padding:14px 16px 0}
+.band nav.pages{margin:0 -12px}
+.band h1{margin:20px 0 12px;font-size:clamp(2.1rem,5vw,3.25rem);line-height:1.05}
+.band .lede{max-width:42rem;margin:0 0 26px;color:var(--ink);font-size:1.12rem}
+.band .lede a{color:var(--agent-ink)}
+.band b{font-size:.95rem}
+.beam{height:20px;margin-top:8px;background:var(--steel);border-bottom:4px solid rgba(0,0,0,.22)}
+.signs{display:flex;flex-wrap:wrap;gap:0 16px;padding-top:0}
+.sign{position:relative;flex:1 1 150px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;margin-top:18px;padding:14px;border:4px solid #00614a;border-radius:10px;background:#00614a;box-shadow:inset 0 0 0 2px #fff;color:#fff;font-size:1.12rem;line-height:1.2;text-align:center}
+.sign::before,.sign::after{content:"";position:absolute;top:-22px;width:6px;height:18px;background:var(--steel)}
+.sign::before{left:22%}.sign::after{right:22%}
+.sign strong{padding:8px 6px 4px;border-radius:4px;background:#111412;color:#ffc233;font-size:clamp(2rem,8vw,2.75rem);line-height:1;white-space:nowrap}
+.road{margin-top:34px;padding-bottom:18px;background:linear-gradient(transparent 36px,#33383b 36px)}
+.road .wrap{display:flex;justify-content:space-between;gap:28px;padding-top:4px}
+.road hr{height:4px;margin:8px 0 0;border:0;background:repeating-linear-gradient(90deg,#f4f1e4 0 44px,transparent 44px 88px)}
+.truck{flex:none;font-size:20px;animation:drive 2s ease-out both}
+.heal{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:18px 0 20px}
+.end{flex:0 0 212px}
+.end b{display:block;margin-top:10px;font-size:1.25rem;line-height:1.2}
+.end>span{display:block;color:var(--ink-2);font-size:.95rem;line-height:1.35}
+.before b{color:var(--bad-ink)}.after b{color:var(--ok-ink)}
+.picture{display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:72px}
+.feed{display:flex;align-items:center;gap:4px}
+.feed span{flex:none;width:36px;color:var(--ink-2);font-size:.8rem}
+.feed i{flex:1;height:26px;border-radius:3px;background:var(--feed)}
+.before .feed i.hurt{background:none;box-shadow:inset 0 0 0 2px var(--bad)}
+.after .feed i.hurt{background:var(--ok)}
+.sheets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;justify-items:center;color:var(--feed)}
+.broken{color:var(--bad)}.moved{color:var(--ok-ink)}.dropped{color:var(--ink-2);stroke-dasharray:2 3}
+.step{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;font-size:1.12rem;font-weight:600;line-height:1.25}
+.step b{display:block;color:var(--ink-2);font-size:.88rem}
+.disc{flex:none;display:flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:50%;background:var(--script);color:#fff;animation:beat 4s both}
+.disc.agent{background:var(--agent);animation-delay:.8s}.disc.human{background:var(--human)}
+.step:nth-of-type(4) .disc{animation-delay:1.6s}
+.next{flex:none;margin-top:22px;color:var(--steel)}
+.front .receipt{padding-top:14px;border-top:1px solid var(--grid);font-size:.95rem}
+.receipt span{color:var(--ink)}
+@keyframes beat{0%,18%,100%{transform:none}8%{transform:scale(1.14)}}
+@keyframes drive{from{transform:translateX(-70vw)}}
+@media (max-width:820px){table.month th:first-child,table.month td:first-child{position:static}.heal{flex-direction:column;align-items:stretch}.end{flex:none}.step{flex-direction:row;text-align:left}.next{margin:0 0 0 22px;transform:rotate(90deg)}}
+@media (prefers-reduced-motion:reduce){.disc,.truck{animation:none}}
 .big{font-size:1.25rem;color:var(--ink-2);max-width:46rem;margin:6px 0 0}
 .chip{display:inline-block;margin-top:12px;padding:4px 10px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--ring);font-size:.85rem}
 ol.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:24px;list-style:none;padding:0;margin:22px 0}
@@ -777,19 +847,19 @@ def render(report: Report) -> str:
     )
 
 
-def _document(title: str, body: str) -> str:
+def _document(title: str, body: str, band: str = "") -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{escape(title)}</title><style>{STYLE}</style></head>"
-        f"<body><main>{body}</main>"
+        f"<title>{escape(title)}</title>{FONT if band else ''}<style>{STYLE}</style></head>"
+        f"<body>{band}<main{' class="front"' if band else ''}>{body}</main>"
         f"<div id='tip' role='tooltip'></div><script>{SCRIPT}</script></body></html>"
     )
 
 
 PITCH = (
-    "<p class='lede'>One engineer and a team of Claude agents. The agents find work in logs, alarms, published rates and vulnerability scans, build each change test first, review it in a separate session and open a pull request that CI checks. "
-    f'Ryan merges everything except dependency and CVE fixes. <a href="https://github.com/{GITHUB_REPOSITORY}#how-the-factory-works">How it works</a>.</p>'
+    "<p class='lede'>One engineer and a team of Claude agents. They find their own work, build it, review it and repair the data behind it. "
+    f'Ryan merges everything except dependency fixes, CVE fixes and moved document addresses. <a href="https://github.com/{GITHUB_REPOSITORY}#how-the-factory-works">How it works</a>.</p>'
 )
 
 
@@ -835,7 +905,190 @@ def _day_cell(row: MonthRow, day: date, today: date) -> str:
     return f"<td>{tag}{runs.count}</{'a' if runs.url else 'span'}></td>"
 
 
-def render_month(data: Month, earliest: date, today: date) -> str:
+ROBOT = '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5M1.5 12.5v3M22.5 12.5v3"/>'
+GEAR = '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.3 2.3M16.4 16.4l2.3 2.3M5.3 18.7l2.3-2.3M16.4 7.6l2.3-2.3"/>'
+PERSON = (
+    '<circle cx="12" cy="7.5" r="4"/><path d="M4 21c0-4.5 3.5-7.5 8-7.5s8 3 8 7.5"/>'
+)
+SHEET = '<path d="M5 2.5h9l5 5v14H5z"/>'
+ACTORS = {
+    "script": ("Script", GEAR),
+    "agent": ("Agent", ROBOT),
+    "human": ("Ryan", PERSON),
+}
+TRAFFIC = ("agent", "human", "agent", "script", "agent", "script")
+
+
+def _icon(paths: str, size: int, cls: str = "") -> str:
+    return (
+        f'<svg class="{cls}" aria-hidden="true" width="{size}" height="{size}" viewBox="0 0 24 24" '
+        'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+        f'stroke-linejoin="round">{paths}</svg>'
+    )
+
+
+def _badge(doer: str, key: str = "") -> str:
+    return (
+        f'<span class="badge {doer}">{_icon(GEAR if doer == "script" else ROBOT, 14)}'
+        f"<span{f' {_attr(key)}' if key else ''}>{DOERS[doer][0]}</span></span>"
+    )
+
+
+def _truck(actor: str) -> str:
+    return (
+        f'<svg class="truck" width="148" height="66" viewBox="0 0 148 66" fill="var(--{actor})">'
+        '<rect x="2" y="4" width="98" height="46" rx="5"/>'
+        '<path d="M104 16h22c4 0 7 2 9 6l8 14c1 2 2 4 2 6v8h-41z"/>'
+        '<path d="M2 42h98v8H2z" fill="#000" opacity=".18"/>'
+        '<path d="M111 22h14c2 0 4 1 5 3l6 11h-25z" fill="#d9edf7"/>'
+        '<path d="M2 50h143v4H2z" fill="#1b1d1f"/>'
+        + "".join(
+            f'<circle cx="{x}" cy="54" r="10" fill="#1b1d1f"/><circle cx="{x}" cy="54" r="4" fill="#b9bec2"/>'
+            for x in (26, 120)
+        )
+        + f'<text x="51" y="31" text-anchor="middle" fill="#fff">{ACTORS[actor][0]}</text></svg>'
+    )
+
+
+def _gantry(results: Results) -> str:
+    signs = (
+        ("pulls", "Pull requests opened", f"{results.pulls:,}"),
+        ("merged", "Merged to main", f"{results.merged:,}"),
+        ("filed-by-factory", "Issues it found itself", f"{results.filed_by_factory:,}"),
+        (
+            "issue-to-pull",
+            "Issue to pull request",
+            duration(results.issue_to_pull_seconds),
+        ),
+    )
+    return (
+        "<div class='band'><div class='wrap'>"
+        + _pages("automations")
+        + f"<h1>TollChat software factory</h1>{PITCH}<b>Last 30 days</b></div>"
+        "<div class='beam'></div><div class='wrap signs'>"
+        + "".join(
+            f"<div class='sign'>{label}<strong {_attr(f'results:{key}')}>{value}</strong></div>"
+            for key, label, value in signs
+        )
+        + "</div><div class='road' role='img' aria-label='A toll road: trucks marked Agent and Script drive under the signs, with one marked Ryan'>"
+        f"<div class='wrap'>{''.join(_truck(actor) for actor in TRAFFIC)}</div><hr></div></div>"
+    )
+
+
+def _feeds() -> str:
+    return "".join(
+        f"<div class='feed'><span>{road}</span>"
+        + "".join(
+            "<i class='hurt'></i>" if poll in (3, 4) else "<i></i>" for poll in range(8)
+        )
+        + "</div>"
+        for road in ("I-95", "I-66")
+    )
+
+
+def _sheets(marked: dict[int, tuple[str, str]]) -> str:
+    return (
+        "<div class='sheets'>"
+        + "".join(
+            _icon(f'{SHEET}<path d="{mark}"/>', 32, cls)
+            for sheet in range(10)
+            for cls, mark in [marked.get(sheet, ("", "M8 12h8M8 16h8"))]
+        )
+        + "</div>"
+    )
+
+
+def _heal(
+    title: str,
+    before: tuple[str, str, str],
+    steps: tuple[tuple[str, str], ...],
+    after: tuple[str, str, str],
+    receipt: str,
+    issue: int,
+    otherwise: str,
+) -> str:
+    def end(cls: str, picture: str, head: str, note: str) -> str:
+        return (
+            f"<div class='end {cls}'><div class='picture' aria-hidden='true'>{picture}</div>"
+            f"<b>{head}</b><span>{note}</span></div>"
+        )
+
+    parts = [
+        end("before", *before),
+        *(
+            f"<div class='step'><span class='disc {actor}'>{_icon(ACTORS[actor][1], 34)}</span>"
+            f"<span><b>{ACTORS[actor][0]}</b>{text}</span></div>"
+            for actor, text in steps
+        ),
+        end("after", *after),
+    ]
+    return (
+        f"<section class='panel'><h3>{title}</h3>"
+        f"<div class='heal'>{_icon('<path d="M8 4l8 8-8 8"/>', 28, 'next').join(parts)}</div>"
+        f"<p class='receipt'><span>{receipt} "
+        f'<a href="https://github.com/{GITHUB_REPOSITORY}/issues/{issue}">See issue #{issue}</a>.</span> {otherwise}</p></section>'
+    )
+
+
+CROSS = "M9 11l6 6M15 11l-6 6"
+HEALING = (
+    "<h2>The data heals itself</h2><p>When a source breaks, the factory notices, works out why, repairs it and checks the repair. Both loops run in the development environment.</p>"
+    + _heal(
+        "Toll prices: lost polls get filled back in",
+        (_feeds(), "4 polls lost", "The live feed keeps no history"),
+        (
+            ("script", "Alarm files an issue"),
+            ("agent", "Assesses the outage"),
+            ("script", "Refills the gap from VDOT's archive"),
+        ),
+        (_feeds(), "No gap left", "Every file checked, issue closed"),
+        "Drill on December 18, 2026: healed within 33 minutes, with nobody touching it.",
+        1002,
+        "If our own code is at fault, the factory builds a fix and Ryan merges it.",
+    )
+    + _heal(
+        "Toll documents: broken pages get found again",
+        (
+            _sheets({3: ("broken", CROSS), 6: ("broken", CROSS)}),
+            "2 pages broken",
+            "of 305 tracked",
+        ),
+        (
+            ("script", "Refresh files an issue"),
+            ("agent", "Finds where each page went"),
+            ("human", "Merges the new list"),
+        ),
+        (
+            _sheets({3: ("moved", "M8 14l3 3 5-6"), 6: ("dropped", "M9 14h6")}),
+            "All pages refresh",
+            "One moved, one dropped",
+        ),
+        "Real outage on December 19, 2026: healed in 72 minutes, with one merge from Ryan.",
+        1010,
+        "A page that only changed address merges without him.",
+    )
+)
+
+
+def _group(group: str, data: Month, today: date) -> str:
+    rows = "".join(
+        f'<tr><td><a data-k="month:{row.key}:name" href="/automations/{row.key}">{escape(row.lane.name)}</a>'
+        f"<small>{escape(row.lane.trigger)}</small></td>"
+        f"<td>{_badge(row.lane.doer, f'month:{row.key}:doer')}</td>"
+        + "".join(_day_cell(row, day, today) for day in data.days)
+        + f'<td data-k="month:{row.key}:total">{_count(row.total, row.unit)}</td></tr>'
+        for row in data.rows
+        if row.lane.group == group
+    )
+    return (
+        f"<section class='panel'><div class='task'><h3>{escape(group)}</h3><p>{escape(GROUPS[group])}</p></div>"
+        "<div class='scroll'><table class='month'><thead><tr><th scope='col'>Automation</th><th scope='col'>Who does it</th>"
+        + "".join(f"<th scope='col'>{day.day}</th>" for day in data.days)
+        + f"<th scope='col'>Month</th></tr></thead><tbody>{rows}</tbody></table></div></section>"
+    )
+
+
+def render_month(data: Month, results: Results, earliest: date, today: date) -> str:
     latest = today.replace(day=1)
     previous = (data.first - timedelta(days=1)).replace(day=1)
     following = next_month(data.first)
@@ -845,41 +1098,26 @@ def render_month(data: Month, earliest: date, today: date) -> str:
         else f"<span class='muted'>{label}</span>"
         for target, label in ((previous, "&larr; Previous"), (following, "Next &rarr;"))
     )
-    rows = "".join(
-        f'<tr><td><a data-k="month:{row.key}:name" href="/automations/{row.key}">{escape(row.lane.name)}</a>'
-        f"<small>{escape(row.lane.trigger)}</small></td>"
-        + "".join(_day_cell(row, day, today) for day in data.days)
-        + f'<td data-k="month:{row.key}:total">{_count(row.total, row.unit)}</td></tr>'
-        for row in data.rows
-    )
     refreshed = (
         f"{data.refreshed_at:%Y-%m-%d %H:%M} UTC" if data.refreshed_at else "never"
     )
-    legend = (
+    doers = "".join(
+        f"<li>{_badge(doer)}{meaning}</li>" for doer, (_, meaning) in DOERS.items()
+    )
+    body = (
+        HEALING + f"<header><div><h2>Automations in {data.first:%B %Y}</h2>"
+        "<p>Grouped by the job they do. Open a name to see how it works. Numbers are workflow runs, or agent sessions for work that starts from an issue. "
+        f"Days in UTC, GitHub data refreshed {escape(refreshed)}.</p></div>"
+        f"<nav aria-label='Month'>{steps}</nav></header>"
+        f"<ul class='doers'>{doers}</ul>"
         "<ul class='legend-runs'>"
         "<li><i class='ok'></i>Ran on its own</li>"
         "<li><i class='manual'></i>Started by hand</li>"
         "<li><i class='fail'></i>A run failed</li>"
         "<li><i class='sess'></i>Agent sessions</li></ul>"
+        + "".join(_group(group, data, today) for group in GROUPS)
     )
-    body = (
-        _pages("automations")
-        + "<header><div><h1>TollChat software factory</h1>"
-        + PITCH
-        + f"<p class='sub'>GitHub data refreshed {escape(refreshed)}</p></div>"
-        f"<nav aria-label='Month'>{steps}</nav></header>"
-        + _panel(
-            f"Automations in {data.first:%B %Y}",
-            "Each row is one automation; open its name to see how it works. Numbers are workflow runs, or agent sessions for work that starts from an issue. Days in UTC.",
-            legend
-            + "<div class='scroll'><table class='month'><thead><tr><th scope='col'>Automation</th>"
-            + "".join(f"<th scope='col'>{day.day}</th>" for day in data.days)
-            + "<th scope='col'>Month</th></tr></thead>"
-            + f"<tbody>{rows}</tbody></table></div>",
-            wide=True,
-        )
-    )
-    return _document(f"Factory automations, {data.first:%B %Y}", body)
+    return _document(f"Factory automations, {data.first:%B %Y}", body, _gantry(results))
 
 
 def render_lane(page: LanePage) -> str:

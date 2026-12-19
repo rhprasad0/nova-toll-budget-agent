@@ -29,6 +29,22 @@ STEP_KINDS = {
 }
 
 
+GROUPS = {
+    "Build and fix TollChat": "Work that starts from an issue, an alarm or an error in the logs.",
+    "Keep it current": "Published toll rates, dependencies and security fixes.",
+    "Keep the data healthy": "The toll prices and toll documents TollChat answers from.",
+    "Keep the factory safe": "Checks on the factory itself.",
+}
+DOERS = {
+    "agent": ("Agent", "An agent does part of the work"),
+    "if-needed": (
+        "Agent if needed",
+        "A script runs; an agent joins if it finds a problem",
+    ),
+    "script": ("Deterministic", "A script, same steps every time"),
+}
+
+
 @dataclass(frozen=True)
 class Lane:
     name: str
@@ -37,6 +53,8 @@ class Lane:
     trigger: str = ""
     steps: tuple[tuple[str, str], ...] = ()
     unit: str = "runs"
+    group: str = ""
+    doer: str = ""
 
 
 BUILD = (
@@ -56,6 +74,8 @@ LANES = {
             ("check", "Required CI on the pull request"),
             ("human", "Ryan reviews and merges"),
         ),
+        group="Build and fix TollChat",
+        doer="agent",
     ),
     "bug": Lane(
         "Log triage",
@@ -69,6 +89,8 @@ LANES = {
             ("check", "A rubric grades each filed issue"),
             ("human", "Ryan labels the ones to build"),
         ),
+        group="Build and fix TollChat",
+        doer="if-needed",
     ),
     "alarm": Lane(
         "Alarms",
@@ -82,6 +104,8 @@ LANES = {
             *BUILD,
             ("human", "Ryan reviews and merges"),
         ),
+        group="Build and fix TollChat",
+        doer="agent",
     ),
     "remediate": Lane(
         "Data healing",
@@ -98,6 +122,8 @@ LANES = {
             ("bot", "Backfills every lost poll from VDOT's archive"),
             ("ship", "Checks the data loaded and closes the issue"),
         ),
+        group="Keep the data healthy",
+        doer="agent",
     ),
     "rates": Lane(
         "Rate check",
@@ -111,6 +137,8 @@ LANES = {
             *BUILD,
             ("human", "Ryan reviews and merges"),
         ),
+        group="Keep it current",
+        doer="agent",
     ),
     "deps": Lane(
         "Dependencies",
@@ -125,6 +153,8 @@ LANES = {
             ("check", "Required CI on the pull request"),
             ("ship", "The factory merges it"),
         ),
+        group="Keep it current",
+        doer="agent",
     ),
     "cves": Lane(
         "Vulnerabilities",
@@ -140,6 +170,8 @@ LANES = {
             ("check", "Required CI, including the Trivy scan"),
             ("ship", "The factory merges it"),
         ),
+        group="Keep it current",
+        doer="if-needed",
     ),
     "corpus": Lane(
         "Document research",
@@ -154,6 +186,8 @@ LANES = {
             ("human", "Ryan reviews and merges"),
             ("ship", "The document refresh fetches what was added"),
         ),
+        group="Keep the data healthy",
+        doer="agent",
     ),
     "refresh": Lane(
         "Document refresh",
@@ -170,6 +204,8 @@ LANES = {
             ("check", "Merges a new address only if it serves the same content"),
             ("human", "Ryan merges any other fix, or steps in when no code can help"),
         ),
+        group="Keep the data healthy",
+        doer="if-needed",
     ),
     "silver": Lane(
         "Silver audit",
@@ -187,6 +223,8 @@ LANES = {
                 "Promotes current commuter documents to gold.documents, replicated to production",
             ),
         ),
+        group="Keep the data healthy",
+        doer="script",
     ),
     "quarantine": Lane(
         "Quarantine repair",
@@ -206,6 +244,8 @@ LANES = {
             ("ship", "Repaired documents reach silver, and commuter ones gold"),
             ("bot", "Posts an issue for documents still quarantined"),
         ),
+        group="Keep the data healthy",
+        doer="agent",
     ),
     "guard": Lane(
         "Guard",
@@ -218,6 +258,8 @@ LANES = {
             ("check", "Scans the change for secrets"),
             ("ship", "The pull request can merge only if it passes"),
         ),
+        group="Keep the factory safe",
+        doer="script",
     ),
     "sync": Lane(
         "Factory sync",
@@ -229,6 +271,8 @@ LANES = {
             ("bot", "Terraform applies factory/main.tf"),
             ("ship", "The running agents match main"),
         ),
+        group="Keep the factory safe",
+        doer="script",
     ),
     "other": Lane(
         "Other",
