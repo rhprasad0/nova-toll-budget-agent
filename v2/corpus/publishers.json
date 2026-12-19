@@ -4,13 +4,13 @@
   "dmv": {"name": "Virginia Department of Motor Vehicles", "hosts": ["www.dmv.virginia.gov"]},
   "fairfax": {"name": "Fairfax County", "hosts": ["www.fairfaxcounty.gov"]},
   "general-assembly": {"name": "Virginia General Assembly", "hosts": ["rga.lis.virginia.gov", "jlarc.virginia.gov"]},
-  "loudoun": {"name": "Loudoun County", "hosts": ["www.loudoun.gov"]},
+  "loudoun": {"name": "Loudoun County", "hosts": ["www.loudoun.gov"], "ignore": ["^Related News in [\\s\\S]*"]},
   "mwaa": {"name": "Metropolitan Washington Airports Authority", "hosts": ["www.mwaa.com", "www.dullestollroad.com", "dullestollroad.com"]},
   "nvtc": {"name": "Northern Virginia Transportation Commission", "hosts": ["novatransit.org"]},
-  "scc": {"name": "Virginia State Corporation Commission", "hosts": ["www.scc.virginia.gov"]},
-  "transurban": {"name": "Transurban", "hosts": ["www.expresslanes.com", "expresslanes.com", "www.transurban.com"]},
+  "scc": {"name": "Virginia State Corporation Commission", "hosts": ["www.scc.virginia.gov"], "ignore": ["^Other news\\n[\\s\\S]*"]},
+  "transurban": {"name": "Transurban", "hosts": ["www.expresslanes.com", "expresslanes.com", "www.transurban.com"], "ignore": ["^© Copyright \\d{4} .*$"]},
   "trip-ii": {"name": "Toll Road Investors Partnership II (Dulles Greenway)", "hosts": ["www.dullesgreenway.com"], "delay": 10},
-  "vdot": {"name": "Virginia Department of Transportation", "hosts": ["www.vdot.virginia.gov", "495next.vdot.virginia.gov", "p3.virginia.gov", "www.ezpassva.com", "www.tollroadsinvirginia.com"]},
+  "vdot": {"name": "Virginia Department of Transportation", "hosts": ["www.vdot.virginia.gov", "495next.vdot.virginia.gov", "p3.virginia.gov", "www.ezpassva.com", "www.tollroadsinvirginia.com"], "ignore": ["^Last updated: .*$", "^\\d{2}(\\.\\d+){3} - \\d+(\\.\\d+){2}$"]},
   "virginia-courts": {"name": "Virginia courts", "hosts": ["www.vacourts.gov", "courts.state.va.us"]},
-  "virginia-law": {"name": "Code of Virginia", "hosts": ["law.lis.virginia.gov"], "delay": 10}
+  "virginia-law": {"name": "Code of Virginia", "hosts": ["law.lis.virginia.gov"], "delay": 10, "ignore": ["\\A.*$", "^\\d{1,2}/\\d{1,2}/\\d{4}$", "^Virginia Law Library\n[\\s\\S]*?available via a web service\\.$"]}
 }
