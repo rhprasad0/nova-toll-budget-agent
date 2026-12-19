@@ -305,19 +305,24 @@ def test_development_silver_tables_hold_every_catalog_field_and_keep_a_year_of_s
         }
 
 
+def test_each_corpus_role_trusts_only_its_own_workflow_on_main(
+    foundation_development_plan: Plan,
+) -> None:
+    for name in ("silver", "refresh"):
+        trust = foundation_development_plan[
+            f'data.aws_iam_policy_document.corpus_workflow_assume["{name}"]'
+        ]
+        (statement,) = trust["statement"]
+        assert conditions(statement)[
+            ("StringEquals", "token.actions.githubusercontent.com:job_workflow_ref")
+        ] == [
+            f"rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus-{name}.yml@refs/heads/main"
+        ]
+
+
 def test_corpus_silver_role_reads_documents_and_writes_only_silver_tables(
     foundation_development_plan: Plan,
 ) -> None:
-    trust = foundation_development_plan[
-        "data.aws_iam_policy_document.corpus_silver_assume[0]"
-    ]
-    (statement,) = trust["statement"]
-    assert conditions(statement)[
-        ("StringEquals", "token.actions.githubusercontent.com:job_workflow_ref")
-    ] == [
-        "rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus-silver.yml@refs/heads/main"
-    ]
-
     policy = statements(
         foundation_development_plan, "data.aws_iam_policy_document.corpus_silver[0]"
     )
@@ -406,7 +411,7 @@ def test_development_replicates_only_silver_and_gold_documents_to_production(
     assert "aws_s3tables_table_bucket_policy.lakehouse[0]" not in development
 
 
-def test_corpus_agent_role_writes_documents_and_catalogs_but_deletes_nothing(
+def test_corpus_agent_and_refresh_roles_write_documents_and_catalogs_but_deletes_nothing(
     foundation_plans: dict[str, Plan],
 ) -> None:
     development = foundation_plans["development"]
@@ -415,6 +420,12 @@ def test_corpus_agent_role_writes_documents_and_catalogs_but_deletes_nothing(
         "nova-toll-corpus-agent",
         3600,
     )
+    refresh = development["aws_iam_role.corpus_refresh[0]"]
+    assert (refresh["name"], refresh["max_session_duration"]) == (
+        "nova-toll-corpus-refresh",
+        7200,
+    )
+    assert "aws_iam_role_policy.corpus_refresh[0]" in development
     granted = statements(development, "data.aws_iam_policy_document.corpus_agent[0]")
     assert set(granted) == {
         "ListDocuments",
@@ -429,6 +440,6 @@ def test_corpus_agent_role_writes_documents_and_catalogs_but_deletes_nothing(
     actions = [a for statement in granted.values() for a in statement["actions"]]
     assert not [a for a in actions if "Delete" in a or a.startswith("s3:Replicate")]
     assert not any(
-        a.startswith("aws_iam_role.corpus_agent")
+        a.startswith(("aws_iam_role.corpus_agent", "aws_iam_role.corpus_refresh"))
         for a in foundation_plans["production"]
     )
