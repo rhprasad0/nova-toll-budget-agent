@@ -21,7 +21,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.schema import Schema
 from pyiceberg.types import IcebergType, NestedField
 
-from corpus import silver, writer
+from corpus import refresh, silver, writer
 
 PDF = b"%PDF-1.7 rate order"
 HTML = b"\xef\xbb\xbf\r\n<!doctype html><title>FAQ</title>"
@@ -154,6 +154,9 @@ class FakeS3:
             "catalog": None,
         }
         return {"ETag": etag}
+
+    def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
+        return {"Body": io.BytesIO(self.objects[Key]["body"])}
 
     def get_object_annotation(
         self, Bucket: str, Key: str, AnnotationName: str, VersionId: str = ""
@@ -630,3 +633,157 @@ def test_a_repair_run_publishes_nothing_when_another_document_changed(
             "problems": ["catalog: 'commuter' is a required property"],
         }
     ]
+
+
+def page(text: str) -> tuple[int, str, bytes]:
+    menu = f"<nav><a>News {len(text)}</a></nav><script>1</script>"
+    return 200, "text/html", f"<html>{menu}<p>{text}</p></html>".encode()
+
+
+FEES = "The toll is $2.00 at peak hours and the fee is $12.50."
+
+
+@pytest.fixture
+def tracked(
+    base: str, monkeypatch: pytest.MonkeyPatch
+) -> tuple[str, FakeS3, dict[str, dict[str, Any]]]:
+    monkeypatch.setattr(writer, "MAX_BYTES", 1000)
+    monkeypatch.setattr(refresh, "RETRY_SECONDS", 0)
+    monkeypatch.setitem(PAGES, "/fees", page(f"{FEES}</p><p>Updated: May 1"))
+    publishers = {"scc": {**PUBLISHERS["scc"], "ignore": ["^Updated: .*$"]}}
+    s3 = FakeS3()
+    writer.run(
+        [
+            {"action": "add", "url": f"{base}/order.pdf", "catalog": catalog()},
+            {"action": "add", "url": f"{base}/fees", "catalog": catalog()},
+        ],
+        s3,
+        "bucket",
+        publishers,
+    )
+    s3.calls.clear()
+    return base, s3, publishers
+
+
+def test_refresh_writes_nothing_when_only_page_furniture_changed(
+    tracked: tuple[str, FakeS3, dict[str, dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base, s3, publishers = tracked
+    sources: dict[str, dict[str, Any]] = {f"{base}/order.pdf": {}, f"{base}/fees": {}}
+    monkeypatch.setitem(PAGES, "/fees", page(f"{FEES}</p><p>Updated: June 2"))
+
+    report = refresh.refresh(s3, "bucket", sources, publishers)
+
+    assert report == refresh.Report(2)
+    assert s3.calls == []
+
+
+def test_refresh_makes_the_corpus_match_the_sources_through_quarantine(
+    tracked: tuple[str, FakeS3, dict[str, dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    foundation_development_plan: dict[str, Any],
+) -> None:
+    base, s3, publishers = tracked
+    order, fees, new = f"{base}/order.pdf", f"{base}/fees", f"{base}/faq"
+    lake = lakehouse(tmp_path, foundation_development_plan)
+    silver.publish(s3, "bucket", lake, publishers)
+    assert set(rows(lake, silver.GOLD)) == {key(order), key(fees)}
+    monkeypatch.setitem(PAGES, "/fees", page(FEES.replace("12.50", "15.00")))
+    sources: dict[str, dict[str, Any]] = {
+        fees: {},
+        new: {"supersedes": [order, f"{base}/never-stored"]},
+    }
+
+    report = refresh.refresh(s3, "bucket", sources, publishers)
+
+    assert report == refresh.Report(2, added=[new], changed=[fees], retired=[order])
+    assert b"15.00" in s3.objects[key(fees)]["body"]
+    kept = {**catalog(), "publisher": "scc"}
+    del kept["summary"]
+    assert s3.catalog(fees) == kept
+    assert s3.catalog(new) == {"publisher": "scc", "supersedes": [key(order)]}
+    assert s3.catalog(order)["status"] == "superseded"
+    _, outcome = silver.publish(s3, "bucket", lake, publishers)
+    assert {row["key"] for row in outcome["repair"]} == {key(fees), key(new)}
+    assert outcome["person"] == []
+    assert set(rows(lake, silver.TABLE)) == {key(order)}
+    assert rows(lake, silver.GOLD) == {}
+
+    s3.calls.clear()
+    assert refresh.refresh(s3, "bucket", sources, publishers) == refresh.Report(2)
+    assert s3.calls == []
+
+
+def test_refresh_keeps_a_document_until_its_replacement_arrives(
+    tracked: tuple[str, FakeS3, dict[str, dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base, s3, publishers = tracked
+    order, fees, new = f"{base}/order.pdf", f"{base}/fees", f"{base}/faq"
+    sources: dict[str, dict[str, Any]] = {order: {}, new: {"supersedes": [fees]}}
+    monkeypatch.setitem(PAGES, "/faq", (404, "text/html", b"gone"))
+
+    report = refresh.refresh(s3, "bucket", sources, publishers)
+
+    assert (list(report.broken), report.retired) == ([new], [])
+    assert s3.calls == []
+    monkeypatch.setitem(PAGES, "/faq", page(FEES))
+    assert refresh.refresh(s3, "bucket", sources, publishers).retired == [fees]
+
+
+@pytest.mark.parametrize(
+    ("served", "error"),
+    [
+        ((404, "text/html", b"gone"), "HTTP Error 404"),
+        ((302, "/faq", b""), "redirects to different content"),
+        ((302, "https://example.org/x", b""), "not an allowlisted https host"),
+        ((200, "application/pdf", PDF), "type changed"),
+        (page("Sorry, an error occurred."), "text shrank"),
+    ],
+)
+def test_refresh_keeps_the_stored_copy_of_a_broken_url(
+    tracked: tuple[str, FakeS3, dict[str, dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+    served: tuple[int, str, bytes],
+    error: str,
+) -> None:
+    base, s3, publishers = tracked
+    sources: dict[str, dict[str, Any]] = {f"{base}/order.pdf": {}, f"{base}/fees": {}}
+    monkeypatch.setitem(PAGES, "/faq", page(FEES.replace("12.50", "15.00")))
+    monkeypatch.setitem(PAGES, "/fees", served)
+
+    report = refresh.refresh(s3, "bucket", sources, publishers)
+
+    assert list(report.broken) == [f"{base}/fees"]
+    assert error in report.broken[f"{base}/fees"]
+    assert f"| {base}/fees | " in refresh.summary(report)
+    assert s3.calls == []
+
+
+def test_refresh_retries_a_broken_url_once_after_a_pause(
+    tracked: tuple[str, FakeS3, dict[str, dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base, s3, publishers = tracked
+    sources: dict[str, dict[str, Any]] = {f"{base}/order.pdf": {}, f"{base}/fees": {}}
+    monkeypatch.setitem(PAGES, "/fees", (503, "text/html", b"down"))
+
+    def recover(seconds: float) -> None:
+        PAGES["/fees"] = page(FEES.replace("12.50", "15.00"))
+
+    monkeypatch.setattr(refresh.time, "sleep", recover)
+
+    report = refresh.refresh(s3, "bucket", sources, publishers)
+
+    assert report == refresh.Report(2, changed=[f"{base}/fees"])
+
+
+def test_every_tracked_source_is_one_the_writer_accepts() -> None:
+    sources = json.loads((writer.HERE / "sources.json").read_text())
+    writer.check_proposals(
+        [{"action": "add", "url": u, "catalog": c} for u, c in sources.items()],
+        writer.load_publishers(),
+    )
+    assert list(sources) == sorted(sources)
