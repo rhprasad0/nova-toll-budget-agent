@@ -157,7 +157,7 @@ LANES = {
     ),
     "refresh": Lane(
         "Document refresh",
-        "Each month, fetches every tracked document again and writes new versions of the ones that changed into the development data lake, then the silver audit runs.",
+        "Each month, fetches every tracked document again and writes new versions of the ones that changed into the development data lake; when a page stays broken, an agent finds out why and the job repairs its list or asks Ryan.",
         ".github/workflows/factory-corpus-refresh.yml",
         "Second of every month",
         (
@@ -166,6 +166,9 @@ LANES = {
             ("check", "Compares each PDF's bytes and each page's visible text"),
             ("bot", "Writes changed and new documents, and retires unlisted ones"),
             ("ship", "Starts the silver audit, which hands their catalogs to an agent"),
+            ("agent", "If a page stays broken, an agent finds where it moved or why"),
+            ("check", "Merges a new address only if it serves the same content"),
+            ("human", "Ryan merges any other fix, or steps in when no code can help"),
         ),
     ),
     "silver": Lane(
@@ -240,6 +243,7 @@ PREFIXES = {
     "[rates] ": "rates",
     "[bug] ": "bug",
     "[heal] ": "remediate",
+    "[refresh] ": "refresh",
     **{f"{ALARM_PREFIX}{name}": "remediate" for name in REMEDIATED_ALARMS},
     ALARM_PREFIX: "alarm",
 }
@@ -270,6 +274,8 @@ def session_lane(metadata: dict[str, str], lanes: dict[int, str]) -> str:
         return "remediate"
     if role.startswith("log"):
         return "bug"
+    if role == "corpus-remediate":
+        return "refresh"
     if role == "corpus-research":
         return "corpus"
     if role == "corpus-quarantine":

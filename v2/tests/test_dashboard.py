@@ -1191,6 +1191,7 @@ def test_a_lost_toll_poll_goes_to_the_remediation_agent_and_comes_back_when_it_c
     [
         ("corpus-research", "corpus"),
         ("corpus-quarantine", "quarantine"),
+        ("corpus-remediate", "refresh"),
         ("rate-check-aaa", "rates"),
         ("log-triage", "bug"),
         ("remediate", "remediate"),

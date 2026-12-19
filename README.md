@@ -50,6 +50,17 @@ flowchart TB
 
 [See one healed outage](https://github.com/rhprasad0/nova-toll-budget-agent/issues/1002). It was a drill: I stopped the development fetcher for 10 minutes, which lost four polls. The alarm filed the issue, the agent assessed it, and all four polls were backfilled and loaded within 33 minutes of the issue opening, with nobody touching it.
 
+### The documents heal themselves too
+
+The toll rules, orders and notices TollChat answers from are refreshed each month by [a workflow](.github/workflows/factory-corpus-refresh.yml) with no agent in it. A page that fails is tried again after 20 minutes, and TollChat keeps its stored copy meanwhile. If it still fails, the job files an issue, and a [remediation agent](factory/agents/corpus-remediate.md), graded by [its rubric](factory/rubrics/corpus-remediate.md), decides once what to do:
+
+- **The publisher is down.** The job runs again every day until the page is back.
+- **The page moved or is gone.** The dispatcher opens a pull request that edits only [`sources.json`](v2/corpus/sources.json). It merges that itself only when required CI passes and [`refresh.py`](v2/corpus/refresh.py) finds the same content at the new address. I merge any other.
+- **Our code is at fault.** The factory builds a fix, and I merge it.
+- **Anything else,** such as a publisher blocking the job, tags me.
+
+The job closes the issue once every page refreshes, and tags me each week until then.
+
 ## What runs without me
 
 These lanes find work on their own. The first six can file an issue that the same dispatcher builds, so every change still gets a failing test first, a grade, an independent review and required CI.
@@ -61,7 +72,7 @@ These lanes find work on their own. The first six can file an issue that the sam
 - **Weekly dependency upgrades.** [A workflow](.github/workflows/factory-deps.yml) files a `[deps]` work order to upgrade the application's dependencies past a short cooldown, majors included; I upgrade the factory's own by hand. The dispatcher merges the result once required CI passes.
 - **Daily CVE fixes.** [A workflow](.github/workflows/factory-cves.yml) runs Trivy against `main`. For a fixable HIGH or CRITICAL vulnerability it files a `[cves]` work order, and the dispatcher merges the fix once required CI, including [the Trivy scan](.github/workflows/trivy.yml), passes.
 - **Monthly document research.** [A workflow](.github/workflows/factory-corpus.yml) has an agent in the corpus sandbox search Exa and the publishers' sitemaps for public toll documents TollChat does not track yet. It writes nothing to the data lake: the dispatcher checks its list of URLs against the allowed publishers and opens a pull request that edits only [`sources.json`](v2/corpus/sources.json), which I merge.
-- **Monthly document refresh.** [A workflow](.github/workflows/factory-corpus-refresh.yml) runs [`refresh.py`](v2/corpus/refresh.py), which fetches every URL in [`sources.json`](v2/corpus/sources.json) again and makes the development data lake match. A page whose text changed gets a new version, a new URL gets its first, and one dropped from the list is marked superseded. The silver audit then quarantines the new versions, and the quarantine agent completes their catalogs. No agent does the fetching.
+- **Monthly document refresh.** [A workflow](.github/workflows/factory-corpus-refresh.yml) runs [`refresh.py`](v2/corpus/refresh.py), which fetches every URL in [`sources.json`](v2/corpus/sources.json) again and makes the development data lake match. A page whose text changed gets a new version, a new URL gets its first, and one dropped from the list is marked superseded. The silver audit then quarantines the new versions, and the quarantine agent completes their catalogs. No agent does the fetching. When a URL stays broken, the job files an issue and [heals itself](#the-documents-heal-themselves-too).
 - **Daily silver audit.** [A workflow](.github/workflows/factory-corpus-silver.yml) audits every document in the development data lake with [`silver.py`](v2/corpus/silver.py). Documents whose catalog is complete go to `silver.documents`, and the rest go to `silver.quarantine` with their problems. Both tables are written on an Iceberg branch and published only once the audit passes. The commuter documents that are not superseded are then promoted to `gold.documents`, ready for retrieval, and production receives read-only replicas of `silver.documents` and `gold.documents`.
 - **Quarantine repair.** When the silver audit quarantines a document for catalog problems, [a workflow](.github/workflows/factory-corpus-quarantine.yml) has an agent in the corpus sandbox read the document and rewrite its catalog, then audits again. That audit publishes nothing if any other document changed, and posts an issue for any document still quarantined.
 - **Factory Sync.** When a merge changes an agent, environment or vault, [a workflow](.github/workflows/factory-sync.yml) applies [`main.tf`](factory/main.tf) so the running agents match `main`.
