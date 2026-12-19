@@ -9,7 +9,12 @@ supersedes it is broken.
 
 A URL that fails to fetch, or now serves something that does not look like an edit
 of the same document, is broken: it is tried again after a pause, and the stored
-copy stays as it was.
+copy stays as it was. --outcome writes what is still broken for the dispatcher to
+heal.
+
+--moved checks a proposed list of changes instead, and writes nothing: it says
+whether every change only moves a tracked document to a new address that serves the
+same content as the stored copy.
 """
 
 import argparse
@@ -17,6 +22,7 @@ import hashlib
 import html
 import http.client
 import json
+import os
 import re
 import sys
 import time
@@ -71,6 +77,19 @@ def visible_text(body: bytes, ignore: list[str]) -> str:
     return " ".join(text.split())
 
 
+def contents(
+    s3: S3, bucket: str, key: str, body: bytes, ext: str, ignore: list[str]
+) -> tuple[str, str]:
+    digest = hashlib.sha256(body).hexdigest()
+    stored = s3.head_object(Bucket=bucket, Key=key)["Metadata"].get("sha256", "")
+    if not key.endswith(f".{ext}"):
+        raise Refused(f"type changed from {key} to {ext}")
+    if stored == digest or ext == "pdf":
+        return stored, digest
+    page = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+    return visible_text(page, ignore), visible_text(body, ignore)
+
+
 def edited(
     s3: S3,
     bucket: str,
@@ -80,25 +99,53 @@ def edited(
     publishers: dict[str, dict[str, Any]],
 ) -> bool:
     body, ext, final = fetched
-    metadata = s3.head_object(Bucket=bucket, Key=key)["Metadata"]
-    if metadata.get("sha256") == hashlib.sha256(body).hexdigest():
+    ignore = publishers[publisher_of(url, publishers)[0]].get("ignore", [])
+    before, after = contents(s3, bucket, key, body, ext, ignore)
+    if before == after:
         return False
-    if not key.endswith(f".{ext}"):
-        raise Refused(f"type changed from {key} to {ext}")
-    if ext == "html":
-        ignore = publishers[publisher_of(url, publishers)[0]].get("ignore", [])
-        stored = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
-        before, after = visible_text(stored, ignore), visible_text(body, ignore)
-        if before == after:
-            return False
-        if len(after) * 2 < len(before):
-            raise Refused(
-                f"text shrank from {len(before)} to {len(after)} characters, "
-                "which may be an error page"
-            )
+    if len(after) * 2 < len(before):
+        raise Refused(
+            f"text shrank from {len(before)} to {len(after)} characters, "
+            "which may be an error page"
+        )
     if final != url:
         raise Refused(f"redirects to different content at {final}")
     return True
+
+
+def moved(
+    s3: S3,
+    bucket: str,
+    changes: list[dict[str, Any]],
+    publishers: dict[str, dict[str, Any]],
+) -> bool:
+    known = existing_objects(s3, bucket)
+    pacer = Pacer()
+    for change in changes:
+        replaced = change.get("replaces", [])
+        if "add" not in change or len(replaced) != 1 or stem(replaced[0]) not in known:
+            return False
+        url = str(change["add"])
+        try:
+            name, delay = publisher_of(url, publishers)
+            if name != publisher_of(replaced[0], publishers)[0]:
+                return False
+            pacer.wait(urlsplit(url).hostname or "", delay)
+            body, ext, final = fetch(url, publishers)
+            before, after = contents(
+                s3,
+                bucket,
+                known[stem(replaced[0])]["key"],
+                body,
+                ext,
+                publishers[name].get("ignore", []),
+            )
+        except (Refused, OSError, http.client.HTTPException) as error:
+            print(f"{url}: {type(error).__name__}: {error}")
+            return False
+        if final != url or not after or before != after:
+            return False
+    return bool(changes)
 
 
 def check(
@@ -187,13 +234,39 @@ def summary(report: Report) -> str:
     return "\n".join(lines) + "\n"
 
 
+def outcome(s3: S3, bucket: str, report: Report) -> dict[str, Any]:
+    known = existing_objects(s3, bucket)
+    broken: list[dict[str, str | None]] = []
+    for url, error in report.broken.items():
+        found = known.get(stem(url))
+        stored = found and s3.head_object(Bucket=bucket, Key=found["key"])["Metadata"]
+        broken.append(
+            {
+                "url": url,
+                "error": error,
+                "stored_copy_from": stored["retrieved-at"] if stored else None,
+            }
+        )
+    return {"tracked": report.tracked, "broken": broken}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bucket", required=True)
     parser.add_argument("--sources", type=Path, default=HERE / "sources.json")
     parser.add_argument("--summary", type=Path)
+    parser.add_argument("--outcome", type=Path)
+    parser.add_argument("--moved", type=Path)
     args = parser.parse_args(argv)
     s3 = boto3.client("s3", region_name="us-east-1")  # pyright: ignore[reportUnknownMemberType]
+    if args.moved:
+        changes = json.loads(args.moved.read_text())["changes"]
+        same = moved(s3, args.bucket, changes, load_publishers())
+        print(f"moved={json.dumps(same)}")
+        if path := os.environ.get("GITHUB_OUTPUT"):
+            with open(path, "a") as handle:
+                handle.write(f"moved={json.dumps(same)}\n")
+        return 0
     report = refresh(
         s3, args.bucket, json.loads(args.sources.read_text()), load_publishers()
     )
@@ -202,6 +275,9 @@ def main(argv: list[str] | None = None) -> int:
         with args.summary.open("a") as handle:
             handle.write(text)
     print(text)
+    if args.outcome:
+        args.outcome.write_text(json.dumps(outcome(s3, args.bucket, report)))
+        return 0
     return 1 if report.broken else 0
 
 

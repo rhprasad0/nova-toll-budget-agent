@@ -759,6 +759,9 @@ def test_refresh_keeps_the_stored_copy_of_a_broken_url(
     assert list(report.broken) == [f"{base}/fees"]
     assert error in report.broken[f"{base}/fees"]
     assert f"| {base}/fees | " in refresh.summary(report)
+    (broken,) = refresh.outcome(s3, "bucket", report)["broken"]
+    assert broken["url"] == f"{base}/fees" and error in broken["error"]
+    assert broken["stored_copy_from"].endswith("Z")
     assert s3.calls == []
 
 
@@ -778,6 +781,61 @@ def test_refresh_retries_a_broken_url_once_after_a_pause(
     report = refresh.refresh(s3, "bucket", sources, publishers)
 
     assert report == refresh.Report(2, changed=[f"{base}/fees"])
+
+
+def test_only_a_document_serving_the_same_content_at_a_new_address_has_moved(
+    tracked: tuple[str, FakeS3, dict[str, dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base, s3, publishers = tracked
+    monkeypatch.setitem(PAGES, "/same", page(f"{FEES}</p><p>Updated: June 2"))
+    monkeypatch.setitem(PAGES, "/other", page(FEES.replace("12.50", "15.00")))
+    monkeypatch.setitem(PAGES, "/hop", (302, "/same", b""))
+
+    def moved(*changes: dict[str, Any]) -> bool:
+        return refresh.moved(s3, "bucket", list(changes), publishers)
+
+    same: dict[str, Any] = {"add": f"{base}/same", "replaces": [f"{base}/fees"]}
+    assert moved(same)
+    assert not moved()
+    assert not moved(same, {"remove": f"{base}/order.pdf"})
+    assert not moved({"add": f"{base}/same"})
+    for path in ("/other", "/hop", "/order.pdf", "/image.png"):
+        assert not moved({**same, "add": f"{base}{path}"}), path
+    assert not moved({**same, "replaces": [f"{base}/never-stored"]})
+    assert s3.calls == []
+
+
+def test_the_workflows_refresh_commands_write_what_the_dispatcher_reads(
+    tracked: tuple[str, FakeS3, dict[str, dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    base, s3, publishers = tracked
+
+    def client(service: str, region_name: str) -> FakeS3:
+        return s3
+
+    monkeypatch.setattr(refresh.boto3, "client", client)
+    monkeypatch.setattr(refresh, "load_publishers", lambda: publishers)
+    monkeypatch.setitem(PAGES, "/same", PAGES["/fees"])
+    monkeypatch.setitem(PAGES, "/fees", (404, "text/html", b"gone"))
+    sources, outcome = tmp_path / "sources.json", tmp_path / "outcome.json"
+    proposal, outputs = tmp_path / "proposal.json", tmp_path / "outputs"
+    sources.write_text(json.dumps({f"{base}/order.pdf": {}, f"{base}/fees": {}}))
+    move = {"add": f"{base}/same", "replaces": [f"{base}/fees"], "reason": "Moved."}
+    proposal.write_text(json.dumps({"changes": [move]}))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+    run = ["--bucket", "bucket", "--sources", str(sources)]
+
+    assert refresh.main(run) == 1
+    assert refresh.main([*run, "--outcome", str(outcome)]) == 0
+    assert refresh.main([*run, "--moved", str(proposal)]) == 0
+
+    written = json.loads(outcome.read_text())
+    assert written["tracked"] == 2
+    assert [broken["url"] for broken in written["broken"]] == [f"{base}/fees"]
+    assert outputs.read_text() == "moved=true\n"
 
 
 def test_every_tracked_source_is_one_the_writer_accepts() -> None:
