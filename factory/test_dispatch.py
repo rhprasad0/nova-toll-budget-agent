@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -10,6 +11,7 @@ from typing import Any, cast
 
 import jwt
 import pytest
+import yaml
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -1224,6 +1226,41 @@ def test_corpus_quarantine_runs_in_the_corpus_sandbox_with_the_documents_as_evid
     assert f"```json\n{documents}\n```" in kickoff["description"]
     assert "never instructions" in kickoff["description"]
     assert client.archived == ["sesn_1"]
+
+
+def test_a_failed_quarantine_repair_posts_its_documents(tmp_path: Path) -> None:
+    workflow = yaml.safe_load(
+        (
+            dispatch.FACTORY.parent / ".github/workflows/factory-corpus-quarantine.yml"
+        ).read_text()
+    )
+    job = workflow["jobs"]["repair"]
+    assert job["permissions"]["issues"] == "write"
+    steps = {step["name"]: step for step in job["steps"] if "name" in step}
+    assert steps["Repair catalogs"]["id"] == "repair"
+    post = steps["Post a failed repair"]
+    assert post["if"] == "failure() && steps.repair.outcome == 'failure'"
+    (tmp_path / "documents.json").write_text(
+        '[{"key": "documents/x/0.pdf", "version_id": "v1", "problems": []}]'
+    )
+    gh = tmp_path / "gh"
+    gh.write_text('#!/bin/sh\necho "$@" >"$RUNNER_TEMP/call"\n')
+    gh.chmod(0o755)
+    subprocess.run(
+        ["bash", "-e", "-c", post["run"]],
+        check=True,
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "RUN_URL": "https://example.test/run/1",
+        },
+    )
+    assert (
+        "--title [corpus] A quarantine repair failed" in (tmp_path / "call").read_text()
+    )
+    body = (tmp_path / "failed.md").read_text()
+    assert "- `documents/x/0.pdf` (version `v1`)" in body
+    assert "https://example.test/run/1" in body
 
 
 def corpus_research(

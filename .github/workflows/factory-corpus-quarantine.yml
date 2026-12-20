@@ -23,7 +23,7 @@ jobs:
       actions: write
       contents: read
       id-token: write
-      issues: read
+      issues: write
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
@@ -52,6 +52,7 @@ jobs:
           git fetch --quiet --depth=1 origin factory-state
           git show FETCH_HEAD:claude-lock.json >factory/claude-lock.json
       - name: Repair catalogs
+        id: repair
         env:
           FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
         run: uv run --locked --script factory/dispatch.py --repo "$GH_REPO" corpus-quarantine --documents "$RUNNER_TEMP/documents.json"
@@ -60,3 +61,16 @@ jobs:
         run: |
           jq -c '{repaired: (map({key, version_id}) | tojson)}' "$RUNNER_TEMP/documents.json" |
             gh workflow run factory-corpus-silver.yml --ref main --json
+      - name: Post a failed repair
+        if: failure() && steps.repair.outcome == 'failure'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The quarantine agent's session failed or its grader was not satisfied, so these catalogs may be wrong. The next audit checks only that a catalog is complete, so a wrong one can still reach \`gold.documents\`. The run summary links the session. Check each catalog against its document and correct it through \`v2/corpus/writer.py\`."
+            echo
+            jq -r '.[] | "- `\(.key)` (version `\(.version_id)`)"' "$RUNNER_TEMP/documents.json"
+            echo
+            echo "Repair run: $RUN_URL"
+          } >"$RUNNER_TEMP/failed.md"
+          gh issue create --title "[corpus] A quarantine repair failed" --body-file "$RUNNER_TEMP/failed.md"

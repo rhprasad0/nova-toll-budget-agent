@@ -242,7 +242,10 @@ LANES = {
                 "Silver audits again and publishes nothing if any other document changed",
             ),
             ("ship", "Repaired documents reach silver, and commuter ones gold"),
-            ("bot", "Posts an issue for documents still quarantined"),
+            (
+                "bot",
+                "Posts an issue for a failed repair or documents still quarantined",
+            ),
         ),
         group="Keep the data healthy",
         doer="agent",
