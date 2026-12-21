@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="A prototype market dashboard for Northern Virginia express-lane toll prices.">
+  <title>TollChat · Toll markets (prototype)</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/assets/evals.css">
+  <link rel="stylesheet" href="/assets/chat.css">
+  <link rel="stylesheet" href="/assets/markets.css">
+</head>
+<body class="chat-page markets-page">
+  <a class="skip" href="#main">Skip to the toll markets</a>
+  <div class="demo"><strong>Prototype · Simulated prices</strong> · Not real tolls · Replaying one poll every <span id="replay-rate">1.5</span> seconds · <span id="clock">–</span></div>
+  <div class="wrap">
+    <header class="nav">
+      <a class="brand" href="/" aria-label="TollChat home"><span class="mark" aria-hidden="true">T</span><span class="brand-name">tollchat<span style="color:var(--blue)">.</span></span><span class="nav-caption">A toll data project</span></a>
+      <nav class="nav-links" aria-label="Project pages"><a href="/markets.html" aria-current="page">Markets</a><a href="/cost-dashboard">Cost</a><a href="/release-dashboard">Release</a><a href="/assets/latency.html">Latency</a></nav>
+    </header>
+    <div class="market-shell">
+      <main id="main" class="market-main">
+        <header class="market-head">
+          <div>
+            <p class="eyebrow">Northern Virginia express lanes · Dollars per mile</p>
+            <h1>Toll markets</h1>
+          </div>
+          <button id="pause" class="ghost-button" type="button" aria-pressed="false">Pause feed</button>
+        </header>
+        <div id="tape" class="tape" role="group" aria-label="Choose a corridor"></div>
+
+        <section class="panel" aria-labelledby="chart-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="chart-title">–</h2>
+              <p id="chart-subtitle" class="panel-sub">–</p>
+            </div>
+            <div id="intervals" class="segmented" role="group" aria-label="Candle length">
+              <button type="button" data-interval="1800" aria-pressed="true">30 min</button>
+              <button type="button" data-interval="3600" aria-pressed="false">1 hour</button>
+              <button type="button" data-interval="86400" aria-pressed="false">1 day</button>
+            </div>
+          </div>
+          <p id="readout" class="readout" aria-live="off"></p>
+          <div id="chart" class="chart" role="img" aria-label="Candlestick chart of the toll price per mile; the same figures are in the table below"></div>
+          <ul class="legend" aria-label="Chart legend">
+            <li><i class="key key-up" aria-hidden="true"></i>Price rose (hollow)</li>
+            <li><i class="key key-down" aria-hidden="true"></i>Price fell (filled)</li>
+            <li><i class="key key-average" aria-hidden="true"></i>Rolling average, 20 candles</li>
+            <li><i class="key key-usual" aria-hidden="true"></i>Usual for this time of week</li>
+          </ul>
+          <details class="table-view"><summary>View recent candles as a table</summary>
+            <div class="table-scroll"><table><caption>The 12 most recent candles, newest first. Dollars per mile.</caption><thead><tr><th scope="col">Start</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Average</th><th scope="col">Usual</th></tr></thead><tbody id="candle-rows"></tbody></table></div>
+          </details>
+        </section>
+
+        <div class="market-grid">
+          <section class="panel" aria-labelledby="movers-title">
+            <div class="panel-head"><div><h2 id="movers-title">Top movers</h2><p class="panel-sub">Trips furthest from their usual price right now</p></div></div>
+            <div class="table-scroll"><table class="movers"><thead><tr><th scope="col">Trip</th><th scope="col" class="num">Now</th><th scope="col" class="num">Usual</th><th scope="col">Against usual</th></tr></thead><tbody id="mover-rows"></tbody></table></div>
+          </section>
+          <section class="panel" aria-labelledby="heat-title">
+            <div class="panel-head"><div><h2 id="heat-title">When it is expensive</h2><p id="heat-subtitle" class="panel-sub">–</p></div></div>
+            <div class="table-scroll"><table id="heatmap" class="heatmap"></table></div>
+            <p class="scale"><span id="scale-low">$0</span><i aria-hidden="true"></i><span id="scale-high">–</span><span class="scale-closed"><b aria-hidden="true"></b>Not tolled</span></p>
+          </section>
+        </div>
+
+        <section class="panel" aria-labelledby="strip-title">
+          <div class="panel-head"><div><h2 id="strip-title">Along the corridor</h2><p id="strip-subtitle" class="panel-sub">–</p></div></div>
+          <ol id="strip" class="strip"></ol>
+        </section>
+
+        <section class="panel pipeline" aria-labelledby="pipeline-title">
+          <h2 id="pipeline-title">Pipeline</h2>
+          <dl id="pipeline"></dl>
+        </section>
+      </main>
+
+      <aside id="dock" class="chat-dock" aria-labelledby="dock-title">
+        <div class="dock-head">
+          <h2 id="dock-title">Ask TollChat</h2>
+          <button id="dock-toggle" class="ghost-button" type="button" aria-expanded="true" aria-controls="dock-body">Hide</button>
+        </div>
+        <div id="dock-body" class="dock-body">
+          <p class="dock-lede">An assistant that answers from toll data and source documents.</p>
+          <section id="starter-wrap" class="starter-wrap" aria-labelledby="starter-label">
+            <p id="starter-label" class="starter-label">Try a question</p>
+            <div class="starters">
+              <button class="starter-chip" type="button" data-prompt-index="0" aria-label="What is the current price from Dumfries to Washington?"><small>Current toll</small><strong>Dumfries → DC</strong><span aria-hidden="true">↗</span></button>
+              <button class="starter-chip" type="button" data-prompt-index="1" aria-label="Estimate take-home pay for a Leesburg to Washington commute on Mondays and Fridays, leaving at 8:30 AM and returning at 5:30 PM for 96 days a year, on a $130,000 gross annual salary"><small>Annual commute</small><strong>Leesburg → DC</strong><span aria-hidden="true">↗</span></button>
+            </div>
+          </section>
+          <section id="transcript" aria-live="polite" aria-label="Chat transcript"></section>
+          <form id="chat" aria-busy="false">
+            <div class="composer-top"><label for="message">Ask about a trip or a rule</label><button id="reset" class="new-chat" type="button">New chat ↗</button></div>
+            <textarea id="message" required maxlength="8000" placeholder="Why is I-66 only tolled at rush hour?"></textarea>
+            <div class="composer-actions"><small>Shift+Enter adds a line</small><button type="submit">Ask <span aria-hidden="true">↑</span></button></div>
+            <p class="input-warning">Do not submit names, addresses, account numbers, credentials, or other confidential information.</p>
+          </form>
+        </div>
+      </aside>
+    </div>
+    <footer class="site-footer">
+      <p>Every price on this page is simulated. TollChat is independent and is not affiliated with VDOT or any toll operator.</p>
+    </footer>
+  </div>
+  <script type="module" src="/assets/markets.mjs"></script>
+  <script type="module" src="/chat.mjs"></script>
+</body>
+</html>

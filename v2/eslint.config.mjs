@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import globals from "globals";
 
 export default [
-  { ignores: ["**/node_modules/**", "**/.venv/**", "**/build/**", "**/.worktrees/**", "**/agent/assets/markdown-it.esm.min.mjs", "**/agent/assets/maplibre-gl-6.0.0/maplibre-gl.mjs", "**/agent/assets/maplibre-gl-6.0.0/maplibre-gl-shared.mjs", "**/agent/assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs", "**/*.d.mts"] },
+  { ignores: ["**/node_modules/**", "**/.venv/**", "**/build/**", "**/.worktrees/**", "**/agent/assets/markdown-it.esm.min.mjs", "**/agent/assets/maplibre-gl-6.0.0/maplibre-gl.mjs", "**/agent/assets/maplibre-gl-6.0.0/maplibre-gl-shared.mjs", "**/agent/assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs", "**/agent/assets/lightweight-charts-5.4.0/lightweight-charts.mjs", "**/*.d.mts"] },
   js.configs.recommended,
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
   { basePath: import.meta.dirname, files: ["agent/**/*.{js,mjs,cjs}"], ignores: ["agent/public-api-gate.js", "agent/public-report-routes.js"], languageOptions: { globals: globals.browser } },
