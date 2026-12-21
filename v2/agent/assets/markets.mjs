@@ -183,7 +183,7 @@ const renderTape = () => {
       node("span", { className: "tile-state", text: open ? "Live" : "Not tolled now" }),
       node("span", { className: "tile-last", text: money(last.value) }, [node("small", { text: open ? " / mile" : " last" })]),
       spark,
-      node("span", { className: "tile-delta" }, [open || !session ? deltaNode(deviation(last.value, feed.usual(symbol.id, now)), " against usual") : `Weekdays ${minuteLabel(session[0])} to ${minuteLabel(session[1])}`]),
+      node("span", { className: "tile-delta" }, [open || !session ? deltaNode(deviation(last.value, feed.usual(symbol.id, now)), " vs usual") : `Weekdays ${minuteLabel(session[0])} to ${minuteLabel(session[1])}`]),
     );
     tile.addEventListener("click", () => select(symbol));
     return tile;

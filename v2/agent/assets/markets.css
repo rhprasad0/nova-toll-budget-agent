@@ -1,6 +1,6 @@
 .markets-page { --up:#00918c; --down:#b8434f; --average:#b07a1e; --grid:#eef1ee; }
 .markets-page .wrap { max-width:1560px; }
-.market-shell { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:28px; align-items:start; margin:22px 0 32px; }
+.market-shell { display:grid; grid-template-columns:minmax(0,1fr) clamp(400px,30vw,480px); gap:28px; align-items:start; margin:22px 0 32px; }
 .market-shell[data-dock=closed] { grid-template-columns:minmax(0,1fr) auto; }
 .market-main { display:grid; gap:18px; min-width:0; }
 .market-head { display:flex; align-items:end; justify-content:space-between; gap:16px; }
@@ -91,19 +91,19 @@
 .pipeline dd { margin:0; color:var(--ink); font-weight:650; font-variant-numeric:tabular-nums; }
 
 .chat-dock { position:sticky; top:16px; display:flex; flex-direction:column; min-width:0; max-height:calc(100svh - 32px); border:1px solid var(--line); border-radius:14px; background:#fbfcfa; }
-.dock-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-bottom:1px solid var(--line); }
-.dock-body { display:flex; flex-direction:column; gap:14px; min-height:0; padding:14px; overflow-y:auto; }
-.dock-lede { margin:0; color:var(--muted); font-size:.74rem; line-height:1.6; }
+.dock-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 22px; border-bottom:1px solid var(--line); }
+.dock-body { display:flex; flex-direction:column; gap:20px; min-height:0; padding:22px; overflow-y:auto; }
+.dock-lede { margin:0; color:var(--muted); font-size:.84rem; line-height:1.65; }
 .chat-dock .starter-wrap { margin:0; }
-.chat-dock .starters { grid-template-columns:1fr; }
 .chat-dock #transcript { padding:0; }
-.chat-dock #chat { padding:14px; border-radius:12px; box-shadow:none; }
+.chat-dock #chat { gap:14px; padding:18px; border-radius:12px; box-shadow:none; }
+.chat-dock #message { min-height:96px; }
 .market-shell[data-dock=closed] .dock-body { display:none; }
 .market-shell[data-dock=closed] .dock-head { border-bottom:0; }
 .market-shell[data-dock=closed] .dock-head h2 { display:none; }
 .markets-page .site-footer p { margin:0; }
 
-@media (max-width:1180px) {
+@media (max-width:1280px) {
   .market-shell,.market-shell[data-dock=closed] { grid-template-columns:minmax(0,1fr); }
   .chat-dock { position:static; max-height:none; }
   .market-shell[data-dock=closed] .dock-head h2 { display:block; }
