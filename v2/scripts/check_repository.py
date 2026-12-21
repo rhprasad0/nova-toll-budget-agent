@@ -41,6 +41,7 @@ VENDORED = {
     "v2/agent/assets/maplibre-gl-6.0.0/maplibre-gl.mjs",
     "v2/agent/assets/maplibre-gl-6.0.0/maplibre-gl-shared.mjs",
     "v2/agent/assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs",
+    "v2/agent/assets/lightweight-charts-5.4.0/lightweight-charts.mjs",
 }
 IGNORED_DIRECTORIES = {".git", ".worktrees", ".venv", "node_modules", "__pycache__"}
 

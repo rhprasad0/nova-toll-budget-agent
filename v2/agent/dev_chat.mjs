@@ -214,18 +214,20 @@ const start = () => {
     form.setAttribute("aria-busy", String(busy));
   };
 
-  const mapWatchdog = setTimeout(() => {
-    /** @type {HTMLElement} */ (document.querySelector("#map-loading")).hidden = true;
-    /** @type {HTMLElement} */ (document.querySelector("#map-error")).hidden = false;
-  }, 12000);
-  import("./assets/commute-map.mjs")
-    .then(({ mountCommuteMap }) => mountCommuteMap(mapWatchdog))
-    .catch((error) => {
-      clearTimeout(mapWatchdog);
-      console.error("TollChat map failed", error);
+  if (document.querySelector("#commute-map")) {
+    const mapWatchdog = setTimeout(() => {
       /** @type {HTMLElement} */ (document.querySelector("#map-loading")).hidden = true;
       /** @type {HTMLElement} */ (document.querySelector("#map-error")).hidden = false;
-    });
+    }, 12000);
+    import("./assets/commute-map.mjs")
+      .then(({ mountCommuteMap }) => mountCommuteMap(mapWatchdog))
+      .catch((error) => {
+        clearTimeout(mapWatchdog);
+        console.error("TollChat map failed", error);
+        /** @type {HTMLElement} */ (document.querySelector("#map-loading")).hidden = true;
+        /** @type {HTMLElement} */ (document.querySelector("#map-error")).hidden = false;
+      });
+  }
 
   for (const button of starterButtons) {
     button.addEventListener("click", () => {

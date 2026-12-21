@@ -274,6 +274,12 @@ def test_http_asset_allowlist_preserves_bytes_headers_and_rejections() -> None:
         "/assets/maplibre-gl-6.0.0/maplibre-gl.mjs": "text/javascript; charset=utf-8",
         "/assets/maplibre-gl-6.0.0/maplibre-gl-shared.mjs": "text/javascript; charset=utf-8",
         "/assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs": "text/javascript; charset=utf-8",
+        "/markets.html": "text/html; charset=utf-8",
+        "/assets/markets.css": "text/css; charset=utf-8",
+        "/assets/markets.mjs": "text/javascript; charset=utf-8",
+        "/assets/markets-feed.mjs": "text/javascript; charset=utf-8",
+        "/assets/lightweight-charts-5.4.0/LICENSE.txt": "text/plain; charset=utf-8",
+        "/assets/lightweight-charts-5.4.0/lightweight-charts.mjs": "text/javascript; charset=utf-8",
     }
     headers = {
         "Cache-Control": "no-store",

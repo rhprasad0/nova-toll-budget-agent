@@ -139,12 +139,13 @@ def create_server(
     static = {
         f"/{name}": (_ASSET_ROOT / name, content_type)
         for content_type, names in {
-            "text/html; charset=utf-8": ("dev_chat.html", "faq.html"),
+            "text/html; charset=utf-8": ("dev_chat.html", "faq.html", "markets.html"),
             "text/plain; charset=utf-8": (
                 "privacy.txt",
                 "terms.txt",
                 "assets/LICENSE.txt",
                 "assets/maplibre-gl-6.0.0/LICENSE.txt",
+                "assets/lightweight-charts-5.4.0/LICENSE.txt",
             ),
             "text/javascript; charset=utf-8": (
                 "dev_chat.mjs",
@@ -155,11 +156,15 @@ def create_server(
                 "assets/maplibre-gl-6.0.0/maplibre-gl.mjs",
                 "assets/maplibre-gl-6.0.0/maplibre-gl-shared.mjs",
                 "assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs",
+                "assets/markets.mjs",
+                "assets/markets-feed.mjs",
+                "assets/lightweight-charts-5.4.0/lightweight-charts.mjs",
             ),
             "image/png": ("assets/tollchat-logo.png", "assets/favicon.png"),
             "text/css; charset=utf-8": (
                 "assets/evals.css",
                 "assets/chat.css",
+                "assets/markets.css",
                 "assets/maplibre-gl-6.0.0/maplibre-gl.css",
             ),
             "application/json; charset=utf-8": (
