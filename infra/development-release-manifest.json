@@ -158,14 +158,14 @@
     "v2/infra/variables.tf": "e1af07511cdd7dd7b18090475b60164887e89264f8cb47554cdc917045cf9a0d",
     "v2/infra/versions.tf": "2ab98425acb9ee2e395ad5b947f9468817214395548180f6c6db9f64e52054c7",
     "v2/lambdas/chat_proxy/handler.mjs": "b8a4769cd8c9039e607c25ccde364a9f3fb0e33ac8f0f7e3c6c807d073e740bf",
-    "v2/lambdas/chat_proxy/package-lock.json": "4c984ef3f6dc5a084f3c486597f6fed52ab020a0c3d960c762c621926b9138e4",
-    "v2/lambdas/chat_proxy/package.json": "06cb446d64d16ffbb7ee74cdd7c92ff76e70219cfa44e5052f76b6ddda6be913",
+    "v2/lambdas/chat_proxy/package-lock.json": "d8e78423a60daea97d8817004e70d45139482e5620054fa1e904883a913a83bb",
+    "v2/lambdas/chat_proxy/package.json": "123565b53f1282fb14c5cd35253e33487aced635590b2d9c4d3265ff863dc405",
     "v2/lambdas/loader/_bounds.py": "43b5b930347b8773ca86a26aabf1560acaba418ec0994732dbc15e61e36eef5d",
     "v2/lambdas/loader/handler.py": "2c490f11eb538d8e6e39c689d503b18f47b5e4ddeec62a1458e88ff6e976aac5",
     "v2/lambdas/loader/parse_csv.py": "313d5d0843f9e884e7649dc66da3ebc5cdb015e2484899f4152d5ab9fb7b19ac",
     "v2/lambdas/loader/parse_xml.py": "5cd17e7b0e12ecb4a897c3f8fdb1431a3396ad27c1e159f0de10e256ac91cf86",
     "v2/lambdas/publisher/costs.py": "61b82090f88090b0f5742dee2674c8ebc3ce2c38712f9e7dce0b8f2765783abf",
-    "v2/pyproject.toml": "fca1fafaeffe55fd5bf595a5347e64446338721656a422fa8dd8d956ad9d4135",
+    "v2/pyproject.toml": "3ccd6229c6c53e4430ab476bbad195ee09f55d41e79bf1535e91c3f967378062",
     "v2/scripts/adopt_production_baseline.py": "77d574fc0bab36483224a5f8187cb80f107509e80290ab3cac9a2990f52c6737",
     "v2/scripts/blue_green.py": "0e0bf77e64152097fa99f0e027cdf50455dc9c76df64b3a67bd39e16918e9182",
     "v2/scripts/build_agentcore_zips.sh": "9c76ef918f4d7c21b2d7eb6f51f2db6d3103810c2c618c1b73b2ab41c77684c4",
@@ -189,11 +189,11 @@
     "v2/scripts/shared-package-compatibility.json": "70bfd109f596bea10713ee8cf74e79c61bf25450cf470152ff9563df703c6483",
     "v2/scripts/shared_packages.py": "16247f229569e9e89b81e1a36243e183840a38ba4207a61edf227f1222130331",
     "v2/scripts/verify_release_bundle.py": "a0ff16ce79746979c9653b8c71fac4f12f6ca9475f09ebd289b623e66b8483d1",
-    "v2/uv.lock": "d123f975887b109c02ede7aaa3779d57576dfe01d8f200b4ddc340245c5d46ca"
+    "v2/uv.lock": "55b5a7cf64d2ce56246471207c7ffee48a14a9e8040ce7794251b10b036e7c24"
   },
   "packages": {
-    "agentcore.zip": "fecc261d70f56871c435c458dbb17ab2200ec37fec3f659c534acf53f825a8bd",
-    "chat-proxy.zip": "f59eb804277b68bc5c9d81c62833e43146f3ecc280f75be6fea41475f08a0ea2",
+    "agentcore.zip": "b5293aa78ceec39caa8f125d3512ce18d8453d2b68744b8c677b3d6504d534a1",
+    "chat-proxy.zip": "f1bbaeece5da774412e9b798b72ce365b7bd53ac45504a946878f2e2410b651c",
     "loader.zip": "cba006042b77dac2d34b9cb0cb0a89ebb921c4647ddab5bc5206c4ed4a67b2ae",
     "publisher.zip": "acd0e46af7b877b8451a7bca1301ac0e5dc2f19bdde4350c86a884a0b67e98da"
   },
