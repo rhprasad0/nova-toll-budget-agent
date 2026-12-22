@@ -49,8 +49,7 @@ no_em_dashes() {
     'agent/*.html' 'agent/*.mjs' 'agent/*.js' 'agent/*.json' 'agent/*.txt' \
     ':(exclude)agent/assets/LICENSE.txt' \
     ':(exclude)agent/assets/markdown-it.esm.min.mjs' \
-    ':(exclude)agent/assets/maplibre-gl-6.0.0/**' \
-    ':(exclude)agent/assets/lightweight-charts-5.4.0/**' ||
+    ':(exclude)agent/assets/maplibre-gl-6.0.0/**' ||
     {
       echo 'Front-end copy must not contain em dashes.' >&2
       return 1
