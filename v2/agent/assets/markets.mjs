@@ -1,25 +1,34 @@
 import { CandlestickSeries, LineSeries, LineStyle, createChart } from "./lightweight-charts-5.4.0/lightweight-charts.mjs";
-import { createFeed, isOpen } from "./markets-feed.mjs";
 
 /**
  * @typedef {import("./lightweight-charts-5.4.0/lightweight-charts.mjs").UTCTimestamp} UTCTimestamp
- * @typedef {import("./markets-feed.mjs").MarketSymbol} MarketSymbol
- * @typedef {{ time: number, open: number, high: number, low: number, close: number, average: number | null, usual: number | null }} Bar
+ * @typedef {import("./markets-contract.mjs").Snapshot} Snapshot
+ * @typedef {import("./markets-contract.mjs").MarketSymbol} MarketSymbol
+ * @typedef {import("./markets-contract.mjs").Candle} Candle
+ * @typedef {import("./markets-contract.mjs").CandleLength} CandleLength
+ * @typedef {import("./markets-contract.mjs").Unit} Unit
  */
 
-const STEP_MS = 1500;
-const AVERAGE_BARS = 20;
+const SNAPSHOT_URL = "/markets.json";
+const REFRESH_MS = 60000;
+const DELAYED_AFTER_MS = 15 * 60000;
 const VISIBLE_BARS = 96;
-const DAY = 86400;
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const HEAT_ROWS = [1, 2, 3, 4, 5, 6, 0];
+const TABLE_ROWS = 12;
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const UNITS = {
+  usd_per_mile: { title: "Dollars per mile", short: " / mile", per: "per mile" },
+  usd_longest_trip: { title: "Dollars for the longest trip", short: " / trip", per: "for the longest trip" },
+};
 
-const feed = createFeed();
-let selected = feed.symbols[0];
-let interval = 1800;
-let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** @type {Bar[]} */
+/** @type {Snapshot | null} */
+let snapshot = null;
+let failed = false;
+let selectedId = "i95-nb";
+/** @type {CandleLength} */
+let length = "m30";
+/** @type {Candle[]} */
 let bars = [];
+let chartKey = "";
 
 /** @param {string} id */
 const el = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -28,16 +37,29 @@ const at = (time) => /** @type {UTCTimestamp} */ (time);
 /** @param {number | null} value */
 const money = (value) => (value === null ? "–" : `$${value.toFixed(2)}`);
 /** @param {Intl.DateTimeFormatOptions} options */
-const formatter = (options) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...options });
-const dayTime = formatter({ weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const dayOnly = formatter({ weekday: "short", month: "short", day: "numeric" });
-const timeOnly = formatter({ hour: "numeric", minute: "2-digit" });
+const eastern = (options) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", ...options });
+const dayTime = eastern({ weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const dayOnly = eastern({ weekday: "short", month: "short", day: "numeric" });
+const timeOnly = eastern({ hour: "numeric", minute: "2-digit" });
+const monthOnly = eastern({ month: "short" });
+const dateOnly = eastern({ month: "short", day: "numeric" });
 /** @param {number} time */
-const barLabel = (time) => (interval === DAY ? dayOnly : dayTime).format(time * 1000);
-/** @param {number} minute */
-const minuteLabel = (minute) => timeOnly.format(minute * 60000);
+const barLabel = (time) => (length === "d1" ? dayOnly : dayTime).format(time * 1000);
+/** @param {string} clock */
+function formatClock(clock) {
+  const [hour, minute] = clock.split(":").map(Number);
+  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+}
 /** @param {number} hour */
 const hourLabel = (hour) => `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
+/** @param {number} milliseconds */
+const age = (milliseconds) => {
+  const minutes = Math.max(0, Math.round(milliseconds / 60000));
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} hour${hours === 1 ? "" : "s"}`;
+  return `${Math.round(hours / 24)} days`;
+};
 
 /**
  * @template {keyof HTMLElementTagNameMap} K
@@ -59,7 +81,7 @@ const deviation = (now, usual) => (usual ? now / usual - 1 : null);
 const deltaNode = (change, suffix) => {
   const made = node("span");
   if (change === null) {
-    made.textContent = "No usual price for this hour";
+    made.textContent = "No usual price for this time";
     return made;
   }
   const direction = Math.abs(change) < 0.005 ? "flat" : change > 0 ? "up" : "down";
@@ -68,43 +90,44 @@ const deltaNode = (change, suffix) => {
   return made;
 };
 
+/** @param {Snapshot} data */
+const unitText = (data) => UNITS[data.unit];
+/** @param {MarketSymbol} symbol */
+const hoursText = (symbol) => (symbol.tolled_hours ? `Weekdays ${formatClock(symbol.tolled_hours.start)} to ${formatClock(symbol.tolled_hours.end)}` : null);
+
 const chart = createChart(el("chart"), {
   autoSize: true,
   layout: { background: { color: "#ffffff" }, textColor: "#63736d", fontSize: 11, fontFamily: getComputedStyle(document.documentElement).fontFamily },
   grid: { vertLines: { visible: false }, horzLines: { color: "#eef1ee" } },
   rightPriceScale: { borderVisible: false },
-  timeScale: { borderColor: "#dce4de", timeVisible: true, secondsVisible: false, rightOffset: 4 },
-  localization: { priceFormatter: money },
+  timeScale: {
+    borderColor: "#dce4de",
+    timeVisible: true,
+    secondsVisible: false,
+    rightOffset: 4,
+    tickMarkFormatter: (/** @type {UTCTimestamp} */ time, /** @type {number} */ kind) => {
+      const moment = time * 1000;
+      if (kind === 3 || kind === 4) return timeOnly.format(moment);
+      if (kind === 1 || kind === 0) return monthOnly.format(moment);
+      return dateOnly.format(moment);
+    },
+  },
+  localization: { priceFormatter: money, timeFormatter: (/** @type {UTCTimestamp} */ time) => barLabel(time) },
 });
 const usualSeries = chart.addSeries(LineSeries, { color: "#63736d", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 const candleSeries = chart.addSeries(CandlestickSeries, { upColor: "#ffffff", borderUpColor: "#00918c", wickUpColor: "#00918c", downColor: "#b8434f", borderDownColor: "#b8434f", wickDownColor: "#b8434f" });
 const averageSeries = chart.addSeries(LineSeries, { color: "#b07a1e", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 
-/** @param {number} time */
-const bucket = (time) => Math.floor(time / interval) * interval;
-/** @param {number} index */
-const averageAt = (index) => {
-  if (index < AVERAGE_BARS - 1) return null;
-  let total = 0;
-  for (let offset = 0; offset < AVERAGE_BARS; offset += 1) total += bars[index - offset].close;
-  return total / AVERAGE_BARS;
-};
-/** @param {number} time */
-const usualAt = (time) => (interval === DAY ? null : feed.usual(selected.id, time));
-/** @param {import("./markets-feed.mjs").Tick} tick */
-const absorb = (tick) => {
-  const time = bucket(tick.time);
-  const current = bars[bars.length - 1];
-  if (current && current.time === time) {
-    current.high = Math.max(current.high, tick.value);
-    current.low = Math.min(current.low, tick.value);
-    current.close = tick.value;
-  } else {
-    bars.push({ time, open: tick.value, high: tick.value, low: tick.value, close: tick.value, average: null, usual: usualAt(time) });
-  }
+chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+  if (range) el("chart").dataset.range = `${range.from.toFixed(1)},${range.to.toFixed(1)}`;
+});
+
+const selected = () => {
+  const found = snapshot?.symbols.find((symbol) => symbol.id === selectedId);
+  return /** @type {MarketSymbol} */ (found ?? snapshot?.symbols[0]);
 };
 
-/** @param {Bar} bar */
+/** @param {Candle} bar */
 const showReadout = (bar) => {
   /** @type {[string, number | null][]} */
   const fields = [["Open", bar.open], ["High", bar.high], ["Low", bar.low], ["Close", bar.close], ["Average", bar.average], ["Usual", bar.usual]];
@@ -112,91 +135,97 @@ const showReadout = (bar) => {
 };
 
 const renderTable = () => {
-  el("candle-rows").replaceChildren(...bars.slice(-12).reverse().map((bar) => node("tr", {}, [
+  el("candle-rows").replaceChildren(...bars.slice(-TABLE_ROWS).reverse().map((bar) => node("tr", {}, [
     node("td", { text: barLabel(bar.time) }),
     ...[bar.open, bar.high, bar.low, bar.close, bar.average, bar.usual].map((value) => node("td", { text: money(value) })),
   ])));
 };
 
 const renderChart = () => {
-  bars = [];
-  for (const tick of feed.ticks(selected.id)) absorb(tick);
-  bars.forEach((bar, index) => { bar.average = averageAt(index); });
+  const symbol = selected();
+  const key = `${symbol.id}:${length}`;
+  const range = chart.timeScale().getVisibleLogicalRange();
+  const previous = bars;
+  bars = symbol.candles[length];
   candleSeries.setData(bars.map((bar) => ({ time: at(bar.time), open: bar.open, high: bar.high, low: bar.low, close: bar.close })));
   averageSeries.setData(bars.flatMap((bar) => (bar.average === null ? [] : [{ time: at(bar.time), value: bar.average }])));
   usualSeries.setData(bars.flatMap((bar) => (bar.usual === null ? [] : [{ time: at(bar.time), value: bar.usual }])));
-  chart.timeScale().setVisibleLogicalRange({ from: bars.length - VISIBLE_BARS, to: bars.length + 3 });
-  el("chart-title").textContent = `${selected.code} · ${selected.name}`;
-  el("chart-subtitle").textContent = selected.session
-    ? `Dollars per mile · Tolled weekdays ${minuteLabel(selected.session[0])} to ${minuteLabel(selected.session[1])}, so the chart skips the hours between`
-    : "Dollars per mile · Priced around the clock";
+  if (key !== chartKey || !range || !previous.length) {
+    chart.timeScale().setVisibleLogicalRange({ from: bars.length - VISIBLE_BARS, to: bars.length + 3 });
+  } else {
+    const span = range.to - range.from;
+    const gap = previous.length - range.to;
+    if (gap >= -4) {
+      chart.timeScale().setVisibleLogicalRange({ from: bars.length - gap - span, to: bars.length - gap });
+    } else {
+      const anchor = bars.findIndex((bar) => bar.time === previous[Math.max(0, Math.round(range.from))]?.time);
+      const from = anchor < 0 ? range.from : anchor;
+      chart.timeScale().setVisibleLogicalRange({ from, to: from + span });
+    }
+  }
+  chartKey = key;
+  const data = /** @type {Snapshot} */ (snapshot);
+  el("chart-title").textContent = `${symbol.code} · ${symbol.name}`;
+  const hours = hoursText(symbol);
+  const detail = hours ? `Tolled ${hours.replace(/^Weekdays/, "weekdays")}, so the chart skips the hours between` : "Priced whenever its direction is open";
+  const history = symbol.priced_now ? "" : hours ? ". Not tolled now: showing history" : ". Not priced now: showing history";
+  el("chart-subtitle").textContent = `${unitText(data).title} · ${detail}${history}`;
   showReadout(bars[bars.length - 1]);
-  renderTable();
-};
-
-const updateChart = () => {
-  const ticks = feed.ticks(selected.id);
-  absorb(ticks[ticks.length - 1]);
-  const bar = bars[bars.length - 1];
-  bar.average = averageAt(bars.length - 1);
-  candleSeries.update({ time: at(bar.time), open: bar.open, high: bar.high, low: bar.low, close: bar.close });
-  if (bar.average !== null) averageSeries.update({ time: at(bar.time), value: bar.average });
-  if (bar.usual !== null) usualSeries.update({ time: at(bar.time), value: bar.usual });
-  showReadout(bar);
   renderTable();
 };
 
 chart.subscribeCrosshairMove((param) => {
   const bar = param.time === undefined ? undefined : bars.find((candidate) => candidate.time === param.time);
-  showReadout(bar ?? bars[bars.length - 1]);
+  if (bars.length) showReadout(bar ?? bars[bars.length - 1]);
 });
 
-/** @param {import("./markets-feed.mjs").Tick[]} ticks */
-const sparkPath = (ticks) => {
-  const values = ticks.map((tick) => tick.value);
+/** @param {number[]} values */
+const sparkPath = (values) => {
   const low = Math.min(...values);
   const span = Math.max(...values) - low || 1;
   return values.map((value, index) => `${index ? "L" : "M"}${(2 + (index / Math.max(values.length - 1, 1)) * 80).toFixed(1)} ${(31 - ((value - low) / span) * 28).toFixed(1)}`).join(" ");
 };
 
 const renderTape = () => {
-  const now = feed.now();
-  const focused = [...el("tape").children].indexOf(/** @type {Element} */ (document.activeElement));
-  el("tape").replaceChildren(...feed.symbols.map((symbol) => {
-    const open = isOpen(symbol, now);
-    const last = feed.last(symbol.id);
+  const data = /** @type {Snapshot} */ (snapshot);
+  const units = unitText(data);
+  el("tape").replaceChildren(...data.symbols.map((symbol) => {
+    const live = symbol.priced_now;
+    const last = symbol.last;
+    const hours = hoursText(symbol);
     const tile = node("button", { className: "tile" });
     tile.type = "button";
-    tile.dataset.open = String(open);
-    tile.setAttribute("aria-pressed", String(symbol === selected));
-    tile.setAttribute("aria-label", `${symbol.name}, ${open ? `${money(last.value)} per mile` : "not tolled now"}`);
+    tile.dataset.open = String(live);
+    tile.dataset.focusKey = `tile:${symbol.id}`;
+    tile.setAttribute("aria-pressed", String(symbol.id === selectedId));
+    tile.setAttribute("aria-label", `${symbol.name}, ${live && last ? `${money(last.value)} ${units.per}` : `${hours ? "not tolled now" : "not priced now"}${last ? `, last price ${money(last.value)}` : ""}`}`);
     const spark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     spark.setAttribute("class", "tile-spark");
     spark.setAttribute("viewBox", "0 0 84 34");
     spark.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", sparkPath(feed.ticks(symbol.id).slice(-36)));
-    spark.append(path);
-    const session = symbol.session;
+    const closes = symbol.candles.m30.slice(-36).map((bar) => bar.close);
+    if (closes.length) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", sparkPath(closes));
+      spark.append(path);
+    }
     tile.append(
       node("span", { className: "tile-code", text: symbol.code }),
-      node("span", { className: "tile-state", text: open ? "Live" : "Not tolled now" }),
-      node("span", { className: "tile-last", text: money(last.value) }, [node("small", { text: open ? " / mile" : " last" })]),
+      node("span", { className: "tile-state", text: live ? "Live" : hours ? "Not tolled now" : "Not priced now" }),
+      node("span", { className: "tile-last", text: last ? money(last.value) : "–" }, [node("small", { text: live ? units.short : " last" })]),
       spark,
-      node("span", { className: "tile-delta" }, [open || !session ? deltaNode(deviation(last.value, feed.usual(symbol.id, now)), " vs usual") : `Weekdays ${minuteLabel(session[0])} to ${minuteLabel(session[1])}`]),
+      node("span", { className: "tile-delta" }, [live && last ? deltaNode(deviation(last.value, symbol.usual_now), " vs usual") : hours ?? "Direction closed or no recent price"]),
     );
-    tile.addEventListener("click", () => select(symbol));
+    tile.addEventListener("click", () => select(symbol.id));
     return tile;
   }));
-  if (focused >= 0) /** @type {HTMLElement} */ (el("tape").children[focused]).focus();
 };
 
 const renderMovers = () => {
-  const ranked = feed.trips()
-    .map((trip) => ({ trip, change: deviation(trip.price, trip.usual) }))
-    .sort((left, right) => Math.abs(right.change ?? 0) - Math.abs(left.change ?? 0))
-    .slice(0, 8);
-  el("mover-rows").replaceChildren(...ranked.map(({ trip, change }) => {
+  const data = /** @type {Snapshot} */ (snapshot);
+  const codes = new Map(data.symbols.map((symbol) => [symbol.id, symbol.code]));
+  el("mover-rows").replaceChildren(...data.movers.map((trip) => {
+    const change = deviation(trip.price, trip.usual);
     const cell = node("td", { className: "deviation" });
     const bar = node("span", { className: "deviation-bar" });
     bar.style.width = `${Math.min(Math.abs(change ?? 0), 0.5) * 100}%`;
@@ -204,28 +233,31 @@ const renderMovers = () => {
     cell.dataset.direction = label.dataset.direction ?? "flat";
     cell.append(node("span", { className: "deviation-track" }, [bar]), label);
     return node("tr", {}, [
-      node("td", { text: `${trip.from} → ${trip.to}` }, [node("small", { text: `${trip.symbol.code} · ${trip.miles} mi` })]),
+      node("td", { text: `${trip.from} → ${trip.to}` }, [node("small", { text: `${codes.get(trip.symbol)}${trip.distance_miles === null ? "" : ` · ${trip.distance_miles} mi`}` })]),
       node("td", { className: "num", text: money(trip.price) }),
       node("td", { className: "num", text: money(trip.usual) }),
       cell,
     ]);
   }));
+  if (!data.movers.length) el("mover-rows").replaceChildren(node("tr", {}, [node("td", { text: "No corridor is priced right now." })]));
 };
 
 const renderHeatmap = () => {
-  const grid = feed.heatmap(selected.id);
-  const peak = Math.max(...grid.flat().map((value) => value ?? 0));
+  const data = /** @type {Snapshot} */ (snapshot);
+  const symbol = selected();
+  const grid = symbol.heatmap;
+  const peak = Math.max(0, ...grid.flat().map((value) => value ?? 0)) || 1;
   const head = node("tr", {}, [node("td"), ...Array.from({ length: 8 }, (_, index) => {
     const cell = node("th", { text: hourLabel(index * 3) });
     cell.colSpan = 3;
     cell.scope = "colgroup";
     return cell;
   })]);
-  const rows = HEAT_ROWS.map((day) => {
-    const label = node("th", { text: WEEKDAYS[day] });
+  const rows = WEEKDAYS.map((day, index) => {
+    const label = node("th", { text: day });
     label.scope = "row";
-    return node("tr", {}, [label, ...grid[day].map((value, hour) => {
-      const text = `${WEEKDAYS[day]} ${hourLabel(hour)}: ${value === null ? "not tolled" : `${money(value)} per mile`}`;
+    return node("tr", {}, [label, ...grid[index].map((value, hour) => {
+      const text = `${day} ${hourLabel(hour)}: ${value === null ? "not priced" : `${money(value)} ${unitText(data).per}`}`;
       const cell = node("td", {}, [node("span", { className: "sr-only", text })]);
       cell.title = text;
       if (value === null) cell.dataset.closed = "";
@@ -234,77 +266,108 @@ const renderHeatmap = () => {
     })]);
   });
   el("heatmap").replaceChildren(node("thead", {}, [head]), node("tbody", {}, rows));
-  el("heat-subtitle").textContent = `${selected.code} · Average dollars per mile by hour, last 12 weeks`;
+  el("heat-subtitle").textContent = `${symbol.code} · Average ${unitText(data).title.toLowerCase()} by hour, last ${Math.max(1, Math.round(data.pipeline.history_days / 7))} weeks`;
   el("scale-high").textContent = money(peak);
 };
 
 const renderStrip = () => {
-  const segments = feed.segments(selected.id);
-  const open = isOpen(selected, feed.now());
-  const peak = Math.max(...segments.map((segment) => segment.price / segment.miles));
+  const symbol = selected();
+  const live = symbol.priced_now;
+  const segments = symbol.stretches;
+  const peak = Math.max(0.01, ...segments.map((segment) => segment.price));
   const items = segments.map((segment) => {
     const item = node("li", {}, [
-      node("span", { className: "strip-price", text: open ? money(segment.price) : "–" }, [node("small", { text: `${segment.miles} mi` })]),
+      node("span", { className: "strip-price", text: money(segment.price) }),
       node("span", { className: "strip-line" }),
       node("span", { className: "strip-name", text: segment.from }),
     ]);
-    item.style.setProperty("--miles", String(segment.miles));
-    item.style.setProperty("--weight", open ? (segment.price / segment.miles / peak).toFixed(2) : "0");
+    item.style.setProperty("--miles", "1");
+    item.style.setProperty("--weight", (segment.price / peak).toFixed(2));
     return item;
   });
-  const end = node("li", {}, [node("span", { className: "strip-price", text: "" }), node("span", { className: "strip-line" }), node("span", { className: "strip-name", text: segments[segments.length - 1].to })]);
-  end.style.setProperty("--weight", "0");
-  el("strip").replaceChildren(...items, end);
-  el("strip-subtitle").textContent = open ? `${selected.code} · Current toll for each stretch, in travel order` : `${selected.code} · Not tolled right now`;
+  if (segments.length) {
+    const end = node("li", {}, [node("span", { className: "strip-price", text: "" }), node("span", { className: "strip-line" }), node("span", { className: "strip-name", text: segments[segments.length - 1].to })]);
+    end.style.setProperty("--weight", "0");
+    items.push(end);
+  }
+  el("strip").replaceChildren(...items);
+  el("strip-subtitle").textContent = live ? `${symbol.code} · Current toll for each stretch, in travel order` : `${symbol.code} · ${hoursText(symbol) ? "Not tolled right now" : "Not priced right now"}`;
 };
 
 const renderPipeline = () => {
-  const health = feed.health();
+  const data = /** @type {Snapshot} */ (snapshot);
+  const health = data.pipeline;
   /** @type {[string, string][]} */
   const facts = [
-    ["Source", "Simulated feed"],
-    ["Last poll", dayTime.format(health.lastTick * 1000)],
-    ["Polls today", String(health.polls)],
-    ["Backfilled today", String(health.backfilled)],
-    ["Load delay", `${health.lagSeconds} s`],
-    ["History", "12 weeks"],
+    ["Source", data.simulated ? "Simulated feed" : "Express-lane toll feeds"],
+    ["Last poll", health.last_poll_at ? dayTime.format(new Date(health.last_poll_at)) : "–"],
+    ["Polls today", `${health.polls_received_today} of ${health.polls_expected_today} expected`],
+    ["Load delay", health.ingest_delay_seconds === null ? "–" : `${health.ingest_delay_seconds} s`],
+    ["History", `${health.history_days} days`],
   ];
   el("pipeline").replaceChildren(...facts.map(([term, value]) => node("div", {}, [node("dt", { text: term }), node("dd", { text: value })])));
-  el("clock").textContent = `Simulated clock ${dayTime.format(feed.now() * 1000)}`;
 };
 
-const renderLive = () => {
-  renderTape();
-  renderMovers();
-  renderStrip();
-  renderPipeline();
+const renderBanner = () => {
+  const banner = el("banner");
+  const state = el("feed-state");
+  const error = el("feed-error");
+  error.hidden = snapshot !== null || !failed;
+  el("market-body").hidden = snapshot === null;
+  /** @type {string[]} */
+  const notes = [];
+  if (!snapshot) {
+    banner.hidden = true;
+    state.hidden = failed;
+    state.textContent = "Loading toll prices…";
+    return;
+  }
+  const generated = new Date(snapshot.generated_at);
+  const behind = Date.now() - generated.getTime();
+  banner.hidden = false;
+  banner.dataset.simulated = String(snapshot.simulated);
+  banner.replaceChildren(snapshot.simulated
+    ? node("strong", { text: "Simulated prices" })
+    : node("strong", { text: "As of " }, [dayTime.format(generated) + " ET"]));
+  if (snapshot.simulated) banner.append(` · Not real tolls · Snapshot from ${dayTime.format(generated)} ET`);
+  if (behind > DELAYED_AFTER_MS) notes.push(`Feed delayed: this snapshot is ${age(behind)} old`);
+  if (failed) notes.push(`Feed unavailable: showing the last good snapshot from ${dayTime.format(generated)} ET`);
+  state.hidden = notes.length === 0;
+  state.dataset.delayed = String(behind > DELAYED_AFTER_MS);
+  state.dataset.unavailable = String(failed);
+  state.textContent = notes.join(" · ");
 };
 
-/** @param {MarketSymbol} symbol */
-const select = (symbol) => {
-  selected = symbol;
-  renderChart();
-  renderHeatmap();
-  renderLive();
+const render = () => {
+  const focus = /** @type {HTMLElement | null} */ (document.activeElement)?.dataset?.focusKey;
+  renderBanner();
+  if (snapshot) {
+    const symbol = selected();
+    selectedId = symbol.id;
+    el("subtitle").textContent = `Northern Virginia express lanes · ${unitText(snapshot).title}`;
+    renderChart();
+    renderTape();
+    renderMovers();
+    renderHeatmap();
+    renderStrip();
+    renderPipeline();
+  }
+  if (focus) /** @type {HTMLElement | null} */ (document.querySelector(`[data-focus-key="${focus}"]`))?.focus();
+};
+
+/** @param {string} id */
+const select = (id) => {
+  selectedId = id;
+  render();
 };
 
 for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (el("intervals").querySelectorAll("button"))) {
   button.addEventListener("click", () => {
-    interval = Number(button.dataset.interval);
+    length = /** @type {CandleLength} */ (button.dataset.length);
     for (const other of el("intervals").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === button));
-    renderChart();
+    if (snapshot) renderChart();
   });
 }
-
-const pause = el("pause");
-const showPaused = () => {
-  pause.setAttribute("aria-pressed", String(paused));
-  pause.textContent = paused ? "Resume feed" : "Pause feed";
-};
-pause.addEventListener("click", () => {
-  paused = !paused;
-  showPaused();
-});
 
 const shell = /** @type {HTMLElement} */ (document.querySelector(".market-shell"));
 const dockToggle = el("dock-toggle");
@@ -315,11 +378,24 @@ dockToggle.addEventListener("click", () => {
   dockToggle.textContent = closed ? "Ask TollChat" : "Hide";
 });
 
-el("replay-rate").textContent = String(STEP_MS / 1000);
-showPaused();
-select(selected);
-setInterval(() => {
-  if (paused) return;
-  if (feed.step().includes(selected.id)) updateChart();
-  renderLive();
-}, STEP_MS);
+/** @param {unknown} value @returns {value is Snapshot} */
+const usable = (value) => typeof value === "object" && value !== null && /** @type {{ schema_version?: unknown }} */ (value).schema_version === 1 && Array.isArray(/** @type {{ symbols?: unknown }} */ (value).symbols);
+
+const load = async () => {
+  try {
+    const response = await fetch(SNAPSHOT_URL, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    if (!usable(body)) throw new Error("not a markets snapshot");
+    snapshot = body;
+    failed = false;
+  } catch {
+    failed = true;
+  }
+  render();
+};
+
+dockToggle.dataset.ready = "true";
+render();
+load();
+setInterval(load, REFRESH_MS);
