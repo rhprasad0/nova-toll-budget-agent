@@ -63,7 +63,7 @@ def test_main_rejects_arguments_before_runner(monkeypatch: pytest.MonkeyPatch) -
 def test_migration_candidates_are_registered_and_exclude_bootstrap_files() -> None:
     schemas, _ = runner._registry()
     migrations: Any = runner._migration_candidates(schemas)
-    assert len(migrations) == 36
+    assert len(migrations) == 37
     assert migrations[0].number == 2
     assert migrations[-1].number == 38
     assert all("rollback" not in migration.path for migration in migrations)
