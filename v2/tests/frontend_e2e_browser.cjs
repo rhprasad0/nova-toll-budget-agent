@@ -333,8 +333,25 @@ const { chromium } = require('playwright');
         const notice = await feedState(page).innerText();
         assert.ok(notice.includes('Feed delayed') && notice.includes('42 minutes'), `The notice names the age, got ${notice}`);
         assert.equal(await page.locator('#tape .tile').count(), 4);
+        assert.equal(await page.locator('[data-focus-key="tile:i95-nb"] .tile-state').innerText(), 'Last known', 'A delayed snapshot is not shown as live');
+        assert.equal(await page.locator('[data-focus-key="tile:i95-nb"]').getAttribute('data-open'), 'false');
+        assert.ok((await page.locator('#chart-subtitle').innerText()).includes('Feed delayed: showing the last known prices'));
+        assert.ok((await page.locator('#strip-subtitle').innerText()).includes('Last known toll for each stretch'));
+        assert.equal(await page.locator('[data-focus-key="tile:i66-wb"] .tile-state').innerText(), 'Not tolled now');
         await noOverflow(page);
-      }, { at: generatedAt + 42 * 60000 });
+      }, { at: generatedAt + 42 * 60000, setup: () => { markets.body = JSON.stringify({ ...fixture, simulated: false }); } });
+
+      await marketsFlow(`markets-${size}-no-candles-yet`, viewport, async page => {
+        await page.locator('#tape .tile').first().waitFor();
+        await page.locator('[data-focus-key="tile:i66-wb"]').click();
+        assert.equal(await page.locator('#readout').innerText(), 'No prices in this period yet');
+        assert.equal(await page.locator('#candle-rows tr').count(), 0);
+        assert.ok(await page.locator('#mover-rows tr').count() > 0, 'The rest of the page still renders');
+        assert.ok((await page.locator('#heat-subtitle').innerText()).endsWith('last 12 weeks'));
+        await page.locator('[data-focus-key="tile:i95-nb"]').click();
+        assert.ok((await page.locator('#readout').innerText()).includes('Open'));
+        await noOverflow(page);
+      }, { setup: () => { markets.body = JSON.stringify({ ...fixture, symbols: fixture.symbols.map(symbol => symbol.id === 'i66-wb' ? { ...symbol, last: null, candles: { m30: [], h1: [], d1: [] } } : symbol) }); } });
 
       await marketsFlow(`markets-${size}-feed-unavailable-after-a-good-render`, viewport, async page => {
         await page.locator('#tape .tile').first().waitFor(); await chartRendered(page);

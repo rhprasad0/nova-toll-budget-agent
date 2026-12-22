@@ -28,7 +28,9 @@ I95_ZONES = (
     "Springfield",
     "Pentagon",
 )
-I66_ZONES = ("I-495", "Westmoreland St", "Fairfax Dr", "Spout Run", "Rosslyn")
+I66_ZONES = ("I-495", "Westmoreland St", "Fairfax Dr", "Rosslyn")
+I66_FIRST_ZONE = {"I-66-EB": 3100, "I-66-WB": 3200}
+I95_BENCHMARK_OD = {"NB": 1279, "SB": 1289}
 I95_STRETCH_CENTS = (110, 130, 100, 90)
 I66_STRETCH_CENTS = (120, 170, 150, 110)
 I66_WINDOWS = {"I-66-EB": (330, 570), "I-66-WB": (900, 1140)}
@@ -107,6 +109,12 @@ def trips(count: int) -> Iterator[tuple[int, int]]:
             yield start, end
 
 
+def zone_trips(count: int) -> Iterator[tuple[int, int]]:
+    for start in range(count):
+        for end in range(start, count):
+            yield start, end
+
+
 def in_minutes(local: datetime, window: tuple[int, int]) -> bool:
     return window[0] <= local.hour * 60 + local.minute < window[1]
 
@@ -164,7 +172,9 @@ def feed_rows(clock: datetime = FIXTURE_CLOCK, seed: int = 20261215) -> FeedRows
                         poll,
                         95,
                         status,
-                        (1100 if direction == "NB" else 1200) + start * 10 + end,
+                        I95_BENCHMARK_OD[direction]
+                        if end - start == len(name) - 1
+                        else (1100 if direction == "NB" else 1200) + start * 10 + end,
                         f"{name[start]} to {name[end]}",
                         base_zone + start,
                         name[start],
@@ -194,11 +204,11 @@ def feed_rows(clock: datetime = FIXTURE_CLOCK, seed: int = 20261215) -> FeedRows
             cents = (
                 I66_STRETCH_CENTS if corridor == "I-66-EB" else I66_STRETCH_CENTS[::-1]
             )
-            base_zone = 301 if corridor == "I-66-EB" else 401
+            base_zone = I66_FIRST_ZONE[corridor]
             ingested = poll + timedelta(seconds=4 + random.between(0, 8))
-            for start, end in trips(len(names)):
+            for start, end in zone_trips(len(names)):
                 noise = 985 + random.between(0, 30)
-                rate = sum(cents[start:end]) * level // 1000 * noise // 1000
+                rate = sum(cents[start : end + 1]) * level // 1000 * noise // 1000
                 i66.append(
                     (
                         start_at,
@@ -206,9 +216,9 @@ def feed_rows(clock: datetime = FIXTURE_CLOCK, seed: int = 20261215) -> FeedRows
                         poll,
                         66,
                         corridor,
-                        base_zone + start,
+                        base_zone + start * 10,
                         names[start],
-                        base_zone + end,
+                        base_zone + end * 10,
                         names[end],
                         f"{rate // 100}.{rate % 100:02d}",
                         f"fixture/i66/{poll:%Y%m%dT%H%M}.xml",

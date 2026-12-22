@@ -12,6 +12,7 @@ import { CandlestickSeries, LineSeries, LineStyle, createChart } from "./lightwe
 const SNAPSHOT_URL = "/markets.json";
 const REFRESH_MS = 60000;
 const DELAYED_AFTER_MS = 15 * 60000;
+const HEATMAP_WEEKS = 12;
 const VISIBLE_BARS = 96;
 const TABLE_ROWS = 12;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -127,8 +128,20 @@ const selected = () => {
   return /** @type {MarketSymbol} */ (found ?? snapshot?.symbols[0]);
 };
 
-/** @param {Candle} bar */
+const stale = () => snapshot !== null && !snapshot.simulated && Date.now() - new Date(snapshot.generated_at).getTime() > DELAYED_AFTER_MS;
+
+/** @param {MarketSymbol} symbol */
+const isLive = (symbol) => symbol.priced_now && !stale();
+
+/** @param {MarketSymbol} symbol */
+const idleText = (symbol) => (symbol.priced_now ? "Last known" : hoursText(symbol) ? "Not tolled now" : "Not priced now");
+
+/** @param {Candle | undefined} bar */
 const showReadout = (bar) => {
+  if (!bar) {
+    el("readout").replaceChildren(node("span", { text: "No prices in this period yet" }));
+    return;
+  }
   /** @type {[string, number | null][]} */
   const fields = [["Open", bar.open], ["High", bar.high], ["Low", bar.low], ["Close", bar.close], ["Average", bar.average], ["Usual", bar.usual]];
   el("readout").replaceChildren(node("span", { text: barLabel(bar.time) }), ...fields.map(([label, value]) => node("span", { text: label }, [node("b", { text: money(value) })])));
@@ -168,7 +181,7 @@ const renderChart = () => {
   el("chart-title").textContent = `${symbol.code} · ${symbol.name}`;
   const hours = hoursText(symbol);
   const detail = hours ? `Tolled ${hours.replace(/^Weekdays/, "weekdays")}, so the chart skips the hours between` : "Priced whenever its direction is open";
-  const history = symbol.priced_now ? "" : hours ? ". Not tolled now: showing history" : ". Not priced now: showing history";
+  const history = isLive(symbol) ? "" : symbol.priced_now ? ". Feed delayed: showing the last known prices" : `. ${idleText(symbol)}: showing history`;
   el("chart-subtitle").textContent = `${unitText(data).title} · ${detail}${history}`;
   showReadout(bars[bars.length - 1]);
   renderTable();
@@ -176,7 +189,7 @@ const renderChart = () => {
 
 chart.subscribeCrosshairMove((param) => {
   const bar = param.time === undefined ? undefined : bars.find((candidate) => candidate.time === param.time);
-  if (bars.length) showReadout(bar ?? bars[bars.length - 1]);
+  showReadout(bar ?? bars[bars.length - 1]);
 });
 
 /** @param {number[]} values */
@@ -190,7 +203,7 @@ const renderTape = () => {
   const data = /** @type {Snapshot} */ (snapshot);
   const units = unitText(data);
   el("tape").replaceChildren(...data.symbols.map((symbol) => {
-    const live = symbol.priced_now;
+    const live = isLive(symbol);
     const last = symbol.last;
     const hours = hoursText(symbol);
     const tile = node("button", { className: "tile" });
@@ -198,7 +211,7 @@ const renderTape = () => {
     tile.dataset.open = String(live);
     tile.dataset.focusKey = `tile:${symbol.id}`;
     tile.setAttribute("aria-pressed", String(symbol.id === selectedId));
-    tile.setAttribute("aria-label", `${symbol.name}, ${live && last ? `${money(last.value)} ${units.per}` : `${hours ? "not tolled now" : "not priced now"}${last ? `, last price ${money(last.value)}` : ""}`}`);
+    tile.setAttribute("aria-label", `${symbol.name}, ${live && last ? `${money(last.value)} ${units.per}` : `${idleText(symbol).toLowerCase()}${last ? `, last price ${money(last.value)}` : ""}`}`);
     const spark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     spark.setAttribute("class", "tile-spark");
     spark.setAttribute("viewBox", "0 0 84 34");
@@ -211,10 +224,10 @@ const renderTape = () => {
     }
     tile.append(
       node("span", { className: "tile-code", text: symbol.code }),
-      node("span", { className: "tile-state", text: live ? "Live" : hours ? "Not tolled now" : "Not priced now" }),
+      node("span", { className: "tile-state", text: live ? "Live" : idleText(symbol) }),
       node("span", { className: "tile-last", text: last ? money(last.value) : "–" }, [node("small", { text: live ? units.short : " last" })]),
       spark,
-      node("span", { className: "tile-delta" }, [live && last ? deltaNode(deviation(last.value, symbol.usual_now), " vs usual") : hours ?? "Direction closed or no recent price"]),
+      node("span", { className: "tile-delta" }, [live && last ? deltaNode(deviation(last.value, symbol.usual_now), " vs usual") : symbol.priced_now ? "Waiting for a fresh price" : hours ?? "Direction closed or no recent price"]),
     );
     tile.addEventListener("click", () => select(symbol.id));
     return tile;
@@ -266,13 +279,13 @@ const renderHeatmap = () => {
     })]);
   });
   el("heatmap").replaceChildren(node("thead", {}, [head]), node("tbody", {}, rows));
-  el("heat-subtitle").textContent = `${symbol.code} · Average ${unitText(data).title.toLowerCase()} by hour, last ${Math.max(1, Math.round(data.pipeline.history_days / 7))} weeks`;
+  el("heat-subtitle").textContent = `${symbol.code} · Average ${unitText(data).title.toLowerCase()} by hour, last ${Math.min(HEATMAP_WEEKS, Math.max(1, Math.round(data.pipeline.history_days / 7)))} weeks`;
   el("scale-high").textContent = money(peak);
 };
 
 const renderStrip = () => {
   const symbol = selected();
-  const live = symbol.priced_now;
+  const live = isLive(symbol);
   const segments = symbol.stretches;
   const peak = Math.max(0.01, ...segments.map((segment) => segment.price));
   const items = segments.map((segment) => {
@@ -291,7 +304,7 @@ const renderStrip = () => {
     items.push(end);
   }
   el("strip").replaceChildren(...items);
-  el("strip-subtitle").textContent = live ? `${symbol.code} · Current toll for each stretch, in travel order` : `${symbol.code} · ${hoursText(symbol) ? "Not tolled right now" : "Not priced right now"}`;
+  el("strip-subtitle").textContent = live ? `${symbol.code} · Current toll for each stretch, in travel order` : `${symbol.code} · ${symbol.priced_now ? "Last known toll for each stretch, in travel order" : hoursText(symbol) ? "Not tolled right now" : "Not priced right now"}`;
 };
 
 const renderPipeline = () => {
@@ -324,16 +337,17 @@ const renderBanner = () => {
   }
   const generated = new Date(snapshot.generated_at);
   const behind = Date.now() - generated.getTime();
+  const delayed = stale();
   banner.hidden = false;
   banner.dataset.simulated = String(snapshot.simulated);
   banner.replaceChildren(snapshot.simulated
     ? node("strong", { text: "Simulated prices" })
     : node("strong", { text: "As of " }, [dayTime.format(generated) + " ET"]));
   if (snapshot.simulated) banner.append(` · Not real tolls · Snapshot from ${dayTime.format(generated)} ET`);
-  if (behind > DELAYED_AFTER_MS) notes.push(`Feed delayed: this snapshot is ${age(behind)} old`);
+  if (delayed) notes.push(`Feed delayed: this snapshot is ${age(behind)} old`);
   if (failed) notes.push(`Feed unavailable: showing the last good snapshot from ${dayTime.format(generated)} ET`);
   state.hidden = notes.length === 0;
-  state.dataset.delayed = String(behind > DELAYED_AFTER_MS);
+  state.dataset.delayed = String(delayed);
   state.dataset.unavailable = String(failed);
   state.textContent = notes.join(" · ");
 };

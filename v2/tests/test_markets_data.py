@@ -150,7 +150,7 @@ def test_every_markets_view_is_installed_granted_and_migrated() -> None:
         analysis.index("CREATE OR REPLACE FUNCTION pricing.markets_clock") :
     ]
     views = re.findall(r"CREATE OR REPLACE VIEW pricing\.(\w+)", markets)
-    assert len(views) == 12
+    assert len(views) == 11
     schema = (DB / "schema.sql").read_text(encoding="utf-8")
     roles = (DB / "roles.sql").read_text(encoding="utf-8")
     migration = (DB / "migrations/039_upgrade_pricing_1_5_0_to_1_6_0.sql").read_text(

@@ -69,7 +69,6 @@ PRICING_OWNER_VIEWS = (
     "pricing.i66_ballpark_samples",
     "pricing.i95_i495_ballpark_samples",
     "pricing.markets_trip_quotes",
-    "pricing.markets_trip_spans",
     "pricing.markets_ticks",
     "pricing.markets_usual_ticks",
     "pricing.markets_usual_slots",

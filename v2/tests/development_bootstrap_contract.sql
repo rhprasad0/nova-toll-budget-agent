@@ -323,7 +323,7 @@ BEGIN
           'pricing.i95_i495_ballpark_samples', 'SELECT')
      OR EXISTS (
        SELECT 1 FROM unnest(ARRAY[
-         'pricing.markets_trip_quotes', 'pricing.markets_trip_spans',
+         'pricing.markets_trip_quotes',
          'pricing.markets_ticks', 'pricing.markets_usual_ticks',
          'pricing.markets_usual_slots', 'pricing.markets_heatmap',
          'pricing.markets_candles_30m', 'pricing.markets_candles_1h',

@@ -18,6 +18,8 @@ pytestmark = pytest.mark.live
 DATABASE = "nova_toll_v2_bootstrap_test"
 ZONES = {"A": 500, "B": 100, "C": 300}
 OD_BASE = {"I-95-NB": 0, "I-95-SB": 100, "I-495-NB": 200}
+BENCHMARK_OD = {"I-95-NB": 1279, "I-95-SB": 1289}
+I66_ZONES = {"EB": (3100, 3130), "WB": (3200, 3230)}
 
 
 @pytest.fixture
@@ -42,9 +44,13 @@ def i95(
     corridor: str = "I-95-NB",
     status: str = "NORTHBOUND_OPEN",
     delay: int = 5,
+    benchmark: tuple[str, str] = ("A", "C"),
 ) -> None:
     moment = at(end)
     for number, ((origin, destination), price) in enumerate(prices.items()):
+        od_pair = OD_BASE[corridor] + number + 1
+        if (origin, destination) == benchmark:
+            od_pair = BENCHMARK_OD.get(corridor, od_pair)
         connection.execute(
             "INSERT INTO pricing.trip_pricing_i95 (interval_end_at, current_at, calculated_at,"
             " corridor_id, corridor_name, od_pair_id, od_pair_name, start_zone_id, start_zone_name,"
@@ -55,7 +61,7 @@ def i95(
                 moment,
                 moment,
                 corridor,
-                OD_BASE[corridor] + number + 1,
+                od_pair,
                 ZONES[origin],
                 origin,
                 ZONES[destination],
@@ -71,20 +77,23 @@ def i66(
     connection: psycopg.Connection[Any],
     end: str,
     price: str,
-    corridor: str = "I-66-EB",
+    direction: str = "EB",
     delay: int = 5,
+    zones: tuple[int, int] | None = None,
 ) -> None:
     moment = at(end)
+    start_zone, end_zone = zones or I66_ZONES[direction]
     connection.execute(
         "INSERT INTO pricing.trip_pricing_i66 (interval_start_at, interval_end_at, calculated_at,"
         " corridor_id, corridor_name, start_zone_id, start_zone_name, end_zone_id, end_zone_name,"
         " zone_toll_rate_usd, s3_key, ingested_at)"
-        " VALUES (%s, %s, %s, 66, %s, 1, 'Start', 2, 'End', %s, 'test', %s)",
+        " VALUES (%s, %s, %s, 66, 'I-66', %s, 'Start', %s, 'End', %s, 'test', %s)",
         (
             moment - timedelta(minutes=6),
             moment,
             moment,
-            corridor,
+            start_zone,
+            end_zone,
             Decimal(price),
             moment + timedelta(seconds=delay),
         ),
@@ -108,6 +117,7 @@ def test_the_tick_is_the_longest_trip_and_the_candle_follows_the_feed(
         ("2026-12-16T13:20:00Z", "6.75"),
         ("2026-12-16T13:25:00Z", "5.00"),
         ("2026-12-16T13:30:00Z", "9.00"),
+        ("2026-12-16T13:35:00Z", "7.50"),
     ):
         i95(
             connection, end, {("A", "B"): "1.00", ("B", "C"): "2.00", ("A", "C"): whole}
@@ -118,7 +128,8 @@ def test_the_tick_is_the_longest_trip_and_the_candle_follows_the_feed(
         " ORDER BY interval_end_at",
     )
     assert [tick[0] for tick in ticks] == [
-        Decimal(price) for price in ("3.00", "5.50", "4.25", "6.75", "5.00", "9.00")
+        Decimal(price)
+        for price in ("3.00", "5.50", "4.25", "6.75", "5.00", "9.00", "7.50")
     ]
     candles = rows(
         connection,
@@ -129,18 +140,18 @@ def test_the_tick_is_the_longest_trip_and_the_candle_follows_the_feed(
         (
             at("2026-12-16T13:00:00Z"),
             Decimal("3.00"),
-            Decimal("6.75"),
+            Decimal("9.00"),
             Decimal("3.00"),
-            Decimal("5.00"),
+            Decimal("9.00"),
             None,
             None,
         ),
         (
             at("2026-12-16T13:30:00Z"),
-            Decimal("9.00"),
-            Decimal("9.00"),
-            Decimal("9.00"),
-            Decimal("9.00"),
+            Decimal("7.50"),
+            Decimal("7.50"),
+            Decimal("7.50"),
+            Decimal("7.50"),
             None,
             None,
         ),
@@ -177,16 +188,19 @@ def test_i66_has_no_ticks_outside_its_windows(
 ) -> None:
     clock(connection, "2026-12-19T15:00:00Z")
     for end, price, corridor in (
-        ("2026-12-16T10:00:00Z", "1.00", "I-66-EB"),
-        ("2026-12-16T10:36:00Z", "2.00", "I-66-EB"),
-        ("2026-12-16T11:06:00Z", "3.00", "I-66-EB"),
-        ("2026-12-16T14:36:00Z", "4.00", "I-66-EB"),
-        ("2026-12-16T15:06:00Z", "5.00", "I-66-EB"),
-        ("2026-12-16T20:06:00Z", "6.00", "I-66-WB"),
-        ("2026-12-16T14:06:00Z", "7.00", "I-66-WB"),
-        ("2026-12-19T11:06:00Z", "8.00", "I-66-EB"),
+        ("2026-12-16T10:00:00Z", "1.00", "EB"),
+        ("2026-12-16T10:36:00Z", "2.00", "EB"),
+        ("2026-12-16T11:06:00Z", "3.00", "EB"),
+        ("2026-12-16T14:36:00Z", "4.00", "EB"),
+        ("2026-12-16T15:06:00Z", "5.00", "EB"),
+        ("2026-12-16T20:06:00Z", "6.00", "WB"),
+        ("2026-12-16T14:06:00Z", "7.00", "WB"),
+        ("2026-12-19T11:06:00Z", "8.00", "EB"),
+        ("2026-12-17T00:00:00Z", "9.00", "WB"),
     ):
         i66(connection, end, price, corridor)
+    i66(connection, "2026-12-16T11:06:00Z", "0.75", zones=(3100, 3100))
+    i66(connection, "2026-12-16T11:06:00Z", "1.25", zones=(3110, 3130))
     assert rows(
         connection,
         "SELECT symbol, interval_end_at, value FROM pricing.markets_ticks"
@@ -195,7 +209,16 @@ def test_i66_has_no_ticks_outside_its_windows(
         ("i66-eb", at("2026-12-16T10:36:00Z"), Decimal("2.00")),
         ("i66-eb", at("2026-12-16T11:06:00Z"), Decimal("3.00")),
         ("i66-wb", at("2026-12-16T20:06:00Z"), Decimal("6.00")),
+        ("i66-wb", at("2026-12-17T00:00:00Z"), Decimal("9.00")),
     ]
+    assert rows(
+        connection,
+        "SELECT max(bucket_at) FROM pricing.markets_candles_30m WHERE symbol = 'i66-wb'",
+    ) == [(at("2026-12-16T23:30:00Z"),)]
+    assert rows(
+        connection,
+        "SELECT hour FROM pricing.markets_heatmap WHERE symbol = 'i66-wb' ORDER BY hour",
+    ) == [(15,), (18,)]
 
 
 def test_a_daylight_saving_day_is_one_local_day(
@@ -266,6 +289,25 @@ def test_the_rolling_average_waits_for_twenty_candles(
     assert averages[20] == Decimal("11.5")
 
 
+def test_the_rolling_average_reaches_back_past_the_first_candle_shown(
+    connection: psycopg.Connection[Any],
+) -> None:
+    clock(connection, "2026-12-25T17:00:00Z")
+    first = at("2026-12-10T12:05:00Z")
+    for step in range(19):
+        i95(
+            connection,
+            (first + timedelta(minutes=30 * step)).isoformat(),
+            {("A", "C"): f"{step + 1}.00"},
+        )
+    i95(connection, "2026-12-24T17:05:00Z", {("A", "C"): "20.00"})
+    assert rows(
+        connection,
+        "SELECT bucket_at, open, average_close FROM pricing.markets_candles_30m"
+        " WHERE symbol = 'i95-nb' ORDER BY bucket_at",
+    ) == [(at("2026-12-24T17:00:00Z"), Decimal("20.00"), Decimal("10.5"))]
+
+
 def test_the_usual_price_excludes_today_and_needs_three_days(
     connection: psycopg.Connection[Any],
 ) -> None:
@@ -306,6 +348,7 @@ def test_polls_expected_today_follow_the_cadence(
     i95(connection, "2026-12-15T14:55:00Z", {("A", "C"): "1.00"}, delay=999)
     i66(connection, "2026-12-16T11:06:00Z", "2.00", delay=40)
     i66(connection, "2026-12-16T11:12:00Z", "2.00", delay=50)
+    i66(connection, "2026-12-16T14:42:00Z", "2.00", delay=900)
     pipeline = rows(
         connection,
         "SELECT last_interval_end_at, polls_received_today, polls_expected_today,"
@@ -322,6 +365,7 @@ def test_the_stretches_follow_travel_order_not_zone_numbers(
         connection,
         "2026-12-16T13:05:00Z",
         {("A", "C"): "6.00", ("C", "B"): "2.50", ("A", "B"): "3.50"},
+        benchmark=("A", "B"),
     )
     assert rows(
         connection,

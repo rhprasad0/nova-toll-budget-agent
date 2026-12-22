@@ -405,7 +405,6 @@ ALTER VIEW pricing.i95_i495_pricing_comparisons OWNER TO bootstrap_non_superuser
 ALTER VIEW pricing.i66_ballpark_samples OWNER TO bootstrap_non_superuser;
 ALTER VIEW pricing.i95_i495_ballpark_samples OWNER TO bootstrap_non_superuser;
 ALTER VIEW pricing.markets_trip_quotes OWNER TO bootstrap_non_superuser;
-ALTER VIEW pricing.markets_trip_spans OWNER TO bootstrap_non_superuser;
 ALTER VIEW pricing.markets_ticks OWNER TO bootstrap_non_superuser;
 ALTER VIEW pricing.markets_usual_ticks OWNER TO bootstrap_non_superuser;
 ALTER VIEW pricing.markets_usual_slots OWNER TO bootstrap_non_superuser;

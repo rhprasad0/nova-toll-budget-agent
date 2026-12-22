@@ -12,11 +12,6 @@ BEGIN
     END IF;
 END
 $migration$;
--- Market-data rollups over the feed tables. Included by the blank bootstrap and
--- by the additive online migration after the raw tables exist.
--- pricing.markets_clock() lets a snapshot build pin the clock for the session
--- with: SET LOCAL pricing.markets_clock = '<timestamptz>'.
-
 CREATE OR REPLACE FUNCTION pricing.markets_clock() RETURNS timestamptz
 LANGUAGE sql
 STABLE
@@ -37,7 +32,9 @@ SELECT
     max(start_zone_name) AS start_zone_name,
     max(end_zone_name) AS end_zone_name,
     max(zone_toll_rate_usd) AS toll_usd,
-    min(ingested_at) AS ingested_at
+    min(ingested_at) AS ingested_at,
+    min(priced_at) AS priced_at,
+    bool_or(benchmark) AS benchmark
 FROM (
     SELECT
         CASE corridor_name WHEN 'I-95-NB' THEN 'i95-nb' ELSE 'i95-sb' END AS symbol,
@@ -47,9 +44,11 @@ FROM (
         start_zone_name,
         end_zone_name,
         zone_toll_rate_usd,
-        ingested_at
+        ingested_at,
+        interval_end_at - interval '5 minutes' AS priced_at,
+        od_pair_id IN (1279, 1289) AS benchmark
     FROM pricing.trip_pricing_i95
-    WHERE interval_end_at > pricing.markets_clock() - interval '365 days'
+    WHERE interval_end_at > pricing.markets_clock() - interval '400 days'
       AND interval_end_at <= pricing.markets_clock()
       AND (
           (corridor_name = 'I-95-NB' AND link_status = 'NORTHBOUND_OPEN')
@@ -57,26 +56,30 @@ FROM (
       )
     UNION ALL
     SELECT
-        CASE corridor_name WHEN 'I-66-EB' THEN 'i66-eb' ELSE 'i66-wb' END,
+        CASE WHEN start_zone_id BETWEEN 3100 AND 3199 THEN 'i66-eb' ELSE 'i66-wb' END,
         interval_end_at,
         start_zone_id,
         end_zone_id,
         start_zone_name,
         end_zone_name,
         zone_toll_rate_usd,
-        ingested_at
+        ingested_at,
+        interval_start_at,
+        (start_zone_id, end_zone_id) IN ((3100, 3130), (3200, 3230))
     FROM pricing.trip_pricing_i66
-    WHERE interval_end_at > pricing.markets_clock() - interval '365 days'
+    WHERE interval_end_at > pricing.markets_clock() - interval '400 days'
       AND interval_end_at <= pricing.markets_clock()
       AND extract(isodow FROM interval_start_at AT TIME ZONE 'America/New_York') <= 5
       AND (
           (
-              corridor_name = 'I-66-EB'
+              start_zone_id BETWEEN 3100 AND 3199
+              AND end_zone_id BETWEEN 3100 AND 3199
               AND (interval_start_at AT TIME ZONE 'America/New_York')::time >= time '05:30'
               AND (interval_start_at AT TIME ZONE 'America/New_York')::time < time '09:30'
           )
           OR (
-              corridor_name = 'I-66-WB'
+              start_zone_id BETWEEN 3200 AND 3299
+              AND end_zone_id BETWEEN 3200 AND 3299
               AND (interval_start_at AT TIME ZONE 'America/New_York')::time >= time '15:00'
               AND (interval_start_at AT TIME ZONE 'America/New_York')::time < time '19:00'
           )
@@ -84,50 +87,15 @@ FROM (
 ) AS feed
 GROUP BY symbol, interval_end_at, start_zone_id, end_zone_id;
 
-CREATE OR REPLACE VIEW pricing.markets_trip_spans AS
-SELECT
-    quote.symbol,
-    quote.interval_end_at,
-    quote.start_zone_id,
-    quote.end_zone_id,
-    quote.toll_usd,
-    coalesce(finish.upstream, 0) - coalesce(origin.upstream, 0) AS span
-FROM pricing.markets_trip_quotes AS quote
-LEFT JOIN (
-    SELECT symbol, interval_end_at, end_zone_id AS zone_id, count(*) AS upstream
-    FROM pricing.markets_trip_quotes
-    GROUP BY symbol, interval_end_at, end_zone_id
-) AS origin
-  ON origin.symbol = quote.symbol
- AND origin.interval_end_at = quote.interval_end_at
- AND origin.zone_id = quote.start_zone_id
-LEFT JOIN (
-    SELECT symbol, interval_end_at, end_zone_id AS zone_id, count(*) AS upstream
-    FROM pricing.markets_trip_quotes
-    GROUP BY symbol, interval_end_at, end_zone_id
-) AS finish
-  ON finish.symbol = quote.symbol
- AND finish.interval_end_at = quote.interval_end_at
- AND finish.zone_id = quote.end_zone_id;
-
 CREATE OR REPLACE VIEW pricing.markets_ticks AS
 SELECT
     symbol,
     interval_end_at,
-    interval_end_at AT TIME ZONE 'America/New_York' AS local_at,
+    priced_at,
+    priced_at AT TIME ZONE 'America/New_York' AS local_at,
     toll_usd AS value
-FROM (
-    SELECT
-        symbol,
-        interval_end_at,
-        toll_usd,
-        row_number() OVER (
-            PARTITION BY symbol, interval_end_at
-            ORDER BY span DESC, end_zone_id, start_zone_id
-        ) AS longest
-    FROM pricing.markets_trip_spans
-) AS ranked
-WHERE longest = 1;
+FROM pricing.markets_trip_quotes
+WHERE benchmark;
 
 CREATE OR REPLACE VIEW pricing.markets_usual_ticks AS
 SELECT
@@ -139,7 +107,7 @@ SELECT
     extract(hour FROM local_at)::integer * 2 + extract(minute FROM local_at)::integer / 30 AS slot,
     value
 FROM pricing.markets_ticks
-WHERE interval_end_at > pricing.markets_clock() - interval '85 days'
+WHERE interval_end_at > pricing.markets_clock() - interval '86 days'
   AND (local_at)::date >= (pricing.markets_clock() AT TIME ZONE 'America/New_York')::date - 84
   AND (local_at)::date < (pricing.markets_clock() AT TIME ZONE 'America/New_York')::date;
 
@@ -180,14 +148,14 @@ FROM (
     FROM (
         SELECT
             symbol,
-            date_bin('30 minutes', interval_end_at, timestamptz '2000-01-01 00:00:00+00') AS bucket_at,
-            (array_agg(value ORDER BY interval_end_at))[1] AS open,
+            date_bin('30 minutes', priced_at, timestamptz '2000-01-01 00:00:00+00') AS bucket_at,
+            (array_agg(value ORDER BY priced_at))[1] AS open,
             max(value) AS high,
             min(value) AS low,
-            (array_agg(value ORDER BY interval_end_at DESC))[1] AS close
+            (array_agg(value ORDER BY priced_at DESC))[1] AS close
         FROM pricing.markets_ticks
-        WHERE interval_end_at > pricing.markets_clock() - interval '14 days'
-        GROUP BY symbol, date_bin('30 minutes', interval_end_at, timestamptz '2000-01-01 00:00:00+00')
+        WHERE interval_end_at > pricing.markets_clock() - interval '21 days'
+        GROUP BY symbol, date_bin('30 minutes', priced_at, timestamptz '2000-01-01 00:00:00+00')
     ) AS bucket
     WINDOW recent AS (
         PARTITION BY symbol ORDER BY bucket_at ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
@@ -197,7 +165,12 @@ LEFT JOIN pricing.markets_usual_slots AS usual
   ON usual.symbol = candle.symbol
  AND usual.isodow = extract(isodow FROM candle.bucket_at AT TIME ZONE 'America/New_York')::integer
  AND usual.slot = extract(hour FROM candle.bucket_at AT TIME ZONE 'America/New_York')::integer * 2
-     + extract(minute FROM candle.bucket_at AT TIME ZONE 'America/New_York')::integer / 30;
+     + extract(minute FROM candle.bucket_at AT TIME ZONE 'America/New_York')::integer / 30
+WHERE candle.bucket_at >= date_bin(
+    '30 minutes',
+    pricing.markets_clock() - interval '14 days',
+    timestamptz '2000-01-01 00:00:00+00'
+);
 
 CREATE OR REPLACE VIEW pricing.markets_candles_1h AS
 SELECT
@@ -216,14 +189,14 @@ FROM (
     FROM (
         SELECT
             symbol,
-            date_bin('1 hour', interval_end_at, timestamptz '2000-01-01 00:00:00+00') AS bucket_at,
-            (array_agg(value ORDER BY interval_end_at))[1] AS open,
+            date_bin('1 hour', priced_at, timestamptz '2000-01-01 00:00:00+00') AS bucket_at,
+            (array_agg(value ORDER BY priced_at))[1] AS open,
             max(value) AS high,
             min(value) AS low,
-            (array_agg(value ORDER BY interval_end_at DESC))[1] AS close
+            (array_agg(value ORDER BY priced_at DESC))[1] AS close
         FROM pricing.markets_ticks
-        WHERE interval_end_at > pricing.markets_clock() - interval '60 days'
-        GROUP BY symbol, date_bin('1 hour', interval_end_at, timestamptz '2000-01-01 00:00:00+00')
+        WHERE interval_end_at > pricing.markets_clock() - interval '70 days'
+        GROUP BY symbol, date_bin('1 hour', priced_at, timestamptz '2000-01-01 00:00:00+00')
     ) AS bucket
     WINDOW recent AS (
         PARTITION BY symbol ORDER BY bucket_at ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
@@ -232,7 +205,12 @@ FROM (
 LEFT JOIN pricing.markets_heatmap AS heat
   ON heat.symbol = candle.symbol
  AND heat.isodow = extract(isodow FROM candle.bucket_at AT TIME ZONE 'America/New_York')::integer
- AND heat.hour = extract(hour FROM candle.bucket_at AT TIME ZONE 'America/New_York')::integer;
+ AND heat.hour = extract(hour FROM candle.bucket_at AT TIME ZONE 'America/New_York')::integer
+WHERE candle.bucket_at >= date_bin(
+    '1 hour',
+    pricing.markets_clock() - interval '60 days',
+    timestamptz '2000-01-01 00:00:00+00'
+);
 
 CREATE OR REPLACE VIEW pricing.markets_candles_1d AS
 SELECT
@@ -251,19 +229,21 @@ FROM (
     FROM (
         SELECT
             symbol,
-            date_trunc('day', interval_end_at, 'America/New_York') AS bucket_at,
-            (array_agg(value ORDER BY interval_end_at))[1] AS open,
+            date_trunc('day', priced_at, 'America/New_York') AS bucket_at,
+            (array_agg(value ORDER BY priced_at))[1] AS open,
             max(value) AS high,
             min(value) AS low,
-            (array_agg(value ORDER BY interval_end_at DESC))[1] AS close
+            (array_agg(value ORDER BY priced_at DESC))[1] AS close
         FROM pricing.markets_ticks
-        WHERE interval_end_at > pricing.markets_clock() - interval '365 days'
-        GROUP BY symbol, date_trunc('day', interval_end_at, 'America/New_York')
+        GROUP BY symbol, date_trunc('day', priced_at, 'America/New_York')
     ) AS bucket
     WINDOW recent AS (
         PARTITION BY symbol ORDER BY bucket_at ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
     )
-) AS candle;
+) AS candle
+WHERE candle.bucket_at >= date_trunc(
+    'day', pricing.markets_clock() - interval '365 days', 'America/New_York'
+);
 
 CREATE OR REPLACE VIEW pricing.markets_top_movers AS
 WITH latest AS (
@@ -281,24 +261,24 @@ WITH latest AS (
         trip.symbol,
         trip.start_zone_id,
         trip.end_zone_id,
-        count(DISTINCT (past.interval_end_at AT TIME ZONE 'America/New_York')::date)::integer AS days,
+        count(DISTINCT (past.priced_at AT TIME ZONE 'America/New_York')::date)::integer AS days,
         avg(past.toll_usd) AS mean
     FROM current_trips AS trip
     JOIN pricing.markets_trip_quotes AS past
       ON past.symbol = trip.symbol
      AND past.start_zone_id = trip.start_zone_id
      AND past.end_zone_id = trip.end_zone_id
-     AND past.interval_end_at > pricing.markets_clock() - interval '85 days'
-     AND (past.interval_end_at AT TIME ZONE 'America/New_York')::date
+     AND past.interval_end_at > pricing.markets_clock() - interval '86 days'
+     AND (past.priced_at AT TIME ZONE 'America/New_York')::date
          >= (pricing.markets_clock() AT TIME ZONE 'America/New_York')::date - 84
-     AND (past.interval_end_at AT TIME ZONE 'America/New_York')::date
+     AND (past.priced_at AT TIME ZONE 'America/New_York')::date
          < (pricing.markets_clock() AT TIME ZONE 'America/New_York')::date
-     AND extract(isodow FROM past.interval_end_at AT TIME ZONE 'America/New_York')
-         = extract(isodow FROM trip.interval_end_at AT TIME ZONE 'America/New_York')
-     AND extract(hour FROM past.interval_end_at AT TIME ZONE 'America/New_York')::integer * 2
-         + extract(minute FROM past.interval_end_at AT TIME ZONE 'America/New_York')::integer / 30
-         = extract(hour FROM trip.interval_end_at AT TIME ZONE 'America/New_York')::integer * 2
-         + extract(minute FROM trip.interval_end_at AT TIME ZONE 'America/New_York')::integer / 30
+     AND extract(isodow FROM past.priced_at AT TIME ZONE 'America/New_York')
+         = extract(isodow FROM trip.priced_at AT TIME ZONE 'America/New_York')
+     AND extract(hour FROM past.priced_at AT TIME ZONE 'America/New_York')::integer * 2
+         + extract(minute FROM past.priced_at AT TIME ZONE 'America/New_York')::integer / 30
+         = extract(hour FROM trip.priced_at AT TIME ZONE 'America/New_York')::integer * 2
+         + extract(minute FROM trip.priced_at AT TIME ZONE 'America/New_York')::integer / 30
     GROUP BY trip.symbol, trip.start_zone_id, trip.end_zone_id
 )
 SELECT
@@ -314,7 +294,8 @@ FROM current_trips AS trip
 LEFT JOIN history
   ON history.symbol = trip.symbol
  AND history.start_zone_id = trip.start_zone_id
- AND history.end_zone_id = trip.end_zone_id;
+ AND history.end_zone_id = trip.end_zone_id
+WHERE trip.start_zone_id <> trip.end_zone_id;
 
 CREATE OR REPLACE VIEW pricing.markets_stretches AS
 WITH latest AS (
@@ -327,6 +308,7 @@ WITH latest AS (
     FROM pricing.markets_trip_quotes AS quote
     JOIN latest USING (symbol, interval_end_at)
     WHERE quote.interval_end_at > pricing.markets_clock() - interval '1 day'
+      AND quote.start_zone_id <> quote.end_zone_id
 ), upstream AS (
     SELECT symbol, end_zone_id AS zone_id, count(*)::integer AS zones_before
     FROM current_trips
@@ -361,10 +343,10 @@ WITH clock AS (
     GROUP BY interval_end_at
     UNION ALL
     SELECT 'i66', interval_end_at, min(ingested_at)
-    FROM pricing.trip_pricing_i66, clock
+    FROM pricing.markets_trip_quotes, clock
     WHERE interval_end_at > clock.today_at
-      AND interval_end_at <= clock.now_at
-      AND corridor_name IN ('I-66-EB', 'I-66-WB')
+      AND symbol IN ('i66-eb', 'i66-wb')
+      AND priced_at >= clock.today_at
     GROUP BY interval_end_at
 ), expected AS (
     SELECT
@@ -422,7 +404,6 @@ BEGIN
     IF to_regrole('pricing_reader') IS NOT NULL THEN
         GRANT SELECT ON
             pricing.markets_trip_quotes,
-            pricing.markets_trip_spans,
             pricing.markets_ticks,
             pricing.markets_usual_ticks,
             pricing.markets_usual_slots,

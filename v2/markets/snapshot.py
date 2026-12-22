@@ -97,79 +97,75 @@ def build_snapshot(
         cursor.execute(
             "SELECT set_config('pricing.markets_clock', %s, true)", (now.isoformat(),)
         )
-        try:
-            candles: dict[str, dict[str, list[dict[str, object]]]] = {
-                symbol: {key: [] for key in CANDLE_QUERIES} for symbol in SYMBOL_IDS
-            }
-            for key, query in CANDLE_QUERIES.items():
-                cursor.execute(query)
-                for (
-                    symbol,
-                    bucket,
-                    first,
-                    high,
-                    low,
-                    close,
-                    average,
-                    usual,
-                ) in cursor.fetchall():
-                    candles[symbol][key].append(
-                        {
-                            "time": int(bucket.timestamp()),
-                            "open": required(first),
-                            "high": required(high),
-                            "low": required(low),
-                            "close": required(close),
-                            "average": number(average),
-                            "usual": number(usual),
-                        }
-                    )
-            heatmap: dict[str, list[list[float | None]]] = defaultdict(
-                lambda: [[None] * 24 for _ in range(7)]
-            )
-            cursor.execute(
-                "SELECT symbol, isodow, hour, mean FROM pricing.markets_heatmap"
-            )
-            for symbol, isodow, hour, mean in cursor.fetchall():
-                heatmap[symbol][isodow - 1][hour] = number(mean)
-            cursor.execute(
-                "SELECT symbol, usual FROM pricing.markets_usual_slots"
-                " WHERE isodow = %s AND slot = %s",
-                (local_now.isoweekday(), slot),
-            )
-            usual_now = {symbol: number(usual) for symbol, usual in cursor.fetchall()}
-            cursor.execute(
-                "SELECT DISTINCT ON (symbol) symbol, interval_end_at, value"
-                " FROM pricing.markets_ticks"
-                " WHERE interval_end_at > pricing.markets_clock() - interval '14 days'"
-                " ORDER BY symbol, interval_end_at DESC"
-            )
-            last = {
-                symbol: (at, required(value)) for symbol, at, value in cursor.fetchall()
-            }
-            cursor.execute(
-                "SELECT symbol, start_zone_name, end_zone_name, toll_usd"
-                " FROM pricing.markets_stretches ORDER BY symbol, position"
-            )
-            stretches: dict[str, list[dict[str, object]]] = defaultdict(list)
-            for symbol, origin, destination, toll in cursor.fetchall():
-                stretches[symbol].append(
-                    {"from": origin, "to": destination, "price": required(toll)}
+        candles: dict[str, dict[str, list[dict[str, object]]]] = {
+            symbol: {key: [] for key in CANDLE_QUERIES} for symbol in SYMBOL_IDS
+        }
+        for key, query in CANDLE_QUERIES.items():
+            cursor.execute(query)
+            for (
+                symbol,
+                bucket,
+                first,
+                high,
+                low,
+                close,
+                average,
+                usual,
+            ) in cursor.fetchall():
+                candles[symbol][key].append(
+                    {
+                        "time": int(bucket.timestamp()),
+                        "open": required(first),
+                        "high": required(high),
+                        "low": required(low),
+                        "close": required(close),
+                        "average": number(average),
+                        "usual": number(usual),
+                    }
                 )
-            cursor.execute(
-                "SELECT symbol, start_zone_name, end_zone_name, current_usd, usual_usd"
-                " FROM pricing.markets_top_movers"
+        heatmap: dict[str, list[list[float | None]]] = defaultdict(
+            lambda: [[None] * 24 for _ in range(7)]
+        )
+        cursor.execute("SELECT symbol, isodow, hour, mean FROM pricing.markets_heatmap")
+        for symbol, isodow, hour, mean in cursor.fetchall():
+            heatmap[symbol][isodow - 1][hour] = number(mean)
+        cursor.execute(
+            "SELECT symbol, usual FROM pricing.markets_usual_slots"
+            " WHERE isodow = %s AND slot = %s",
+            (local_now.isoweekday(), slot),
+        )
+        usual_now = {symbol: number(usual) for symbol, usual in cursor.fetchall()}
+        cursor.execute(
+            "SELECT DISTINCT ON (symbol) symbol, interval_end_at, value"
+            " FROM pricing.markets_ticks"
+            " WHERE interval_end_at > pricing.markets_clock() - interval '14 days'"
+            " ORDER BY symbol, interval_end_at DESC"
+        )
+        last = {
+            symbol: (at, required(value)) for symbol, at, value in cursor.fetchall()
+        }
+        cursor.execute(
+            "SELECT symbol, start_zone_name, end_zone_name, toll_usd"
+            " FROM pricing.markets_stretches ORDER BY symbol, position"
+        )
+        stretches: dict[str, list[dict[str, object]]] = defaultdict(list)
+        for symbol, origin, destination, toll in cursor.fetchall():
+            stretches[symbol].append(
+                {"from": origin, "to": destination, "price": required(toll)}
             )
-            quotes = cursor.fetchall()
-            cursor.execute(
-                "SELECT last_interval_end_at, first_interval_end_at, polls_received_today,"
-                " polls_expected_today, median_ingest_delay_seconds FROM pricing.markets_pipeline"
-            )
-            pipeline = cursor.fetchone()
-            if pipeline is None:
-                raise RuntimeError("pricing.markets_pipeline returned no row")
-        finally:
-            cursor.execute("SELECT set_config('pricing.markets_clock', '', true)")
+        cursor.execute(
+            "SELECT symbol, start_zone_name, end_zone_name, current_usd, usual_usd"
+            " FROM pricing.markets_top_movers"
+        )
+        quotes = cursor.fetchall()
+        cursor.execute(
+            "SELECT last_interval_end_at, first_interval_end_at, polls_received_today,"
+            " polls_expected_today, median_ingest_delay_seconds FROM pricing.markets_pipeline"
+        )
+        pipeline = cursor.fetchone()
+        if pipeline is None:
+            raise RuntimeError("pricing.markets_pipeline returned no row")
+        cursor.execute("SELECT set_config('pricing.markets_clock', '', true)")
     symbols: list[dict[str, object]] = []
     priced: set[str] = set()
     for identifier in SYMBOL_IDS:
@@ -254,7 +250,9 @@ def dumps(document: dict[str, object]) -> str:
 
 def write_snapshot(document: dict[str, object], output: Path) -> None:
     text = dumps(validate(document))
-    output.write_text(text, encoding="utf-8")
+    partial = output.with_name(f".{output.name}.partial")
+    partial.write_text(text, encoding="utf-8")
+    partial.replace(output)
 
 
 def main(argv: list[str] | None = None) -> int:
