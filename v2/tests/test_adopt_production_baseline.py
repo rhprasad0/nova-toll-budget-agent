@@ -779,11 +779,22 @@ def test_disposable_postgis_adoption_and_rerun_guard(
         input_sql = None
         if filename in {"v2/db/schema.sql", "v2/db/roles.sql"}:
             # Production adoption remains fixed to the pre-dashboard contract.
+            frozen_analysis = tmp_path / "analysis-1.3.0.sql"
+            frozen_analysis.write_bytes(
+                subprocess.check_output(
+                    [
+                        "git",
+                        "show",
+                        "59709fb8c88a2fe03424af890695280a4b8e1527:v2/db/analysis.sql",
+                    ],
+                    cwd=adopt.ROOT,
+                )
+            )
             input_sql = subprocess.check_output(
                 ["git", "show", f"59709fb8c88a2fe03424af890695280a4b8e1527:{filename}"],
                 cwd=adopt.ROOT,
                 text=True,
-            ).replace("\\ir analysis.sql", f"\\i {adopt.ROOT / 'v2/db/analysis.sql'}")
+            ).replace("\\ir analysis.sql", f"\\i {frozen_analysis}")
         if filename == "v2/db/oracle/schema.sql":
             # Production remains at the reviewed 1.15.0 predecessor even when
             # development's canonical bootstrap advances.
