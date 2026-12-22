@@ -65,7 +65,7 @@ def test_migration_candidates_are_registered_and_exclude_bootstrap_files() -> No
     migrations: Any = runner._migration_candidates(schemas)
     assert len(migrations) == 37
     assert migrations[0].number == 2
-    assert migrations[-1].number == 38
+    assert migrations[-1].number == 39
     assert all("rollback" not in migration.path for migration in migrations)
     assert all(
         re.fullmatch(r"[0-9a-f]{64}", migration.source_sha256)
