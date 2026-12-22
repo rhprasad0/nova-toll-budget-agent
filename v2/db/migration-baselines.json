@@ -84,7 +84,7 @@
     "version": "1.6.0",
     "migration_id": "baseline",
     "source_path": "v2/db/schema.sql",
-    "source_sha256": "8dd7b3844c20d41b4bf5dc017780a609ea4e2c8b854d71057bb53730529158c1",
+    "source_sha256": "3ea67603f15369a76bf93421578a68e30badbfe817361126bed10b01f6264f36",
     "evidence": "canonical bootstrap baseline; no application migration executed"
   }
 ]

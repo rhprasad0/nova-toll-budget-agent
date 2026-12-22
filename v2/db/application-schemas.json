@@ -17,7 +17,6 @@
       "owned_paths": [
         "v2/db/schema.sql",
         "v2/db/analysis.sql",
-        "v2/db/markets.sql",
         "v2/db/roles.sql",
         "v2/db/migrations/001_create_pricing_schema.sql",
         "v2/db/migrations/*_upgrade_pricing_*_to_*.sql"

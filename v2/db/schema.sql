@@ -96,6 +96,5 @@ ORDER BY
     calculated_at DESC;
 
 \ir analysis.sql
-\ir markets.sql
 
 COMMIT;

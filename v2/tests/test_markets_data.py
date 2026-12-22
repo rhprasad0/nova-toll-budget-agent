@@ -145,7 +145,10 @@ def test_the_builder_needs_a_timezone_aware_clock() -> None:
 
 
 def test_every_markets_view_is_installed_granted_and_migrated() -> None:
-    markets = (DB / "markets.sql").read_text(encoding="utf-8")
+    analysis = (DB / "analysis.sql").read_text(encoding="utf-8")
+    markets = analysis[
+        analysis.index("CREATE OR REPLACE FUNCTION pricing.markets_clock") :
+    ]
     views = re.findall(r"CREATE OR REPLACE VIEW pricing\.(\w+)", markets)
     assert len(views) == 12
     schema = (DB / "schema.sql").read_text(encoding="utf-8")
@@ -153,7 +156,7 @@ def test_every_markets_view_is_installed_granted_and_migrated() -> None:
     migration = (DB / "migrations/039_upgrade_pricing_1_5_0_to_1_6_0.sql").read_text(
         encoding="utf-8"
     )
-    assert "\\ir markets.sql" in schema
+    assert "\\ir analysis.sql" in schema
     assert markets in migration
     for view in views:
         assert f"pricing.{view}" in roles
