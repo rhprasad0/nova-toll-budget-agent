@@ -41,7 +41,19 @@ GRANT SELECT ON
     pricing.i66_pricing_comparisons,
     pricing.i95_i495_pricing_comparisons,
     pricing.i66_ballpark_samples,
-    pricing.i95_i495_ballpark_samples
+    pricing.i95_i495_ballpark_samples,
+    pricing.markets_trip_quotes,
+    pricing.markets_trip_spans,
+    pricing.markets_ticks,
+    pricing.markets_usual_ticks,
+    pricing.markets_usual_slots,
+    pricing.markets_heatmap,
+    pricing.markets_candles_30m,
+    pricing.markets_candles_1h,
+    pricing.markets_candles_1d,
+    pricing.markets_top_movers,
+    pricing.markets_stretches,
+    pricing.markets_pipeline
 TO pricing_reader;
 
 ALTER ROLE pricing_reader SET TimeZone TO 'America/New_York';

@@ -106,7 +106,7 @@ def test_adoption_selects_only_current_canonical_rows() -> None:
     assert {
         (baseline.schema, baseline.version)
         for baseline in adopt.load_baseline_manifest()
-    } == {("pricing", "1.5.0"), ("oracle", "1.16.1")}
+    } == {("pricing", "1.6.0"), ("oracle", "1.16.1")}
 
 
 @pytest.mark.parametrize(
@@ -123,7 +123,7 @@ def test_canonical_drift_is_rejected_once_before_sql(
     pricing = next(
         item
         for item in manifest
-        if item["schema"] == "pricing" and item["version"] == "1.5.0"
+        if item["schema"] == "pricing" and item["version"] == "1.6.0"
     )
     if drift == "manifest-path":
         pricing["source_path"] = "arbitrary.sql"

@@ -78,5 +78,13 @@
     "source_path": "v2/db/oracle/schema.sql",
     "source_sha256": "aecbb7a4d53332b7d441b2b18fa3875483bb0017442702c2b3c3efa35a3256aa",
     "evidence": "canonical bootstrap baseline; no application migration executed"
+  },
+  {
+    "schema": "pricing",
+    "version": "1.6.0",
+    "migration_id": "baseline",
+    "source_path": "v2/db/schema.sql",
+    "source_sha256": "8dd7b3844c20d41b4bf5dc017780a609ea4e2c8b854d71057bb53730529158c1",
+    "evidence": "canonical bootstrap baseline; no application migration executed"
   }
 ]

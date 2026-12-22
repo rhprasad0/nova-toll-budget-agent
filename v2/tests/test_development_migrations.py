@@ -228,7 +228,7 @@ def test_bootstrap_uses_manifest_values_for_history_insert(
     assert variables["pricing_version"] == next(
         baseline.version
         for baseline in baselines
-        if baseline.schema == "pricing" and baseline.version == "1.5.0"
+        if baseline.schema == "pricing" and baseline.version == "1.6.0"
     )
     assert (
         variables["oracle_sha256"]
