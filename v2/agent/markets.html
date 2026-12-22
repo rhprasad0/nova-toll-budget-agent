@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex">
-  <meta name="description" content="A prototype market dashboard for Northern Virginia express-lane toll prices.">
-  <title>TollChat · Toll markets (prototype)</title>
+  <meta name="description" content="Market-style dashboard of Northern Virginia express-lane toll prices.">
+  <title>TollChat · Toll markets</title>
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png">
   <link rel="stylesheet" href="/assets/evals.css">
   <link rel="stylesheet" href="/assets/chat.css">
@@ -13,7 +13,7 @@
 </head>
 <body class="chat-page markets-page">
   <a class="skip" href="#main">Skip to the toll markets</a>
-  <div class="demo"><strong>Prototype · Simulated prices</strong> · Not real tolls · Replaying one poll every <span id="replay-rate">1.5</span> seconds · <span id="clock">–</span></div>
+  <div id="banner" class="demo" hidden></div>
   <div class="wrap">
     <header class="nav">
       <a class="brand" href="/" aria-label="TollChat home"><span class="mark" aria-hidden="true">T</span><span class="brand-name">tollchat<span style="color:var(--blue)">.</span></span><span class="nav-caption">A toll data project</span></a>
@@ -23,11 +23,16 @@
       <main id="main" class="market-main">
         <header class="market-head">
           <div>
-            <p class="eyebrow">Northern Virginia express lanes · Dollars per mile</p>
+            <p id="subtitle" class="eyebrow">Northern Virginia express lanes</p>
             <h1>Toll markets</h1>
           </div>
-          <button id="pause" class="ghost-button" type="button" aria-pressed="false">Pause feed</button>
         </header>
+        <p id="feed-state" class="feed-state" role="status">Loading toll prices…</p>
+        <section id="feed-error" class="panel feed-error" role="alert" hidden>
+          <h2>Toll prices are unavailable</h2>
+          <p>The price feed did not respond, so there is nothing to show yet. The page tries again every minute. The chat on the right still works.</p>
+        </section>
+        <div id="market-body" class="market-body" hidden>
         <div id="tape" class="tape" role="group" aria-label="Choose a corridor"></div>
 
         <section class="panel" aria-labelledby="chart-title">
@@ -37,9 +42,9 @@
               <p id="chart-subtitle" class="panel-sub">–</p>
             </div>
             <div id="intervals" class="segmented" role="group" aria-label="Candle length">
-              <button type="button" data-interval="1800" aria-pressed="true">30 min</button>
-              <button type="button" data-interval="3600" aria-pressed="false">1 hour</button>
-              <button type="button" data-interval="86400" aria-pressed="false">1 day</button>
+              <button type="button" data-length="m30" aria-pressed="true">30 min</button>
+              <button type="button" data-length="h1" aria-pressed="false">1 hour</button>
+              <button type="button" data-length="d1" aria-pressed="false">1 day</button>
             </div>
           </div>
           <p id="readout" class="readout" aria-live="off"></p>
@@ -63,7 +68,7 @@
           <section class="panel" aria-labelledby="heat-title">
             <div class="panel-head"><div><h2 id="heat-title">When it is expensive</h2><p id="heat-subtitle" class="panel-sub">–</p></div></div>
             <div class="table-scroll"><table id="heatmap" class="heatmap"></table></div>
-            <p class="scale"><span id="scale-low">$0</span><i aria-hidden="true"></i><span id="scale-high">–</span><span class="scale-closed"><b aria-hidden="true"></b>Not tolled</span></p>
+            <p class="scale"><span id="scale-low">$0</span><i aria-hidden="true"></i><span id="scale-high">–</span><span class="scale-closed"><b aria-hidden="true"></b>Not priced</span></p>
           </section>
         </div>
 
@@ -76,6 +81,7 @@
           <h2 id="pipeline-title">Pipeline</h2>
           <dl id="pipeline"></dl>
         </section>
+        </div>
       </main>
 
       <aside id="dock" class="chat-dock" aria-labelledby="dock-title">
@@ -103,7 +109,7 @@
       </aside>
     </div>
     <footer class="site-footer">
-      <p>Every price on this page is simulated. TollChat is independent and is not affiliated with VDOT or any toll operator.</p>
+      <p>TollChat is independent and is not affiliated with VDOT or any toll operator.</p>
     </footer>
   </div>
   <script type="module" src="/assets/markets.mjs"></script>

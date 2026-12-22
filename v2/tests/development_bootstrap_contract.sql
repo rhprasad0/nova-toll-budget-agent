@@ -321,6 +321,17 @@ BEGIN
           'pricing.i66_ballpark_samples', 'SELECT')
      OR NOT has_table_privilege('pricing_reader_development',
           'pricing.i95_i495_ballpark_samples', 'SELECT')
+     OR EXISTS (
+       SELECT 1 FROM unnest(ARRAY[
+         'pricing.markets_trip_quotes', 'pricing.markets_trip_spans',
+         'pricing.markets_ticks', 'pricing.markets_usual_ticks',
+         'pricing.markets_usual_slots', 'pricing.markets_heatmap',
+         'pricing.markets_candles_30m', 'pricing.markets_candles_1h',
+         'pricing.markets_candles_1d', 'pricing.markets_top_movers',
+         'pricing.markets_stretches', 'pricing.markets_pipeline'
+       ]) AS markets(relation)
+       WHERE NOT has_table_privilege('pricing_reader_development', relation, 'SELECT')
+     )
      OR has_table_privilege('pricing_reader_development',
           'pricing.trip_pricing_i95', 'INSERT,UPDATE,DELETE')
      OR has_table_privilege('pricing_reader_development',

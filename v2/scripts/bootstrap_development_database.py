@@ -68,7 +68,20 @@ PRICING_OWNER_VIEWS = (
     "pricing.i95_i495_pricing_comparisons",
     "pricing.i66_ballpark_samples",
     "pricing.i95_i495_ballpark_samples",
+    "pricing.markets_trip_quotes",
+    "pricing.markets_trip_spans",
+    "pricing.markets_ticks",
+    "pricing.markets_usual_ticks",
+    "pricing.markets_usual_slots",
+    "pricing.markets_heatmap",
+    "pricing.markets_candles_30m",
+    "pricing.markets_candles_1h",
+    "pricing.markets_candles_1d",
+    "pricing.markets_top_movers",
+    "pricing.markets_stretches",
+    "pricing.markets_pipeline",
 )
+PRICING_OWNER_FUNCTIONS = ("pricing.markets_clock()",)
 BASELINE_EVIDENCE = "canonical bootstrap baseline; no application migration executed"
 BASELINE_MIGRATION_ID = "baseline"
 BASELINE_PATHS = {
@@ -497,6 +510,10 @@ def bootstrap_development_objects(database: str) -> None:
         f"ALTER VIEW {view} OWNER TO pricing_owner_development;"
         for view in PRICING_OWNER_VIEWS
     )
+    pricing_functions = "\n".join(
+        f"ALTER FUNCTION {function} OWNER TO pricing_owner_development;"
+        for function in PRICING_OWNER_FUNCTIONS
+    )
     runtime_roles = ", ".join(ROLES["development"][:DEVELOPMENT_RUNTIME_ROLE_COUNT])
     prepare_development_ownership()
     try:
@@ -558,6 +575,7 @@ END $$;
 GRANT USAGE, CREATE ON SCHEMA pricing TO pricing_owner_development;
 {pricing_tables}
 {pricing_views}
+{pricing_functions}
 ALTER SCHEMA pricing OWNER TO pricing_owner_development;
 
 CREATE SCHEMA IF NOT EXISTS tollchat_migration;
