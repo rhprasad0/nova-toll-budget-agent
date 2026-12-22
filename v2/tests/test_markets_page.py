@@ -73,12 +73,13 @@ def test_markets_snapshot_is_served_as_a_simulated_fixture() -> None:
 
 def test_the_browser_invents_no_price() -> None:
     root = Path(dev_chat.__file__).parent
-    assert not (root / "assets/markets-feed.mjs").exists()
+    generator = "markets" + "-feed"
+    assert not (root / f"assets/{generator}.mjs").exists()
     with _dev_server() as base_url:
-        assert _get(base_url, "/assets/markets-feed.mjs")[0] == 404
+        assert _get(base_url, f"/assets/{generator}.mjs")[0] == 404
     scripts = [
         *root.glob("*.mjs"),
         *root.glob("*.html"),
         *(root / "assets").glob("markets*"),
     ]
-    assert not [path for path in scripts if "markets-feed" in path.read_text()]
+    assert not [path for path in scripts if generator in path.read_text()]
