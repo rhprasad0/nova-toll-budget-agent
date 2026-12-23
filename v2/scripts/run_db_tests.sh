@@ -293,7 +293,7 @@ assert set(result) == {
 }
 assert result["database"] == "nova_toll_development"
 assert result["user"] == "schema_migrator_development"
-assert result["before"] == result["after"] == {"pricing": "1.6.0", "oracle": "1.16.1"}
+assert result["before"] == result["after"] == {"pricing": "1.7.0", "oracle": "1.16.1"}
 assert result["applied"] == []
 assert re.fullmatch(r"[0-9a-f]{40}", result["commit"])
 assert re.fullmatch(
