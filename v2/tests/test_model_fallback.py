@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import selectors
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -309,6 +310,54 @@ def _turn(runtime: TollChatRuntime) -> list[dict[str, object]]:
     return asyncio.run(collect())
 
 
+class _VirtualSelector(selectors.DefaultSelector):
+    def __init__(self, clock: FakeClock) -> None:
+        super().__init__()
+        self.clock = clock
+
+    def select(
+        self, timeout: float | None = None
+    ) -> list[tuple[selectors.SelectorKey, int]]:
+        ready = super().select(0 if timeout is None else min(timeout, 0.05))
+        if not ready and timeout is not None:
+            self.clock.now += timeout
+        return ready
+
+
+def _virtual_turn(world: World, runtime: TollChatRuntime) -> list[dict[str, object]]:
+    async def collect() -> list[dict[str, object]]:
+        return [e async for e in runtime.stream({"prompt": QUESTION})]
+
+    def make_loop() -> asyncio.AbstractEventLoop:
+        loop = asyncio.SelectorEventLoop(_VirtualSelector(world.clock))
+        loop.time = world.clock
+        return loop
+
+    with asyncio.Runner(loop_factory=make_loop) as runner:
+        return runner.run(collect())
+
+
+class _Stalled(httpx2.AsyncByteStream):
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for chunk in _sse(_terra_events("", partial=True)[:1]):
+            yield chunk
+        await asyncio.Event().wait()
+
+
+def _tool_use_after(clock: FakeClock, seconds: float) -> Behavior:
+    def respond(_request: httpx2.Request) -> httpx2.Response:
+        clock.now += seconds
+        return _stream_response(_terra_tool_events("call_1"))
+
+    return respond
+
+
+def _stalls_without_text(_request: httpx2.Request) -> httpx2.Response:
+    return httpx2.Response(
+        200, headers={"content-type": "text/event-stream"}, stream=_Stalled()
+    )
+
+
 def _last(events: list[dict[str, object]]) -> dict[str, object]:
     return events[-1]
 
@@ -411,6 +460,37 @@ def test_the_turn_stops_attempting_at_the_deadline(world: World) -> None:
     assert len(world.haiku.requests) == 1
     deadline = 1000 + toll_agent.TURN_DEADLINE_SECONDS
     assert all(start < deadline for start in world.terra.starts + world.haiku.starts)
+
+
+def test_a_primary_stalled_after_a_tool_result_leaves_the_alternate_time_to_answer(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    span = provider.get_tracer(__name__).start_span("turn")
+    monkeypatch.setattr(
+        toll_agent, "trace", SimpleNamespace(get_current_span=lambda: span)
+    )
+    world.terra.script = [_tool_use_after(world.clock, 15), _stalls_without_text]
+    world.haiku.script = [haiku_ok()]
+
+    events = _virtual_turn(world, _runtime(world))
+    span.end()
+
+    assert HAIKU_ANSWER in _answer(events)
+    assert world.tool_calls == [{"route": "greenway"}]
+    assert len(world.terra.requests) == 2
+    assert len(world.haiku.requests) == 1
+    handoff = json.dumps(world.haiku.requests[0]["messages"])
+    assert "tool_result" in handoff
+    assert "4.00" in handoff
+    deadline = 1000 + toll_agent.TURN_DEADLINE_SECONDS
+    assert world.haiku.starts[0] < deadline
+    assert world.clock.now < deadline
+    attributes = dict(exporter.get_finished_spans()[0].attributes or {})
+    assert attributes["tollchat.model.answered"] == "claude-haiku-5-5"
+    assert attributes["tollchat.model.fallback_reason"] != toll_agent.NO_FALLBACK
 
 
 @pytest.mark.parametrize("status", [400, 401])

@@ -90,7 +90,7 @@
     "v2/agent/robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
     "v2/agent/telemetry.py": "1db11f100822b8aad6ecb548dbc146b0e8ea08b1a05128f3800a5293b0b950a8",
     "v2/agent/terms.txt": "8fe686b47200732c6d823a43ae214d9113849f53f2dd9f84e65a82c62f4f46af",
-    "v2/agent/toll_agent.py": "14ac6df142ecdd6c75e55916f2b85108979be71ab908603fc69b950df0a9bc39",
+    "v2/agent/toll_agent.py": "fe2b1c0dbd0ed62435ed0d2adbfa01f090ff85759ae1cf39dd08467a92bb505b",
     "v2/agent_tools/contract-manifest.json": "44973abb0046c5ba754e73050e186dfc61a3ab65ae0aba049bb301ff709dacde",
     "v2/agent_tools/currency.py": "09a6325499e46ef0eca57ac3dd2cebedd460cf6937ceb48860c58eb1ea238710",
     "v2/agent_tools/current_price_domain.py": "128b5b648de0db74a634803dc5d8ba89cf2e5a52c30f5ccb066fbf1c5fabc0dc",
@@ -199,7 +199,7 @@
     "v2/uv.lock": "55b5a7cf64d2ce56246471207c7ffee48a14a9e8040ce7794251b10b036e7c24"
   },
   "packages": {
-    "agentcore.zip": "b5293aa78ceec39caa8f125d3512ce18d8453d2b68744b8c677b3d6504d534a1",
+    "agentcore.zip": "9449f82976bbbb587d710fa22c75535e7bef13c68ae929f5bacb111294c6ccaa",
     "chat-proxy.zip": "f1bbaeece5da774412e9b798b72ce365b7bd53ac45504a946878f2e2410b651c",
     "loader.zip": "cba006042b77dac2d34b9cb0cb0a89ebb921c4647ddab5bc5206c4ed4a67b2ae",
     "publisher.zip": "acd0e46af7b877b8451a7bca1301ac0e5dc2f19bdde4350c86a884a0b67e98da"
