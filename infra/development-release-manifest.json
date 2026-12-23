@@ -84,7 +84,7 @@
     "v2/agent/robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
     "v2/agent/telemetry.py": "1db11f100822b8aad6ecb548dbc146b0e8ea08b1a05128f3800a5293b0b950a8",
     "v2/agent/terms.txt": "8fe686b47200732c6d823a43ae214d9113849f53f2dd9f84e65a82c62f4f46af",
-    "v2/agent/toll_agent.py": "14ac6df142ecdd6c75e55916f2b85108979be71ab908603fc69b950df0a9bc39",
+    "v2/agent/toll_agent.py": "540ac1820cab84ebc4a85f5f4f3b1c35a0623682359dbed2acaea89c493f05d7",
     "v2/agent_tools/contract-manifest.json": "44973abb0046c5ba754e73050e186dfc61a3ab65ae0aba049bb301ff709dacde",
     "v2/agent_tools/currency.py": "09a6325499e46ef0eca57ac3dd2cebedd460cf6937ceb48860c58eb1ea238710",
     "v2/agent_tools/current_price_domain.py": "128b5b648de0db74a634803dc5d8ba89cf2e5a52c30f5ccb066fbf1c5fabc0dc",
