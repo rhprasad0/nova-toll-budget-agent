@@ -161,3 +161,43 @@ def test_every_markets_view_is_installed_granted_and_migrated() -> None:
     for view in views:
         assert f"pricing.{view}" in roles
         assert f"pricing.{view},\n" in migration or f"pricing.{view}\n" in migration
+
+
+def words(label: str) -> set[str]:
+    long = {"rd": "road", "blvd": "boulevard", "pkwy": "parkway", "dr": "drive"}
+    found = cast(list[str], re.findall(r"[a-z0-9]+", label.lower()))
+    return {long.get(word, word) for word in found} - {"near"}
+
+
+def test_every_real_i95_zone_gets_the_name_the_oracle_gives_its_trips() -> None:
+    trips = json.loads(
+        (ROOT / "v2/tests/fixtures/markets/i95-feed-trips.json").read_text()
+    )
+    source = json.loads((ROOT / "v2/oracle/sources/i95.json").read_text())
+    labels: dict[int, list[tuple[str, str]]] = {}
+    for pair in source["pairs"]:
+        if len(pair["ods"]) == 1:
+            labels.setdefault(pair["ods"][0], []).append(
+                (
+                    source["nodes"][pair["entry"]]["label"],
+                    source["nodes"][pair["exit"]]["label"],
+                )
+            )
+    checked = 0
+    for od_pair_id, symbol, start, end in trips:
+        start_shown = snapshot.start_name(symbol, start)
+        end_shown = snapshot.end_name(symbol, end)
+        assert not re.search(r"\b[NS]B\b", start_shown + " " + end_shown)
+        assert start_shown and end_shown
+        known = labels.get(od_pair_id)
+        if known is None:
+            continue
+        checked += 1
+        assert words(start_shown) <= set().union(*(words(a) for a, _ in known)), start
+        assert words(end_shown) <= set().union(*(words(b) for _, b in known)), end
+    assert checked > 200
+
+
+def test_a_zone_without_a_known_name_keeps_the_name_the_feed_gives_it() -> None:
+    assert snapshot.start_name("i95-nb", "9-9 NB TP") == "9-9 NB TP"
+    assert snapshot.end_name("i66-wb", "Leesburg Pike") == "Leesburg Pike"
