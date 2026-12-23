@@ -61,7 +61,7 @@ const artifacts = path.resolve(__dirname, "../../test-results/deployed-chat");
         .locator('.activities [data-status="completed"]').filter({ hasText: 'Checking current toll price' }).count();
       assert.ok(completed > 0, `${scenario}: expected a completed current-price lookup`);
       assert.equal(await page.locator(".assistant-turn").count(), expectedTurns);
-      assert.equal(await page.locator(".answer.error").count(), 0);
+      assert.deepEqual(await page.locator(".answer.error").allInnerTexts(), [], `${scenario}: the answer rendered as an error`);
       assert.ok((await page.locator(".answer").last().innerText()).trim().length > 40);
       await page.screenshot({ path: path.join(artifacts, `${scenario}.png`), fullPage: true });
       results.push({ scenario, status: response.status(), tools: completed, answered: true });

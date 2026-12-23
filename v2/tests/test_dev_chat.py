@@ -274,6 +274,12 @@ def test_http_asset_allowlist_preserves_bytes_headers_and_rejections() -> None:
         "/assets/maplibre-gl-6.0.0/maplibre-gl.mjs": "text/javascript; charset=utf-8",
         "/assets/maplibre-gl-6.0.0/maplibre-gl-shared.mjs": "text/javascript; charset=utf-8",
         "/assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs": "text/javascript; charset=utf-8",
+        "/markets.html": "text/html; charset=utf-8",
+        "/assets/markets.css": "text/css; charset=utf-8",
+        "/assets/markets.mjs": "text/javascript; charset=utf-8",
+        "/markets.json": "application/json; charset=utf-8",
+        "/assets/lightweight-charts-5.4.0/LICENSE.txt": "text/plain; charset=utf-8",
+        "/assets/lightweight-charts-5.4.0/lightweight-charts.mjs": "text/javascript; charset=utf-8",
     }
     headers = {
         "Cache-Control": "no-store",
@@ -295,6 +301,7 @@ def test_http_asset_allowlist_preserves_bytes_headers_and_rejections() -> None:
         "/assets/costs.mjs",
         "/assets/tollchat-annual-commute-example.png",
         "/assets/maplibre-gl-6.0.0/maplibre-gl.d.mts",
+        "/assets/markets-contract.mjs",
     )
     assert all((root / path.lstrip("/")).is_file() for path in unserved_files)
     server = create_server(DevChat(_Factory()), port=0)
@@ -305,9 +312,11 @@ def test_http_asset_allowlist_preserves_bytes_headers_and_rejections() -> None:
         for path, content_type in expected.items():
             connection.request("GET", path)
             response = connection.getresponse()
-            filename = {"/": "dev_chat.html", "/chat.mjs": "dev_chat.mjs"}.get(
-                path, path.lstrip("/")
-            )
+            filename = {
+                "/": "dev_chat.html",
+                "/chat.mjs": "dev_chat.mjs",
+                "/markets.json": "../tests/fixtures/markets/markets.json",
+            }.get(path, path.lstrip("/"))
             body = (root / filename).read_bytes()
             assert response.status == 200, path
             assert response.read() == body, path

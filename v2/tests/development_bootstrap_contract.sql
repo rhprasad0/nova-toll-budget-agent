@@ -147,7 +147,7 @@ DECLARE
     'pricing_caller_development'
   ];
 BEGIN
-  IF (SELECT version FROM pricing.schema_version WHERE singleton) <> '1.5.0'
+  IF (SELECT version FROM pricing.schema_version WHERE singleton) <> '1.6.0'
      OR (SELECT version FROM oracle.schema_version WHERE singleton) <> '1.16.1'
      OR (SELECT count(*) FROM oracle.toll_route_point) <> 220
      OR (SELECT count(*) FROM oracle.toll_connection) <> 996 THEN
@@ -321,6 +321,17 @@ BEGIN
           'pricing.i66_ballpark_samples', 'SELECT')
      OR NOT has_table_privilege('pricing_reader_development',
           'pricing.i95_i495_ballpark_samples', 'SELECT')
+     OR EXISTS (
+       SELECT 1 FROM unnest(ARRAY[
+         'pricing.markets_trip_quotes',
+         'pricing.markets_ticks', 'pricing.markets_usual_ticks',
+         'pricing.markets_usual_slots', 'pricing.markets_heatmap',
+         'pricing.markets_candles_30m', 'pricing.markets_candles_1h',
+         'pricing.markets_candles_1d', 'pricing.markets_top_movers',
+         'pricing.markets_stretches', 'pricing.markets_pipeline'
+       ]) AS markets(relation)
+       WHERE NOT has_table_privilege('pricing_reader_development', relation, 'SELECT')
+     )
      OR has_table_privilege('pricing_reader_development',
           'pricing.trip_pricing_i95', 'INSERT,UPDATE,DELETE')
      OR has_table_privilege('pricing_reader_development',
@@ -383,7 +394,7 @@ BEGIN
        SELECT 1 FROM tollchat_migration.schema_history
        WHERE NOT is_baseline OR migration_id <> 'baseline'
          OR (schema_name, schema_version, source_path) NOT IN (
-           ('pricing', '1.5.0', 'v2/db/schema.sql'),
+           ('pricing', '1.6.0', 'v2/db/schema.sql'),
            ('oracle', '1.16.1', 'v2/db/oracle/schema.sql')
          )
          OR source_sha256 !~ '^[0-9a-f]{64}$'

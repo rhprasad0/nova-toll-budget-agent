@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from agent.toll_agent import activity_updates, build_agent
 
 _ASSET_ROOT = Path(__file__).resolve().parent
+_MARKETS_FIXTURE = _ASSET_ROOT.parent / "tests/fixtures/markets/markets.json"
 _SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 _MAX_MESSAGE_CHARS = 8_000
 _EASTERN = ZoneInfo("America/New_York")
@@ -139,12 +140,13 @@ def create_server(
     static = {
         f"/{name}": (_ASSET_ROOT / name, content_type)
         for content_type, names in {
-            "text/html; charset=utf-8": ("dev_chat.html", "faq.html"),
+            "text/html; charset=utf-8": ("dev_chat.html", "faq.html", "markets.html"),
             "text/plain; charset=utf-8": (
                 "privacy.txt",
                 "terms.txt",
                 "assets/LICENSE.txt",
                 "assets/maplibre-gl-6.0.0/LICENSE.txt",
+                "assets/lightweight-charts-5.4.0/LICENSE.txt",
             ),
             "text/javascript; charset=utf-8": (
                 "dev_chat.mjs",
@@ -155,11 +157,14 @@ def create_server(
                 "assets/maplibre-gl-6.0.0/maplibre-gl.mjs",
                 "assets/maplibre-gl-6.0.0/maplibre-gl-shared.mjs",
                 "assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs",
+                "assets/markets.mjs",
+                "assets/lightweight-charts-5.4.0/lightweight-charts.mjs",
             ),
             "image/png": ("assets/tollchat-logo.png", "assets/favicon.png"),
             "text/css; charset=utf-8": (
                 "assets/evals.css",
                 "assets/chat.css",
+                "assets/markets.css",
                 "assets/maplibre-gl-6.0.0/maplibre-gl.css",
             ),
             "application/json; charset=utf-8": (
@@ -169,6 +174,7 @@ def create_server(
         }.items()
         for name in names
     }
+    static["/markets.json"] = (_MARKETS_FIXTURE, "application/json; charset=utf-8")
     static["/"] = static.pop("/dev_chat.html")
     static["/chat.mjs"] = static["/dev_chat.mjs"]
 

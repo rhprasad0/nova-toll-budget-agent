@@ -21,7 +21,7 @@ def retained(path: str, baseline: str) -> bytes:
     return subprocess.check_output(["git", "show", f"{baseline}:{path}"], cwd=ROOT)
 
 
-PRICED_DISTANCE_PER_SEGMENT: dict[str, tuple[tuple[bytes, bytes, int], ...]] = {
+REVIEWED_CHANGES: dict[str, tuple[tuple[bytes, bytes, int], ...]] = {
     "oracle/schema.sql": (
         (b"1.16.0", b"1.16.1", 2),
         (
@@ -58,11 +58,12 @@ PRICED_DISTANCE_PER_SEGMENT: dict[str, tuple[tuple[bytes, bytes, int], ...]] = {
             1,
         ),
     ),
+    "schema.sql": ((b"1.5.0", b"1.6.0", 2),),
 }
 
 
 def with_reviewed_changes(name: str, previous: bytes) -> bytes:
-    for old, new, count in PRICED_DISTANCE_PER_SEGMENT.get(name, ()):
+    for old, new, count in REVIEWED_CHANGES.get(name, ()):
         assert previous.count(old) == count
         previous = previous.replace(old, new)
     return previous

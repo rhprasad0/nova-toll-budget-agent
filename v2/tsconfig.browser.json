@@ -30,6 +30,7 @@
     "agent/public-report-routes.js",
     "agent/assets/maplibre-gl-6.0.0/maplibre-gl.mjs",
     "agent/assets/maplibre-gl-6.0.0/maplibre-gl-shared.mjs",
-    "agent/assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs"
+    "agent/assets/maplibre-gl-6.0.0/maplibre-gl-worker.mjs",
+    "agent/assets/lightweight-charts-5.4.0/lightweight-charts.mjs"
   ]
 }
