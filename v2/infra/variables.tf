@@ -10,6 +10,12 @@ variable "publisher_package_path" {
   default     = ""
 }
 
+variable "markets_package_path" {
+  description = "Reviewed v2 markets publisher zip. Empty uses a validation-only placeholder."
+  type        = string
+  default     = ""
+}
+
 variable "foundation" {
   description = "Reviewed, non-secret inputs emitted by the account-local foundation root."
   type = object({
