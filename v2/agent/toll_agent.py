@@ -337,9 +337,6 @@ def _build_model() -> _CachedResponsesModel:
 
 
 TURN_DEADLINE_SECONDS = 45.0
-# Until its first text, a primary attempt may use at most this share of the time
-# left in the turn, so a stalled or trickling stream leaves the other provider the
-# rest to answer. Once text flows the attempt may use the whole turn.
 PRIMARY_ATTEMPT_SHARE = 0.5
 ATTEMPTS_PER_PROVIDER = 2
 RETRY_DELAY_SECONDS = 1.0
@@ -501,7 +498,6 @@ class RoutedModel(Model):
         remaining = turn.remaining()
         if remaining <= 0:
             raise TurnDeadlineExceeded
-        # Only the primary is capped, and only while an alternate could still run.
         capped = (
             self.provider.model_id == turn.primary
             and turn.fallback_reason == NO_FALLBACK
