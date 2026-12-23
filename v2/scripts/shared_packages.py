@@ -22,11 +22,15 @@ CHAT_CODE = (
     "1c93d8b91885a207b674a8abc7f9ec6bcd5747b6d6b373082d27fe681fd3e082",
 )
 RESOURCES = {f"aws_lambda_function.{name}" for name in FUNCTIONS}
+MARKETS_NAME, MARKETS_PACKAGE = "tollchat-v2-markets-publisher", "markets.zip"
+MARKETS_RESOURCE = "aws_lambda_function.markets[0]"
+VALIDATED_RESOURCES = RESOURCES | {MARKETS_RESOURCE}
 PACKAGES = {package for _, package in FUNCTIONS.values()}
 SCHEMAS = {"application-schemas.json", "oracle/schema.sql", "schema.sql"}
 COMPONENTS = {address: address.rsplit(".", 1)[1] for address in RESOURCES}
 COMPONENTS.update(
     {
+        MARKETS_RESOURCE: "markets",
         "aws_cloudfront_function.public_chat_routes": "chat_routes",
         "aws_cloudfront_function.public_report_routes": "report_routes",
         "aws_cloudfront_distribution.site": "public_routing",
@@ -255,8 +259,11 @@ def evidence(
         "shared_package_evidence",
     )
     require(set(hashes) >= PACKAGES, "shared_package_evidence")
+    names = set(PACKAGES)
+    if environment == "development" and MARKETS_PACKAGE in hashes:
+        names.add(MARKETS_PACKAGE)
     require(
-        all(re.fullmatch(r"[0-9a-f]{64}", hashes[name]) for name in PACKAGES),
+        all(re.fullmatch(r"[0-9a-f]{64}", hashes[name]) for name in names),
         "shared_package_evidence",
     )
     return {
@@ -265,7 +272,7 @@ def evidence(
         "release": release,
         "packages": {
             name: {"path": f"build/{name}", "sha256": hashes[name]}
-            for name in sorted(PACKAGES)
+            for name in sorted(names)
         },
     }
 
@@ -299,7 +306,11 @@ def from_bundle(
         environment,
         account,
         release,
-        {name: hashes[f"v2/infra/build/{name}"] for name in PACKAGES},
+        {
+            name: hashes[f"v2/infra/build/{name}"]
+            for name in PACKAGES | {MARKETS_PACKAGE}
+            if f"v2/infra/build/{name}" in hashes
+        },
     )
     verify_bytes(bundle / "v2/infra", result)
     return result
@@ -375,7 +386,7 @@ def validate_compatibility(
     require(not changing or serving_release == baseline, "shared_compatibility")
     require(
         reviewed["packages"]
-        == {name: row["sha256"] for name, row in expected["packages"].items()},
+        == {name: expected["packages"][name]["sha256"] for name in PACKAGES},
         "shared_compatibility",
     )
     require(
@@ -389,6 +400,12 @@ def validate_compatibility(
     }
 
 
+def functions(expected: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    if MARKETS_PACKAGE in expected["packages"]:
+        return FUNCTIONS | {"markets": (MARKETS_NAME, MARKETS_PACKAGE)}
+    return FUNCTIONS
+
+
 def identities(expected: dict[str, Any]) -> dict[str, dict[str, str]]:
     check_evidence(expected)
     suffix = "-dev" if expected["environment"] == "development" else ""
@@ -400,7 +417,7 @@ def identities(expected: dict[str, Any]) -> dict[str, dict[str, str]]:
                 bytes.fromhex(expected["packages"][package]["sha256"])
             ).decode(),
         }
-        for component, (name, package) in FUNCTIONS.items()
+        for component, (name, package) in functions(expected).items()
     }
 
 
@@ -415,7 +432,7 @@ def validate(
     address, change = item["address"], item["change"]
     actions = change["actions"]
     require(
-        address in RESOURCES
+        address in VALIDATED_RESOURCES
         and item.get("mode") == "managed"
         and item.get("provider_name") == "registry.terraform.io/hashicorp/aws"
     )
@@ -441,7 +458,7 @@ def validate(
     unknowns = change.get("after_unknown", {})
     require(isinstance(unknowns, dict))
     require(not unknown(change.get("after_sensitive", {})))
-    component = address.removeprefix("aws_lambda_function.")
+    component = COMPONENTS[address]
     identity_row = identities(expected)[component]
     identity = {
         "function_name": identity_row["name"],
@@ -456,7 +473,7 @@ def validate(
         after.get("source_code_hash") == identity_row["sha256"],
         "shared_package_hash",
     )
-    package = expected["packages"][FUNCTIONS[component][1]]
+    package = expected["packages"][functions(expected)[component][1]]
     require(after.get("filename") == package["path"], "shared_package_path")
     for field, value in identity.items():
         require(

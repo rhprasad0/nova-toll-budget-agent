@@ -15,6 +15,7 @@ from infra.delivery_plan_validator import (
     EXPECTED_PROVIDER_NAME,
     JSON,
     LAMBDA_FUNCTION_NAMES,
+    MARKETS_MARKER,
     PRODUCTION_CONTROL_INPUTS,
     TRACE_FILTER,
     TRACE_FIREHOSE,
@@ -25,6 +26,7 @@ from infra.delivery_plan_validator import (
     TRACE_PREFIX,
     TRACE_QUERY,
     TRACE_TAGS,
+    package_names,
 )
 from infra.delivery_plan_validator import (
     validate_plan as _validate_plan,
@@ -184,10 +186,8 @@ def manifest_header() -> ManifestHeader:
     return {
         "schema_version": 1,
         "provider_identity": dict(EXPECTED_IDENTITY),
-        "deployment_inputs": {"v2/infra/main.tf": HASH},
-        "packages": dict.fromkeys(
-            ("agentcore.zip", "chat-proxy.zip", "loader.zip", "publisher.zip"), HASH
-        ),
+        "deployment_inputs": {"v2/infra/main.tf": HASH, MARKETS_MARKER: HASH},
+        "packages": dict.fromkeys(package_names((MARKETS_MARKER,)), HASH),
     }
 
 
@@ -441,9 +441,16 @@ def _mutation_change(
         after.update(values)
         before["code"] = original
         after["code"] = code
-    if address in shared_packages.RESOURCES:
-        component = address.rsplit(".", 1)[1]
-        name, package = shared_packages.FUNCTIONS[component]
+    if address in shared_packages.VALIDATED_RESOURCES:
+        name, package = (
+            shared_packages.FUNCTIONS
+            | {
+                "markets": (
+                    shared_packages.MARKETS_NAME,
+                    shared_packages.MARKETS_PACKAGE,
+                )
+            }
+        )[shared_packages.COMPONENTS[address]]
         before["arn"] = after["arn"] = (
             f"arn:aws:lambda:us-east-1:903859731897:function:{name}-dev"
         )
@@ -1075,9 +1082,38 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
             "manifest_mutation_mismatch",
         )
 
+    def test_the_markets_package_comes_and_goes_with_its_build_script(self) -> None:
+        for marker, package, accepted in (
+            (True, True, True),
+            (False, False, True),
+            (True, False, False),
+            (False, True, False),
+        ):
+            with self.subTest(marker=marker, package=package):
+                manifest = lambda_manifest()
+                if not marker:
+                    del manifest["deployment_inputs"][MARKETS_MARKER]
+                if not package:
+                    del manifest["packages"][shared_packages.MARKETS_PACKAGE]
+                result = validate_plan(lambda_plan(), manifest)
+                self.assertEqual(result["status"] == "accepted", accepted, result)
+
+    def test_a_markets_update_without_its_package_is_rejected(self) -> None:
+        address, fields = shared_packages.MARKETS_RESOURCE, ("source_code_hash",)
+        manifest = _mutation_manifest(((address, "update", fields),))
+        del manifest["deployment_inputs"][MARKETS_MARKER]
+        del manifest["packages"][shared_packages.MARKETS_PACKAGE]
+        self.assertEqual(
+            validate_plan(_plan([_mutation_change(address, fields)]), manifest)[
+                "reason_code"
+            ],
+            "shared_package_boundary",
+        )
+
     def test_lambda_updates_require_exact_development_function_identity(self) -> None:
         fields_by_address = {
             "aws_lambda_function.loader": ("filename", "source_code_hash"),
+            "aws_lambda_function.markets[0]": ("source_code_hash",),
             "aws_lambda_function.tollchat_proxy": (
                 "s3_object_version",
                 "source_code_hash",
@@ -1639,7 +1675,9 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
 
     def test_accepts_one_fixture_for_every_contract_entry(self) -> None:
         for address, spec in CONTRACT.items():
-            if address in shared_packages.RESOURCES | {shared_packages.CHAT_ROUTES}:
+            if address in shared_packages.VALIDATED_RESOURCES | {
+                shared_packages.CHAT_ROUTES
+            }:
                 # Real composed shared-package plans live in test_shared_packages.py.
                 continue
             if spec.operation_class.startswith("agentcore-trace-"):
@@ -3271,7 +3309,9 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
         manifest = lambda_manifest()
         manifest["deployment_inputs"] = {
             path: HASH
-            for path in sorted({"v2/infra/main.tf", *PRODUCTION_CONTROL_INPUTS})
+            for path in sorted(
+                {"v2/infra/main.tf", MARKETS_MARKER, *PRODUCTION_CONTROL_INPUTS}
+            )
         }
         self.assertEqual(validate_plan(lambda_plan(), manifest)["status"], "accepted")
 

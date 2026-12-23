@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -38,6 +38,16 @@ EXPECTED_IDENTITY = MappingProxyType(
 EXPECTED_PROVIDER_NAME = "registry.terraform.io/hashicorp/aws"
 
 PACKAGES = ("agentcore.zip", "chat-proxy.zip", "loader.zip", "publisher.zip")
+MARKETS_MARKER = "v2/scripts/build_markets_zip.sh"
+
+
+def package_names(inputs: Collection[str]) -> tuple[str, ...]:
+    """The packages a release holds; markets.zip exists once its build script does."""
+    if MARKETS_MARKER not in inputs:
+        return PACKAGES
+    return tuple(sorted((*PACKAGES, shared_packages.MARKETS_PACKAGE)))
+
+
 PRODUCTION_CONTROL_MARKER = "v2/scripts/run_production_migrations.py"
 PRODUCTION_CONTROL_INPUTS = frozenset(
     {
@@ -102,6 +112,7 @@ LAMBDA = tuple(
         "tollchat-v2-chat-proxy-dev",
     )
 )
+MARKETS_FUNCTION_NAME = "tollchat-v2-markets-publisher-dev"
 LAMBDA_FUNCTION_NAMES = MappingProxyType(
     {
         "loader": "toll-v2-pricing-loader-dev",
@@ -329,6 +340,12 @@ def _trace_firehose_value() -> dict[str, Any]:
     }
 
 
+FILE_PACKAGED_FUNCTIONS = {
+    "aws_lambda_function.loader",
+    shared_packages.MARKETS_RESOURCE,
+}
+
+
 def _build_contract() -> dict[str, Mutation]:
     result: dict[str, Mutation] = {}
     for name, resource in zip(("loader", "tollchat_proxy"), LAMBDA, strict=False):
@@ -359,6 +376,21 @@ def _build_contract() -> dict[str, Mutation]:
             _permission("lambda:UpdateFunctionCode", resource),
             create_identity=delivery_identity,
         )
+    result[shared_packages.MARKETS_RESOURCE] = _mutation(
+        ("filename", "source_code_hash"),
+        ("update",),
+        "lambda-code",
+        _permission(
+            "lambda:UpdateFunctionCode",
+            f"arn:aws:lambda:{REGION}:{ACCOUNT}:function:{MARKETS_FUNCTION_NAME}",
+        ),
+        create_identity=(
+            ("function_name", MARKETS_FUNCTION_NAME),
+            ("s3_bucket", None),
+            ("s3_key", None),
+            ("s3_object_version", None),
+        ),
+    )
     result["aws_lambda_alias.tollchat_live"] = _mutation(
         ("function_version",),
         ("update",),
@@ -2362,7 +2394,7 @@ def _parse_plan(
             changed_set = set(changed)
             if (
                 changed_set == {"source_code_hash"}
-                and address == "aws_lambda_function.loader"
+                and address in FILE_PACKAGED_FUNCTIONS
             ):
                 pass
             elif changed_set != {"filename", "source_code_hash"} and not (
@@ -2500,7 +2532,7 @@ def _parse_manifest(
             or not re.fullmatch(r"[0-9a-f]{64}", digest)
             for path, digest in inputs.items()
         )
-        or list(packages) != list(PACKAGES)
+        or list(packages) != list(package_names(inputs))
         or any(
             not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
             for digest in packages.values()
@@ -2683,10 +2715,7 @@ def _validate_manifest_entry(
         )
     if spec.operation_class == "lambda-code":
         field_set = set(fields)
-        if (
-            field_set == {"source_code_hash"}
-            and address == "aws_lambda_function.loader"
-        ):
+        if field_set == {"source_code_hash"} and address in FILE_PACKAGED_FUNCTIONS:
             pass
         elif field_set not in (
             {"filename", "source_code_hash"},
@@ -2845,7 +2874,7 @@ def validate_plan(
                     shared_packages.validate_chat(resource, "development")
                 except (ValueError, KeyError, TypeError):
                     _reject("public_chat_code", address=resource["address"])
-            if resource["address"] in shared_packages.RESOURCES:
+            if resource["address"] in shared_packages.VALIDATED_RESOURCES:
                 try:
                     shared_packages.validate(
                         resource,
