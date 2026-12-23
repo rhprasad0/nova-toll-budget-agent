@@ -353,6 +353,13 @@ def test_corpus_chunks_role_only_reads_gold_embeds_with_titan_and_connects_as_it
     }
     assert granted["ReadDocuments"]["resources"] == [f"{DEV_BUCKET}/documents/*"]
     assert len(granted["ReadGoldDocuments"]["resources"]) == 1
+    assert len(granted["FindGoldDocuments"]["resources"]) == 1
+    (decrypts,) = granted["DecryptWithCorpusKey"]["condition"]
+    assert (decrypts["test"], decrypts["variable"]) == (
+        "StringLike",
+        "kms:EncryptionContext:aws:s3:arn",
+    )
+    assert DEV_BUCKET in decrypts["values"] and len(decrypts["values"]) == 2
     assert granted["EmbedWithTitan"]["resources"] == [
         "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0"
     ]

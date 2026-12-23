@@ -70,4 +70,4 @@ jobs:
           uv run --locked python -m corpus.chunks \
             --bucket nova-toll-corpus-903859731897 \
             --table-bucket-arn arn:aws:s3tables:us-east-1:903859731897:bucket/nova-toll-lakehouse-903859731897 \
-            --question "$QUESTION" --summary "$GITHUB_STEP_SUMMARY"
+            --question="$QUESTION" --summary "$GITHUB_STEP_SUMMARY"

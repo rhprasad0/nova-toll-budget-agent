@@ -59,27 +59,36 @@ def server() -> Iterator[dict[str, Any]]:
 
 @pytest.fixture(scope="module")
 def database(server: dict[str, Any]) -> dict[str, Any]:
-    admin: dict[str, Any] = {**server, "user": "postgres", "dbname": "postgres"}
+    admin: dict[str, Any] = {**server, "user": "postgres", "dbname": "template1"}
     for attempt in range(60):
         try:
             with psycopg.connect(**admin) as connection:
+                connection.execute("CREATE EXTENSION vector")
                 connection.execute("CREATE ROLE rds_iam")
+                connection.execute(
+                    "CREATE ROLE nova_toll_admin LOGIN CREATEDB CREATEROLE"
+                )
+                connection.execute(
+                    "GRANT rds_iam TO nova_toll_admin"
+                    " WITH ADMIN TRUE, INHERIT FALSE, SET FALSE"
+                )
             break
         except psycopg.OperationalError:
             if attempt == 59:
                 raise
             time.sleep(0.5)
-    subprocess.run(
-        ["psql", "-X", "--file", str(REPO_ROOT / "v2/corpus/chunks_setup.sql")],
-        check=True,
-        env={
-            **os.environ,
-            "PGHOST": server["host"],
-            "PGPORT": str(server["port"]),
-            "PGUSER": "postgres",
-            "PGDATABASE": "postgres",
-        },
-    )
+    for _ in range(2):
+        subprocess.run(
+            ["psql", "-X", "--file", str(REPO_ROOT / "v2/corpus/chunks_setup.sql")],
+            check=True,
+            env={
+                **os.environ,
+                "PGHOST": server["host"],
+                "PGPORT": str(server["port"]),
+                "PGUSER": "nova_toll_admin",
+                "PGDATABASE": "postgres",
+            },
+        )
     return {**server, "user": "corpus_chunks_writer", "dbname": "tollchat_documents"}
 
 
@@ -165,7 +174,7 @@ def test_each_run_replaces_the_chunks_and_a_failed_run_keeps_them(
 
     filler = " ".join(f"clause{number}" for number in range(400))
     documents = {
-        FEES: pdf("", f"Administrative fee schedule {filler}", "Violation notice"),
+        FEES: pdf("", f"Administrative fee schedule {filler}", f"Violation {filler}"),
         FAQ: b"<nav>Menu</nav><p>Motorcycles travel toll &amp; fee free</p>",
         SCAN: pdf(""),
     }
@@ -174,12 +183,18 @@ def test_each_run_replaces_the_chunks_and_a_failed_run_keeps_them(
 
     first = stored()
     fees = [row for row in first if row[0] == FEES]
-    assert "Loaded 4 chunks from 2 documents." in report
+    assert "Loaded 6 chunks from 2 documents." in report
     assert f"- {SCAN}: Title of {SCAN}" in report
-    assert [(row[2], row[3]) for row in fees] == [(0, 2), (1, 2), (2, 2)]
+    assert [(row[2], row[3]) for row in fees] == [
+        (0, 2),
+        (1, 2),
+        (2, 2),
+        (3, 3),
+        (4, 3),
+    ]
     assert fees[0][4].startswith("Administrative fee schedule clause0 ")
     assert fees[1][4].split()[0] in fees[0][4].split()
-    assert fees[2][4].endswith("clause399 Violation notice")
+    assert "clause399 Violation clause0 " in fees[2][4]
     assert all(len(row[4]) <= chunks.WINDOW for row in first)
     (faq,) = (row for row in first if row[0] == FAQ)
     assert faq[2:] == (
