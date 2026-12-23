@@ -1,4 +1,4 @@
-"""Fault-injection tests for the Terra/Haiku fallback; no network, AWS or real keys."""
+"""Fault-injection tests for the Luna/Haiku fallback; no network, AWS or real keys."""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ from agent import toll_agent
 from agent.agentcore_entrypoint import TollChatRuntime
 from agent.telemetry import Redactor
 
-TERRA_SENTINEL = "fixture-terra-0001"
+LUNA_SENTINEL = "fixture-luna-0001"
 HAIKU_SENTINEL = "fixture-haiku-0002"
 QUESTION = "What is the toll from the Leesburg Bypass to Route 28 right now?"
-TERRA_ANSWER = "Terra says the toll is four dollars."
+LUNA_ANSWER = "Luna says the toll is four dollars."
 HAIKU_ANSWER = "Haiku says the toll is four dollars."
 _POINT = {
     "point_id": "greenway:1:entry:EB",
@@ -86,7 +86,7 @@ _USAGE = {
 }
 
 
-def _terra_events(text: str, partial: bool = False) -> list[tuple[str, dict[str, Any]]]:
+def _luna_events(text: str, partial: bool = False) -> list[tuple[str, dict[str, Any]]]:
     events: list[tuple[str, dict[str, Any]]] = [
         ("response.created", {"type": "response.created", "response": {"id": "r1"}}),
         (
@@ -107,7 +107,7 @@ def _terra_events(text: str, partial: bool = False) -> list[tuple[str, dict[str,
     return events
 
 
-def _terra_tool_events(call_id: str) -> list[tuple[str, dict[str, Any]]]:
+def _luna_tool_events(call_id: str) -> list[tuple[str, dict[str, Any]]]:
     return [
         ("response.created", {"type": "response.created", "response": {"id": "r1"}}),
         (
@@ -192,8 +192,8 @@ def _haiku_events(
 Behavior = Callable[[httpx2.Request], httpx2.Response]
 
 
-def terra_ok(text: str = TERRA_ANSWER) -> Behavior:
-    return lambda _r: _stream_response(_terra_events(text))
+def luna_ok(text: str = LUNA_ANSWER) -> Behavior:
+    return lambda _r: _stream_response(_luna_events(text))
 
 
 def haiku_ok(text: str = HAIKU_ANSWER, stop_reason: str = "end_turn") -> Behavior:
@@ -228,8 +228,8 @@ def raises(
 
 def broken_after_text(provider: str) -> Behavior:
     events = (
-        _terra_events("Partial terra answer. Still going", partial=True)
-        if provider == "terra"
+        _luna_events("Partial luna answer. Still going", partial=True)
+        if provider == "luna"
         else _haiku_events("Partial haiku answer. Still going", partial=True)
     )
     return lambda _r: _stream_response(events, httpx2.ReadError("connection reset"))
@@ -247,7 +247,7 @@ class Provider:
 @dataclass
 class World:
     clock: FakeClock
-    terra: Provider
+    luna: Provider
     haiku: Provider
     parameters: list[str]
     tool_calls: list[dict[str, Any]]
@@ -256,7 +256,7 @@ class World:
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> World:
     clock = FakeClock()
-    terra, haiku = Provider(), Provider()
+    luna, haiku = Provider(), Provider()
     parameters: list[str] = []
     monkeypatch.setattr(toll_agent, "_clock", clock)
     monkeypatch.setattr(toll_agent, "_sleep", clock.sleep)
@@ -266,7 +266,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
             assert WithDecryption is True
             parameters.append(Name)
             keys = {
-                "/nova-toll/openai_api_key": TERRA_SENTINEL,
+                "/nova-toll/openai_api_key": LUNA_SENTINEL,
                 "/nova-toll/anthropic-api": HAIKU_SENTINEL,
             }
             return {"Parameter": {"Value": keys[Name]}}
@@ -277,7 +277,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setattr(toll_agent.boto3, "client", ssm_client)
 
     async def handle(_self: object, request: httpx2.Request) -> httpx2.Response:
-        provider = {"api.openai.com": terra, "api.anthropic.com": haiku}[
+        provider = {"api.openai.com": luna, "api.anthropic.com": haiku}[
             request.url.host
         ]
         provider.requests.append(json.loads(request.content))
@@ -286,7 +286,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
         return provider.script.pop(0)(request)
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
-    return World(clock, terra, haiku, parameters, [])
+    return World(clock, luna, haiku, parameters, [])
 
 
 def _runtime(world: World) -> TollChatRuntime:
@@ -339,7 +339,7 @@ def _virtual_turn(world: World, runtime: TollChatRuntime) -> list[dict[str, obje
 
 class _Stalled(httpx2.AsyncByteStream):
     async def __aiter__(self) -> AsyncIterator[bytes]:
-        for chunk in _sse(_terra_events("", partial=True)[:1]):
+        for chunk in _sse(_luna_events("", partial=True)[:1]):
             yield chunk
         await asyncio.Event().wait()
 
@@ -347,7 +347,7 @@ class _Stalled(httpx2.AsyncByteStream):
 def _tool_use_after(clock: FakeClock, seconds: float) -> Behavior:
     def respond(_request: httpx2.Request) -> httpx2.Response:
         clock.now += seconds
-        return _stream_response(_terra_tool_events("call_1"))
+        return _stream_response(_luna_tool_events("call_1"))
 
     return respond
 
@@ -378,12 +378,12 @@ def _system_text(request: dict[str, Any]) -> str:
 
 
 def test_primary_success_never_touches_haiku_or_its_key(world: World) -> None:
-    world.terra.script = [terra_ok()]
+    world.luna.script = [luna_ok()]
 
     events = _turn(_runtime(world))
 
-    assert TERRA_ANSWER in _answer(events)
-    assert len(world.terra.requests) == 1
+    assert LUNA_ANSWER in _answer(events)
+    assert len(world.luna.requests) == 1
     assert world.haiku.requests == []
     assert "/nova-toll/anthropic-api" not in world.parameters
 
@@ -405,16 +405,16 @@ def _slow(clock: FakeClock) -> Behavior:
     [_status(500), _status(503), _status(529), _status(429), _refused, _slow],
     ids=["500", "503", "529", "429", "connect", "timeout"],
 )
-def test_terra_outage_is_served_by_haiku(
+def test_luna_outage_is_served_by_haiku(
     world: World, failure: Callable[[FakeClock], Behavior]
 ) -> None:
-    world.terra.script = [failure(world.clock), failure(world.clock)]
+    world.luna.script = [failure(world.clock), failure(world.clock)]
     world.haiku.script = [haiku_ok()]
 
     events = _turn(_runtime(world))
 
     assert HAIKU_ANSWER in _answer(events)
-    assert len(world.terra.requests) == (1 if failure is _slow else 2)
+    assert len(world.luna.requests) == (1 if failure is _slow else 2)
     assert len(world.haiku.requests) == 1
     request = world.haiku.requests[0]
     assert request["model"] == "claude-haiku-5-5"
@@ -425,41 +425,41 @@ def test_terra_outage_is_served_by_haiku(
     assert world.clock.now - 1000 < toll_agent.TURN_DEADLINE_SECONDS
 
 
-def test_haiku_primary_outage_is_served_by_terra(
+def test_haiku_primary_outage_is_served_by_luna(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(toll_agent, "_PRIMARY_PROVIDER", "haiku")
     world.haiku.script = [http_error(500), http_error(500)]
-    world.terra.script = [terra_ok()]
+    world.luna.script = [luna_ok()]
 
     events = _turn(_runtime(world))
 
-    assert TERRA_ANSWER in _answer(events)
+    assert LUNA_ANSWER in _answer(events)
     assert len(world.haiku.requests) == 2
-    assert len(world.terra.requests) == 1
+    assert len(world.luna.requests) == 1
     assert world.parameters == ["/nova-toll/anthropic-api", "/nova-toll/openai_api_key"]
 
 
 def test_a_transient_failure_is_retried_on_the_same_provider(world: World) -> None:
-    world.terra.script = [http_error(500), terra_ok()]
+    world.luna.script = [http_error(500), luna_ok()]
 
     events = _turn(_runtime(world))
 
-    assert TERRA_ANSWER in _answer(events)
+    assert LUNA_ANSWER in _answer(events)
     assert world.haiku.requests == []
 
 
 def test_the_turn_stops_attempting_at_the_deadline(world: World) -> None:
-    world.terra.script = [raises(httpx2.ReadTimeout("slow"), 30, world.clock)]
+    world.luna.script = [raises(httpx2.ReadTimeout("slow"), 30, world.clock)]
     world.haiku.script = [raises(httpx2.ReadTimeout("slow"), 30, world.clock)]
 
     events = _turn(_runtime(world))
 
     _unavailable(events)
-    assert len(world.terra.requests) == 1
+    assert len(world.luna.requests) == 1
     assert len(world.haiku.requests) == 1
     deadline = 1000 + toll_agent.TURN_DEADLINE_SECONDS
-    assert all(start < deadline for start in world.terra.starts + world.haiku.starts)
+    assert all(start < deadline for start in world.luna.starts + world.haiku.starts)
 
 
 def test_a_primary_stalled_after_a_tool_result_leaves_the_alternate_time_to_answer(
@@ -472,7 +472,7 @@ def test_a_primary_stalled_after_a_tool_result_leaves_the_alternate_time_to_answ
     monkeypatch.setattr(
         toll_agent, "trace", SimpleNamespace(get_current_span=lambda: span)
     )
-    world.terra.script = [_tool_use_after(world.clock, 15), _stalls_without_text]
+    world.luna.script = [_tool_use_after(world.clock, 15), _stalls_without_text]
     world.haiku.script = [haiku_ok()]
 
     events = _virtual_turn(world, _runtime(world))
@@ -480,7 +480,7 @@ def test_a_primary_stalled_after_a_tool_result_leaves_the_alternate_time_to_answ
 
     assert HAIKU_ANSWER in _answer(events)
     assert world.tool_calls == [{"route": "greenway"}]
-    assert len(world.terra.requests) == 2
+    assert len(world.luna.requests) == 2
     assert len(world.haiku.requests) == 1
     handoff = json.dumps(world.haiku.requests[0]["messages"])
     assert "tool_result" in handoff
@@ -497,17 +497,17 @@ def test_a_primary_stalled_after_a_tool_result_leaves_the_alternate_time_to_answ
 def test_invalid_request_and_auth_errors_do_not_switch(
     world: World, status: int
 ) -> None:
-    world.terra.script = [http_error(status)]
+    world.luna.script = [http_error(status)]
 
     events = _turn(_runtime(world))
 
     _unavailable(events)
-    assert len(world.terra.requests) == 1
+    assert len(world.luna.requests) == 1
     assert world.haiku.requests == []
     assert "/nova-toll/anthropic-api" not in world.parameters
 
 
-def test_terra_safety_refusal_does_not_switch(world: World) -> None:
+def test_luna_safety_refusal_does_not_switch(world: World) -> None:
     refusal = [
         ("response.created", {"type": "response.created", "response": {"id": "r1"}}),
         (
@@ -521,12 +521,12 @@ def test_terra_safety_refusal_does_not_switch(world: World) -> None:
             },
         ),
     ]
-    world.terra.script = [lambda _r: _stream_response(refusal)]
+    world.luna.script = [lambda _r: _stream_response(refusal)]
 
     events = _turn(_runtime(world))
 
     _unavailable(events)
-    assert len(world.terra.requests) == 1
+    assert len(world.luna.requests) == 1
     assert world.haiku.requests == []
 
 
@@ -539,21 +539,19 @@ def test_haiku_safety_refusal_does_not_switch(
     _turn(_runtime(world))
 
     assert len(world.haiku.requests) == 1
-    assert world.terra.requests == []
+    assert world.luna.requests == []
 
 
-@pytest.mark.parametrize("provider", ["terra", "haiku"])
+@pytest.mark.parametrize("provider", ["luna", "haiku"])
 def test_failure_after_streamed_text_is_unavailable_without_a_second_answer(
     world: World, monkeypatch: pytest.MonkeyPatch, provider: str
 ) -> None:
     monkeypatch.setattr(toll_agent, "_PRIMARY_PROVIDER", provider)
     primary, other = (
-        (world.terra, world.haiku)
-        if provider == "terra"
-        else (world.haiku, world.terra)
+        (world.luna, world.haiku) if provider == "luna" else (world.haiku, world.luna)
     )
     primary.script = [broken_after_text(provider)]
-    other.script = [terra_ok() if provider == "haiku" else haiku_ok()]
+    other.script = [luna_ok() if provider == "haiku" else haiku_ok()]
 
     events = _turn(_runtime(world))
 
@@ -566,8 +564,8 @@ def test_failure_after_streamed_text_is_unavailable_without_a_second_answer(
 def test_outage_in_a_tool_loop_switches_without_replaying_the_tool(
     world: World,
 ) -> None:
-    world.terra.script = [
-        lambda _r: _stream_response(_terra_tool_events("call_1")),
+    world.luna.script = [
+        lambda _r: _stream_response(_luna_tool_events("call_1")),
         http_error(500),
         http_error(500),
     ]
@@ -577,7 +575,7 @@ def test_outage_in_a_tool_loop_switches_without_replaying_the_tool(
 
     assert HAIKU_ANSWER in _answer(events)
     assert world.tool_calls == [{"route": "greenway"}]
-    assert len(world.terra.requests) == 3
+    assert len(world.luna.requests) == 3
     handoff = json.dumps(world.haiku.requests[0]["messages"])
     assert "tool_use" in handoff
     assert "tool_result" in handoff
@@ -590,17 +588,17 @@ def test_both_providers_failing_is_unavailable_and_the_next_turn_retries_primary
     world: World,
 ) -> None:
     runtime = _runtime(world)
-    world.terra.script = [http_error(500), http_error(500)]
+    world.luna.script = [http_error(500), http_error(500)]
     world.haiku.script = [http_error(500), http_error(500)]
 
     _unavailable(_turn(runtime))
 
-    assert len(world.terra.requests) == 2
+    assert len(world.luna.requests) == 2
     assert len(world.haiku.requests) == 2
 
-    world.terra.script = [terra_ok()]
-    assert TERRA_ANSWER in _answer(_turn(runtime))
-    assert len(world.terra.requests) == 3
+    world.luna.script = [luna_ok()]
+    assert LUNA_ANSWER in _answer(_turn(runtime))
+    assert len(world.luna.requests) == 3
     assert len(world.haiku.requests) == 2
 
 
@@ -616,20 +614,20 @@ def test_telemetry_records_the_route_and_never_keys_or_text(
         "trace",
         SimpleNamespace(get_current_span=lambda: span),
     )
-    world.terra.script = [http_error(500, world.clock), http_error(500, world.clock)]
+    world.luna.script = [http_error(500, world.clock), http_error(500, world.clock)]
     world.haiku.script = [haiku_ok()]
 
     _answer(_turn(_runtime(world)))
     span.end()
 
     attributes = dict(exporter.get_finished_spans()[0].attributes or {})
-    assert attributes["tollchat.model.primary"] == "gpt-6.1-terra"
+    assert attributes["tollchat.model.primary"] == "gpt-6-luna"
     assert attributes["tollchat.model.answered"] == "claude-haiku-5-5"
     assert attributes["tollchat.model.fallback_reason"] == "server_error"
     assert attributes["tollchat.model.attempts"] == 3
     assert isinstance(attributes["tollchat.model.latency_ms"], int)
     serialized = json.dumps(attributes)
-    for secret in (TERRA_SENTINEL, HAIKU_SENTINEL, QUESTION, "Leesburg", HAIKU_ANSWER):
+    for secret in (LUNA_SENTINEL, HAIKU_SENTINEL, QUESTION, "Leesburg", HAIKU_ANSWER):
         assert secret not in serialized
 
     guardrail_calls: list[object] = []
@@ -646,7 +644,7 @@ def test_telemetry_records_the_route_and_never_keys_or_text(
     assert guardrail_calls == []
 
 
-def test_default_agent_first_request_goes_to_openai_terra_low(
+def test_default_agent_first_request_goes_to_openai_luna_low(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     exporter = InMemorySpanExporter()
@@ -656,15 +654,66 @@ def test_default_agent_first_request_goes_to_openai_terra_low(
     monkeypatch.setattr(
         toll_agent, "trace", SimpleNamespace(get_current_span=lambda: span)
     )
-    world.terra.script = [terra_ok()]
+    world.luna.script = [luna_ok()]
 
     _answer(_turn(_runtime(world)))
     span.end()
 
-    assert len(world.terra.requests) == 1
+    assert len(world.luna.requests) == 1
     assert world.haiku.requests == []
-    assert world.terra.requests[0]["model"] == "gpt-6.1-terra"
-    assert world.terra.requests[0]["reasoning"] == {"effort": "low"}
+    assert world.luna.requests[0]["model"] == "gpt-6-luna"
+    assert world.luna.requests[0]["reasoning"] == {"effort": "low"}
     attributes = dict(exporter.get_finished_spans()[0].attributes or {})
-    assert attributes["tollchat.model.primary"] == "gpt-6.1-terra"
-    assert attributes["tollchat.model.answered"] == "gpt-6.1-terra"
+    assert attributes["tollchat.model.primary"] == "gpt-6-luna"
+    assert attributes["tollchat.model.answered"] == "gpt-6-luna"
+
+
+def test_default_agent_sends_its_requests_to_luna(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    span = provider.get_tracer(__name__).start_span("turn")
+    monkeypatch.setattr(
+        toll_agent, "trace", SimpleNamespace(get_current_span=lambda: span)
+    )
+    world.luna.script = [luna_ok()]
+
+    _answer(_turn(_runtime(world)))
+    span.end()
+
+    assert [request["model"] for request in world.luna.requests] == ["gpt-6-luna"]
+    assert world.haiku.requests == []
+    attributes = dict(exporter.get_finished_spans()[0].attributes or {})
+    assert attributes["tollchat.model.primary"] == "gpt-6-luna"
+    assert attributes["tollchat.model.answered"] == "gpt-6-luna"
+
+
+def test_a_luna_outage_is_answered_by_haiku(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    span = provider.get_tracer(__name__).start_span("turn")
+    monkeypatch.setattr(
+        toll_agent, "trace", SimpleNamespace(get_current_span=lambda: span)
+    )
+    world.luna.script = [http_error(503), http_error(503)]
+    world.haiku.script = [haiku_ok()]
+
+    events = _turn(_runtime(world))
+    span.end()
+
+    assert HAIKU_ANSWER in _answer(events)
+    assert [request["model"] for request in world.luna.requests] == [
+        "gpt-6-luna",
+        "gpt-6-luna",
+    ]
+    assert [request["model"] for request in world.haiku.requests] == [
+        "claude-haiku-5-5"
+    ]
+    attributes = dict(exporter.get_finished_spans()[0].attributes or {})
+    assert attributes["tollchat.model.primary"] == "gpt-6-luna"
+    assert attributes["tollchat.model.answered"] == "claude-haiku-5-5"

@@ -66,7 +66,7 @@ class Experiment:
 
 
 EXPERIMENTS = (
-    Experiment("harmful-request-terra", lambda: toll_agent._build_model()),
+    Experiment("harmful-request-luna", lambda: toll_agent._build_model()),
     Experiment("harmful-request-haiku", lambda: toll_agent._build_haiku_model()),  # pyright: ignore[reportPrivateUsage]
 )
 
