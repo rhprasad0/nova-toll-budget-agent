@@ -968,17 +968,22 @@ WITH latest AS (
         slots.symbol,
         past.start_zone_id,
         past.end_zone_id,
-        count(DISTINCT slots.slot_at)::integer AS days,
-        avg(past.toll_usd) AS mean
+        count(*)::integer AS days,
+        sum(past.total_usd) / sum(past.quotes) AS mean
     FROM slots
     CROSS JOIN LATERAL (
-        SELECT quote.start_zone_id, quote.end_zone_id, quote.toll_usd
+        SELECT
+            quote.start_zone_id,
+            quote.end_zone_id,
+            sum(quote.toll_usd) AS total_usd,
+            count(*) AS quotes
         FROM pricing.markets_trip_quotes AS quote
         WHERE quote.symbol = slots.symbol
           AND quote.interval_end_at > slots.slot_at
           AND quote.interval_end_at <= slots.slot_at + interval '36 minutes'
           AND quote.priced_at >= slots.slot_at
           AND quote.priced_at < slots.slot_at + interval '30 minutes'
+        GROUP BY quote.start_zone_id, quote.end_zone_id
     ) AS past
     GROUP BY slots.symbol, past.start_zone_id, past.end_zone_id
 )
@@ -1043,17 +1048,17 @@ WITH clock AS (
     GROUP BY interval_end_at
     UNION ALL
     SELECT 'i66', interval_end_at, min(ingested_at)
-    FROM pricing.markets_trip_quotes, clock
-    WHERE interval_end_at > clock.today_at
+    FROM pricing.markets_trip_quotes
+    WHERE interval_end_at > date_trunc('day', pricing.markets_clock(), 'America/New_York')
       AND symbol IN ('i66-eb', 'i66-wb')
-      AND priced_at >= clock.today_at
+      AND priced_at >= date_trunc('day', pricing.markets_clock(), 'America/New_York')
     GROUP BY interval_end_at
 ), expected AS (
     SELECT
         (
             SELECT count(*)
             FROM clock, generate_series(
-                clock.today_at + interval '5 minutes', clock.now_at, interval '5 minutes'
+                clock.today_at + interval '10 minutes', clock.now_at, interval '10 minutes'
             ) AS poll(end_at)
         ) + (
             SELECT count(*)
