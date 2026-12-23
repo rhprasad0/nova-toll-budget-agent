@@ -557,7 +557,7 @@ def validate_plan(
         if item.get("mode") == "data":
             require(actions in (["read"], ["no-op"]), "data_action")
             continue
-        if address in shared_packages.RESOURCES:
+        if address in shared_packages.VALIDATED_RESOURCES:
             require(phase == "prepare" or actions == ["no-op"], "phase_boundary")
             try:
                 if address == "aws_lambda_function.costs":

@@ -61,7 +61,7 @@ no_em_dashes() {
 package_digests() {
   local sums
   sums="$(mktemp)"
-  (cd infra/build && sha256sum agentcore.zip chat-proxy.zip loader.zip publisher.zip) >"$sums"
+  (cd infra/build && sha256sum agentcore.zip chat-proxy.zip loader.zip markets.zip publisher.zip) >"$sums"
   python3 scripts/update_release_manifest.py --check "$sums"
 }
 
@@ -102,6 +102,7 @@ loader() (
     step ./scripts/build_fetcher_zip.sh
     step ./scripts/build_loader_zip.sh
     step ./scripts/build_publisher_zip.sh
+    step ./scripts/build_markets_zip.sh
     step ./scripts/build_agentcore_zips.sh
   fi
   step npm test --prefix lambdas/chat_proxy

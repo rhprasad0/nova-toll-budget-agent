@@ -1170,4 +1170,5 @@ uv run --project v2 pytest \
   v2/lambdas/loader/tests/test_loader_database.py \
   v2/tests/test_dashboard.py \
   v2/tests/test_markets_views.py \
+  v2/lambdas/markets/tests/test_markets_handler.py \
   -m live -q

@@ -174,7 +174,10 @@ def create_server(
         }.items()
         for name in names
     }
-    static["/markets.json"] = (_MARKETS_FIXTURE, "application/json; charset=utf-8")
+    static["/releases/live/markets.json"] = (
+        _MARKETS_FIXTURE,
+        "application/json; charset=utf-8",
+    )
     static["/"] = static.pop("/dev_chat.html")
     static["/chat.mjs"] = static["/dev_chat.mjs"]
 

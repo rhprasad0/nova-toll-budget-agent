@@ -38,7 +38,11 @@ Entry = tuple[str, bytes, int | None]
 
 @pytest.fixture
 def fixture_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    for relative in bundle.FIXED_PATHS:
+    for relative in (
+        *bundle.FIXED_PATHS,
+        *bundle.MARKETS_PATHS,
+        bundle.MARKETS_MARKER,
+    ):
         path = tmp_path / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         if relative.endswith("schema.sql"):
@@ -398,6 +402,16 @@ def test_reviewed_manifest_pins_every_deployment_input() -> None:
         release_manifest.verify_inputs(root, manifest["deployment_inputs"])
     except release_manifest.Invalid as error:
         pytest.fail(f"{error}: run python3 v2/scripts/update_release_manifest.py")
+
+
+def test_a_release_from_before_the_markets_publisher_stays_verifiable(
+    fixture_root: Path,
+) -> None:
+    current = set(bundle.expected_payload_paths(fixture_root))
+    (fixture_root / bundle.MARKETS_MARKER).unlink()
+    earlier = set(bundle.expected_payload_paths(fixture_root))
+    assert current - earlier == set(bundle.MARKETS_PATHS)
+    assert earlier < current
 
 
 def test_manifest_updater_refreshes_digests_and_leaves_policy_alone(

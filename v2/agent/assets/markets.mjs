@@ -9,7 +9,7 @@ import { CandlestickSeries, LineSeries, LineStyle, createChart } from "./lightwe
  * @typedef {import("./markets-contract.mjs").Unit} Unit
  */
 
-const SNAPSHOT_URL = "/markets.json";
+const SNAPSHOT_URL = "/releases/live/markets.json";
 const REFRESH_MS = 60000;
 const DELAYED_AFTER_MS = 15 * 60000;
 const HEATMAP_WEEKS = 12;

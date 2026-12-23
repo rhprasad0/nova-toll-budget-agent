@@ -192,3 +192,49 @@ def test_the_turn_deadline_ends_before_the_chat_proxy_gives_up(
         assert timeout >= TURN_DEADLINE_SECONDS + 5, (
             "Lower TURN_DEADLINE_SECONDS in v2/agent/toll_agent.py below the chat proxy timeout"
         )
+
+
+def test_the_markets_publisher_runs_alone_every_five_minutes(
+    development_plan: Plan,
+) -> None:
+    function = development_plan["aws_lambda_function.markets[0]"]
+    assert function["reserved_concurrent_executions"] == 1
+    assert function["timeout"] == 300
+    (environment,) = function["environment"]
+    assert environment["variables"]["DB_USER"] == "pricing_reader_development"
+    assert environment["variables"]["MARKETS_KEY"] == "releases/live/markets.json"
+
+    rule = development_plan["aws_cloudwatch_event_rule.markets[0]"]
+    assert (rule["schedule_expression"], rule["state"]) == (
+        "rate(5 minutes)",
+        "ENABLED",
+    )
+    invoke = development_plan["aws_lambda_function_event_invoke_config.markets[0]"]
+    assert invoke["maximum_retry_attempts"] == 0
+
+    alarm = development_plan["aws_cloudwatch_metric_alarm.markets_errors[0]"]
+    assert alarm["dimensions"] == {"FunctionName": function["function_name"]}
+    assert (alarm["evaluation_periods"], alarm["datapoints_to_alarm"]) == (3, 3)
+    assert alarm["alarm_actions"]
+
+
+def test_the_markets_publisher_reaches_only_the_database_and_s3(
+    development_plan: Plan,
+) -> None:
+    rules = {
+        address.split(".", 1)[1]: (
+            value["ip_protocol"],
+            value["from_port"],
+            value["to_port"],
+            value.get("referenced_security_group_id")
+            or value.get("prefix_list_id")
+            or value.get("security_group_id"),
+        )
+        for address, value in development_plan.items()
+        if address.startswith("aws_vpc_security_group_") and "markets" in address
+    }
+    assert rules == {
+        "markets_to_rds[0]": ("tcp", 5432, 5432, "sg-rds"),
+        "markets_to_s3[0]": ("tcp", 443, 443, "pl-s3"),
+        "rds_from_markets[0]": ("tcp", 5432, 5432, "sg-rds"),
+    }

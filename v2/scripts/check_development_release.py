@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -947,6 +948,13 @@ def token(jar: http.cookiejar.CookieJar) -> str:
     return value
 
 
+def homepage(production: bool, paths: Collection[str]) -> str:
+    """The page served at /: the toll markets in development, the chat elsewhere."""
+    if not production and "v2/agent/markets.html" in paths:
+        return "markets.html"
+    return "dev_chat.html"
+
+
 def smoke(values: dict[str, Any]) -> None:
     started = time.monotonic()
 
@@ -955,7 +963,10 @@ def smoke(values: dict[str, Any]) -> None:
         _select("smoke", subcheck, attempt, elapsed)
 
     jar = http.cookiejar.CookieJar()
-    mapping = {"/": "v2/agent/dev_chat.html", "/chat.mjs": "v2/agent/public_chat.mjs"}
+    mapping = {
+        "/": "v2/agent/" + homepage(profile_production, values["hashes"]),
+        "/chat.mjs": "v2/agent/public_chat.mjs",
+    }
     for name in ("faq.html", "privacy.txt", "terms.txt"):
         mapping[f"/{name}"] = f"v2/agent/{name}"
     mapping.update(

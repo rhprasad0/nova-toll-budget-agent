@@ -276,6 +276,7 @@ jobs:
           path: |
             v2/infra/build/loader.zip
             v2/infra/build/publisher.zip
+            v2/infra/build/markets.zip
             v2/infra/build/agentcore.zip
             v2/infra/build/chat-proxy.zip
           if-no-files-found: error

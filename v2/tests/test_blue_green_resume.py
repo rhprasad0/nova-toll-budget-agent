@@ -96,7 +96,9 @@ def retry(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
     monkeypatch.setattr(
         delivery,
         "shared_readiness",
-        Mock(return_value=dict.fromkeys(shared_packages.FUNCTIONS, "verified")),
+        Mock(
+            return_value=dict.fromkeys(shared_packages.functions(expected), "verified")
+        ),
     )
     monkeypatch.setattr(delivery, "wait_routing", Mock())
     monkeypatch.setattr(delivery, "private_probe", Mock())
