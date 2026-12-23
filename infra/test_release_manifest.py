@@ -112,6 +112,31 @@ class ReleaseManifestTests(unittest.TestCase):
                 ):
                     release_manifest.tracked_inputs(self.root)
 
+    def test_markets_inventory_activates_only_with_the_feature_and_is_complete(
+        self,
+    ) -> None:
+        inputs = release_manifest.MARKETS_INPUTS
+        with mock.patch.object(release_manifest, "EXACT_INPUTS", {"input.txt"}):
+            for name in inputs - {release_manifest.MARKETS_MARKER}:
+                self.track(name)
+            self.assertEqual(release_manifest.tracked_inputs(self.root), ["input.txt"])
+            self.track(release_manifest.MARKETS_MARKER)
+            self.assertEqual(
+                release_manifest.tracked_inputs(self.root),
+                sorted({"input.txt", *inputs}),
+            )
+            for missing in sorted(inputs - {release_manifest.MARKETS_MARKER}):
+                with self.subTest(missing=missing):
+                    subprocess.run(
+                        ["git", "-C", self.root, "rm", "-q", "--cached", missing],
+                        check=True,
+                    )
+                    with self.assertRaisesRegex(
+                        release_manifest.Invalid, "^inventory_incomplete$"
+                    ):
+                        release_manifest.tracked_inputs(self.root)
+                    self.track(missing)
+
     def bundle_context(self) -> ExitStack:
         values: dict[str, object] = {
             "EXACT_INPUTS": {"input.txt"},

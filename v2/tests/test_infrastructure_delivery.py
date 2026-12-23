@@ -613,7 +613,7 @@ def _assert_development_plan_workflow(source: str) -> None:
     assert (
         "find \"$STAGING\" -mindepth 1 -maxdepth 1 -name '*.zip' -printf" in plan_source
     )
-    assert 'test "$(wc -l <"$CHECKSUMS")" -eq 4' in plan_source
+    assert 'test "$(wc -l <"$CHECKSUMS")" -eq "${#PACKAGE_NAMES[@]}"' in plan_source
     assert 'sha256sum --check "$(basename "$CHECKSUMS")"' in plan_source
     assert source.index(
         "Verify candidate release binding without credentials"

@@ -74,9 +74,15 @@ jobs:
         run: |
           set -euo pipefail
           PACKAGE_NAMES=(agentcore.zip chat-proxy.zip loader.zip publisher.zip)
-          EXPECTED_PACKAGE_NAMES="agentcore.zip chat-proxy.zip loader.zip publisher.zip "
+          if [[ -f scripts/build_markets_zip.sh ]]; then
+            PACKAGE_NAMES=(agentcore.zip chat-proxy.zip loader.zip markets.zip publisher.zip)
+          fi
+          EXPECTED_PACKAGE_NAMES="$(printf '%s ' "${PACKAGE_NAMES[@]}")"
           ./scripts/build_loader_zip.sh
           ./scripts/build_publisher_zip.sh
+          if [[ -f scripts/build_markets_zip.sh ]]; then
+            ./scripts/build_markets_zip.sh
+          fi
           ./scripts/build_agentcore_zips.sh
           for package in "${PACKAGE_NAMES[@]}"; do
             test -f "infra/build/$package" && test ! -L "infra/build/$package" && test -s "infra/build/$package"
@@ -251,13 +257,16 @@ jobs:
           CHECKSUMS="$STAGING/DEPLOYMENT_SHA256SUMS"
           test -f "$MANIFEST" && test ! -L "$MANIFEST" && test -r "$MANIFEST"
           PACKAGE_NAMES=(agentcore.zip chat-proxy.zip loader.zip publisher.zip)
-          EXPECTED_PACKAGE_NAMES="agentcore.zip chat-proxy.zip loader.zip publisher.zip "
+          if jq -e '.packages | has("markets.zip")' "$MANIFEST" >/dev/null; then
+            PACKAGE_NAMES=(agentcore.zip chat-proxy.zip loader.zip markets.zip publisher.zip)
+          fi
+          EXPECTED_PACKAGE_NAMES="$(printf '%s ' "${PACKAGE_NAMES[@]}")"
           test -f "$CHECKSUMS" && test ! -L "$CHECKSUMS" && test -r "$CHECKSUMS"
           test "$(find "$STAGING" -mindepth 1 -maxdepth 1 -name '*.zip' -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ')" = "$EXPECTED_PACKAGE_NAMES"
           for package in "${PACKAGE_NAMES[@]}"; do
             test -f "$STAGING/$package" && test ! -L "$STAGING/$package" && test -s "$STAGING/$package"
           done
-          test "$(wc -l <"$CHECKSUMS")" -eq 4
+          test "$(wc -l <"$CHECKSUMS")" -eq "${#PACKAGE_NAMES[@]}"
           test "$(cd "$STAGING" && awk '{print $2}' "$(basename "$CHECKSUMS")" | LC_ALL=C sort | tr '\n' ' ')" = "$EXPECTED_PACKAGE_NAMES"
           (cd "$STAGING" && sha256sum --check "$(basename "$CHECKSUMS")" >/dev/null)
           python3 trusted/infra/release_manifest.py \
@@ -340,12 +349,17 @@ jobs:
             --previous "$RUNNER_TEMP/retained-slots.json" >"$RUNNER_TEMP/retained-slots.tfvars.json" 2>"$PLAN_LOG"
           mkdir -p "$GITHUB_WORKSPACE/trusted/v2/infra/build"
           cp "$STAGING/"*.zip "$GITHUB_WORKSPACE/trusted/v2/infra/build/"
+          MARKETS_ARGS=()
+          if [[ -f "$GITHUB_WORKSPACE/trusted/v2/infra/markets.tf" && -f "$STAGING/markets.zip" ]]; then
+            MARKETS_ARGS=(-var markets_package_path=build/markets.zip)
+          fi
           terraform -chdir="$GITHUB_WORKSPACE/trusted/v2/infra" plan -input=false -lock=false -out="$PLAN" \
             -var-file=development.tfvars \
             -var-file="$FOUNDATION_VARS" \
             -var-file="$RUNNER_TEMP/retained-slots.tfvars.json" \
             -var loader_package_path=build/loader.zip \
             -var publisher_package_path=build/publisher.zip \
+            "${MARKETS_ARGS[@]}" \
             >"$PLAN_LOG" 2>&1
           terraform -chdir="$GITHUB_WORKSPACE/trusted/v2/infra" show -json "$PLAN" \
             >"$PLAN_JSON" 2>"$SHOW_LOG"
