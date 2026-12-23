@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 EASTERN = ZoneInfo("America/New_York")
 FIXTURE_CLOCK = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 HISTORY_DAYS = 90
-I95_POLL = timedelta(minutes=5)
+I95_POLL = timedelta(minutes=10)
 I66_POLL = timedelta(minutes=6)
 I95_ZONES = (
     "Garrisonville Rd",

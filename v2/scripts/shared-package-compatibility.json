@@ -8,6 +8,6 @@
   "schemas": {
     "application-schemas.json": "7db6fcb374162aaa157116b4107dab3160854ffeb5603557771043faf0dce85d",
     "oracle/schema.sql": "aecbb7a4d53332b7d441b2b18fa3875483bb0017442702c2b3c3efa35a3256aa",
-    "schema.sql": "3ea67603f15369a76bf93421578a68e30badbfe817361126bed10b01f6264f36"
+    "schema.sql": "6562645c21d4d57d3c3ed6bedd3922db5d66a354a7e6af259e6b08dddbfb8a4c"
   }
 }

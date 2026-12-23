@@ -126,9 +126,9 @@ END $$;
 
 DO $$
 BEGIN
-    IF (SELECT version FROM pricing.schema_version WHERE singleton) <> '1.6.0'
+    IF (SELECT version FROM pricing.schema_version WHERE singleton) <> '1.7.0'
        OR (SELECT count(*) FROM pricing.schema_version) <> 1 THEN
-        RAISE EXCEPTION 'pricing schema must expose exactly version 1.6.0';
+        RAISE EXCEPTION 'pricing schema must expose exactly version 1.7.0';
     END IF;
 
     IF NOT pg_has_role('pricing_loader_writer', 'rds_iam', 'MEMBER')

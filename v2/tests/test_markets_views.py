@@ -25,6 +25,9 @@ I66_ZONES = {"EB": (3100, 3130), "WB": (3200, 3230)}
 @pytest.fixture
 def connection() -> Iterator[psycopg.Connection[Any]]:
     with psycopg.connect(dbname=DATABASE) as opened:
+        opened.execute(
+            "TRUNCATE pricing.trip_pricing_i95, pricing.trip_pricing_i66 CASCADE"
+        )
         yield opened
         opened.rollback()
 
@@ -344,7 +347,7 @@ def test_polls_expected_today_follow_the_cadence(
     clock(connection, "2026-12-16T15:00:00Z")
     i95(connection, "2026-12-16T05:10:00Z", {("A", "C"): "1.00"}, delay=10)
     i95(connection, "2026-12-16T13:00:00Z", {("A", "C"): "1.00"}, delay=20)
-    i95(connection, "2026-12-16T14:55:00Z", {("A", "C"): "1.00"}, delay=30)
+    i95(connection, "2026-12-16T14:50:00Z", {("A", "C"): "1.00"}, delay=30)
     i95(connection, "2026-12-15T14:55:00Z", {("A", "C"): "1.00"}, delay=999)
     i66(connection, "2026-12-16T11:06:00Z", "2.00", delay=40)
     i66(connection, "2026-12-16T11:12:00Z", "2.00", delay=50)
@@ -354,7 +357,35 @@ def test_polls_expected_today_follow_the_cadence(
         "SELECT last_interval_end_at, polls_received_today, polls_expected_today,"
         " median_ingest_delay_seconds FROM pricing.markets_pipeline",
     )
-    assert pipeline == [(at("2026-12-16T14:55:00Z"), 5, 120 + 40, Decimal("30"))]
+    assert pipeline == [(at("2026-12-16T14:50:00Z"), 5, 60 + 40, Decimal("30"))]
+
+
+def test_a_mover_compares_with_the_same_half_hour_on_earlier_weeks(
+    connection: psycopg.Connection[Any],
+) -> None:
+    clock(connection, "2026-12-16T13:12:00Z")
+    i95(
+        connection,
+        "2026-12-16T13:10:00Z",
+        {("A", "C"): "9.00", ("A", "B"): "4.00"},
+    )
+    for end, prices in (
+        ("2026-12-09T13:10:00Z", {("A", "C"): "2.00", ("A", "B"): "1.00"}),
+        ("2026-12-09T13:20:00Z", {("A", "C"): "4.00"}),
+        ("2026-12-02T13:10:00Z", {("A", "C"): "6.00", ("A", "B"): "1.00"}),
+        ("2026-11-25T13:30:00Z", {("A", "C"): "8.00"}),
+        ("2026-11-25T13:40:00Z", {("A", "C"): "99.00"}),
+        ("2026-12-08T13:10:00Z", {("A", "C"): "99.00"}),
+    ):
+        i95(connection, end, prices)
+    assert rows(
+        connection,
+        "SELECT start_zone_name, end_zone_name, current_usd, usual_usd"
+        " FROM pricing.markets_top_movers ORDER BY end_zone_name",
+    ) == [
+        ("A", "B", Decimal("4.00"), None),
+        ("A", "C", Decimal("9.00"), Decimal("5")),
+    ]
 
 
 def test_the_stretches_follow_travel_order_not_zone_numbers(

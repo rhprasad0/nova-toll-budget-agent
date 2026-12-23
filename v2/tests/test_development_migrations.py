@@ -63,9 +63,9 @@ def test_main_rejects_arguments_before_runner(monkeypatch: pytest.MonkeyPatch) -
 def test_migration_candidates_are_registered_and_exclude_bootstrap_files() -> None:
     schemas, _ = runner._registry()
     migrations: Any = runner._migration_candidates(schemas)
-    assert len(migrations) == 37
+    assert len(migrations) == 38
     assert migrations[0].number == 2
-    assert migrations[-1].number == 39
+    assert migrations[-1].number == 40
     assert all("rollback" not in migration.path for migration in migrations)
     assert all(
         re.fullmatch(r"[0-9a-f]{64}", migration.source_sha256)
@@ -228,7 +228,7 @@ def test_bootstrap_uses_manifest_values_for_history_insert(
     assert variables["pricing_version"] == next(
         baseline.version
         for baseline in baselines
-        if baseline.schema == "pricing" and baseline.version == "1.6.0"
+        if baseline.schema == "pricing" and baseline.version == "1.7.0"
     )
     assert (
         variables["oracle_sha256"]
