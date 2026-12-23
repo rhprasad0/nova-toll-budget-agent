@@ -58,7 +58,7 @@ REVIEWED_CHANGES: dict[str, tuple[tuple[bytes, bytes, int], ...]] = {
             1,
         ),
     ),
-    "schema.sql": ((b"1.5.0", b"1.6.0", 2),),
+    "schema.sql": ((b"1.5.0", b"1.7.0", 2),),
 }
 
 
