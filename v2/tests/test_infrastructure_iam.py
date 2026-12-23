@@ -124,6 +124,9 @@ def rendered_development_delivery_policies() -> tuple[
     with tempfile.TemporaryDirectory(prefix="nova-toll-iam-render-") as directory:
         root = Path(directory)
         (root / "main.tf").write_text(configuration, encoding="utf-8")
+        (root / "markets-delivery.tf").write_text(
+            (FOUNDATION_ROOT / "markets-delivery.tf").read_text(), encoding="utf-8"
+        )
         # Only AWS is required here; unrelated entries make readonly init fail.
         (root / ".terraform.lock.hcl").write_text(
             top_level_terraform_block(
@@ -295,6 +298,9 @@ def _terraform_rendered_development_plan_policies() -> tuple[
     with tempfile.TemporaryDirectory(prefix="nova-toll-iam-plan-render-") as directory:
         root = Path(directory)
         (root / "main.tf").write_text(configuration, encoding="utf-8")
+        (root / "markets-delivery.tf").write_text(
+            (FOUNDATION_ROOT / "markets-delivery.tf").read_text(), encoding="utf-8"
+        )
         # Only AWS is required here; unrelated entries make readonly init fail.
         (root / ".terraform.lock.hcl").write_text(
             top_level_terraform_block(
@@ -1922,6 +1928,28 @@ def test_development_plan_iam_is_exact_and_adversarial_mutations_fail() -> None:
         )
 
 
+def _assert_markets_policy_is_publisher_scoped(
+    policy: dict[str, object], *, reads_only: bool
+) -> None:
+    assert len(json.dumps(policy, separators=(",", ":")).encode("utf-8")) <= 6_144
+    writes: set[str] = set()
+    for statement in cast(list[dict[str, object]], policy["Statement"]):
+        assert statement["Effect"] == "Allow"
+        resource = statement["Resource"]
+        resources = (
+            [resource] if isinstance(resource, str) else cast(list[str], resource)
+        )
+        for arn in resources:
+            assert ":903859731897:" in arn
+            assert "tollchat-v2-markets-publisher-dev" in arn
+        for action in cast(list[str], statement["Action"]):
+            verb = action.split(":")[1]
+            assert "*" not in verb and not verb.startswith("Delete")
+            if not verb.startswith(("Describe", "Get", "List")):
+                writes.add(action)
+    assert bool(writes) != reads_only
+
+
 def test_development_plan_policy_set_is_deterministic_and_bounded() -> None:
     documents, aggregate = _terraform_rendered_development_plan_policies()
     assert set(documents) == {
@@ -1933,8 +1961,10 @@ def test_development_plan_policy_set_is_deterministic_and_bounded() -> None:
         "runtime",
         "edge",
         "telemetry",
+        "markets",
     }
     assert len(aggregate) == 45
+    _assert_markets_policy_is_publisher_scoped(documents["markets"], reads_only=True)
     rendered_statements: list[dict[str, object]] = []
     for key in (
         "state",
@@ -2840,7 +2870,10 @@ def test_development_delivery_policy_set_is_deterministic_and_bounded(
     }
     rendered_documents, rendered_aggregate, _ = rendered_development_delivery_policies
     assert len(rendered_documents) <= 10
-    assert set(rendered_documents) == set(expected_groups) | {"telemetry"}
+    assert set(rendered_documents) == set(expected_groups) | {"telemetry", "markets"}
+    _assert_markets_policy_is_publisher_scoped(
+        rendered_documents["markets"], reads_only=False
+    )
     assert len(rendered_aggregate) == len(statements) == 62
     rendered_by_sid = {statement["Sid"]: statement for statement in rendered_aggregate}
     assert rendered_by_sid["ReadApplicationKmsAliases"]["Condition"] == {
