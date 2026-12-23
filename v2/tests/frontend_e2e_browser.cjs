@@ -34,7 +34,7 @@ const { chromium } = require('playwright');
       response.write('\n'); return;
     }
     if (pathname === '/costs.json') { response.writeHead(503).end(); return; }
-    if (pathname === '/markets.json') {
+    if (pathname === '/releases/live/markets.json') {
       markets.requests += 1;
       if (markets.hold) await markets.hold;
       response.writeHead(markets.status, { 'content-type': 'application/json' }).end(markets.status === 200 ? markets.body : '{}');

@@ -613,7 +613,7 @@ def _assert_development_plan_workflow(source: str) -> None:
     assert (
         "find \"$STAGING\" -mindepth 1 -maxdepth 1 -name '*.zip' -printf" in plan_source
     )
-    assert 'test "$(wc -l <"$CHECKSUMS")" -eq 4' in plan_source
+    assert 'test "$(wc -l <"$CHECKSUMS")" -eq "${#PACKAGE_NAMES[@]}"' in plan_source
     assert 'sha256sum --check "$(basename "$CHECKSUMS")"' in plan_source
     assert source.index(
         "Verify candidate release binding without credentials"
@@ -926,6 +926,7 @@ def test_development_delivery_staging_snippet_accepts_only_verified_package_byte
         packages = (
             "loader.zip",
             "publisher.zip",
+            "markets.zip",
             "agentcore.zip",
             "chat-proxy.zip",
         )
@@ -1214,7 +1215,7 @@ def test_development_delivery_mocked_plan_failures_skip_downstream_and_cleanup(
                 "prepare",
                 state,
                 gate.desired(state, slot("green", "release2")),
-                {},
+                {"packages": {}},
             )
     assert called == ["plan"]
     assert not (tmp_path / "prepare.tfplan").exists()

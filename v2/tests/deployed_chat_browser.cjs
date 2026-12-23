@@ -23,8 +23,8 @@ const artifacts = path.resolve(__dirname, "../../test-results/deployed-chat");
     // Keep deployment headers on the document, including its actual CSP.
     await page.route(`${ORIGIN}/**`, async route => {
       const pathname = new URL(route.request().url()).pathname;
-      if (pathname.startsWith("/api/")) return route.continue();
-      const relative = pathname === "/" ? "dev_chat.html"
+      if (pathname.startsWith("/api/") || pathname === "/releases/live/markets.json") return route.continue();
+      const relative = pathname === "/" ? "markets.html"
         : pathname === "/chat.mjs" ? "public_chat.mjs" : pathname.slice(1);
       const file = path.resolve(root, relative);
       if (!file.startsWith(root + path.sep)) return route.abort();

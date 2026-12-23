@@ -43,6 +43,8 @@ FIXED_PATHS = (
     "v2/db/oracle/schema.sql",
     "v2/db/oracle/data.sql",
 )
+MARKETS_MARKER = "v2/scripts/build_markets_zip.sh"
+MARKETS_PATHS = ("v2/infra/build/markets.zip", "v2/agent/markets.html")
 SOURCE_FIXED_PATHS = (
     "v2/db/application-schemas.json",
     "v2/db/migration-baselines.json",
@@ -106,6 +108,8 @@ def expected_payload_paths(
 ) -> tuple[str, ...]:
     """Return the exact Terraform and migration inputs allowed in the bundle."""
     paths: set[str] = set(FIXED_PATHS)
+    if (root / MARKETS_MARKER).is_file():
+        paths.update(MARKETS_PATHS)
     assets = root / "v2/agent/assets"
     if assets.is_symlink() or not assets.is_dir():
         raise BundleError("agent assets directory is unavailable")
