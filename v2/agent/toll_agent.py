@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import sys
 import time
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
@@ -48,6 +49,7 @@ from agent_tools import validate_toll_route as route_validation
 from agent_tools.get_annual_toll_ballpark import get_annual_toll_ballpark
 from agent_tools.get_current_toll_price import get_current_toll_price
 
+logger = logging.getLogger(__name__)
 _AWS_REGION = "us-east-1"
 _OPENAI_API_KEY_PARAMETER = "/nova-toll/openai_api_key"
 _OPENAI_BASE_URL = "https://api.openai.com/v1"
@@ -335,6 +337,7 @@ def _build_model() -> _CachedResponsesModel:
 
 
 TURN_DEADLINE_SECONDS = 45.0
+PRIMARY_ATTEMPT_SHARE = 0.5
 ATTEMPTS_PER_PROVIDER = 2
 RETRY_DELAY_SECONDS = 1.0
 TURN_STATE_KEY = "tollchat_model_turn"
@@ -355,6 +358,10 @@ _sleep: Callable[[float], Any] = asyncio.sleep
 
 class TurnDeadlineExceeded(Exception):
     """The turn used its whole deadline; nothing may start another attempt."""
+
+
+class ModelAttemptStalled(TimeoutError):
+    """The attempt used its share of the turn without text; the turn goes on."""
 
 
 def _error_code(error: object) -> str | None:
@@ -491,7 +498,12 @@ class RoutedModel(Model):
         remaining = turn.remaining()
         if remaining <= 0:
             raise TurnDeadlineExceeded
-        budget = asyncio.timeout(remaining)
+        capped = (
+            self.provider.model_id == turn.primary
+            and turn.fallback_reason == NO_FALLBACK
+        )
+        attempt_seconds = remaining * PRIMARY_ATTEMPT_SHARE if capped else remaining
+        budget = asyncio.timeout(attempt_seconds)
         try:
             async with budget:
                 events = self._inner().stream(
@@ -504,13 +516,26 @@ class RoutedModel(Model):
                 )
                 async for event in events:
                     delta = cast(Mapping[str, Any], event).get("contentBlockDelta")
-                    if isinstance(delta, Mapping) and "text" in cast(
+                    is_text = isinstance(delta, Mapping) and "text" in cast(
                         Mapping[str, Any], delta
-                    ).get("delta", {}):
+                    ).get("delta", {})
+                    if is_text:
+                        if not turn.attempt_text:
+                            budget.reschedule(
+                                asyncio.get_running_loop().time() + turn.remaining()
+                            )
                         turn.attempt_text = True
                     yield event
         except TimeoutError as error:
             if budget.expired():
+                if capped and not turn.attempt_text and turn.remaining() > 0:
+                    logger.warning(
+                        "model attempt stalled provider=%s attempt=%d after=%.1fs",
+                        self.provider.name,
+                        turn.attempts,
+                        attempt_seconds,
+                    )
+                    raise ModelAttemptStalled(self.provider.name) from error
                 raise TurnDeadlineExceeded from error
             raise
         turn.answered = self.provider.model_id
