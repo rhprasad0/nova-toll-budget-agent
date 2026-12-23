@@ -173,6 +173,7 @@ npm test --prefix lambdas/chat_proxy
 uv run python -m oracle.build_oracle_data --check
 ./scripts/build_loader_zip.sh
 ./scripts/build_publisher_zip.sh
+./scripts/build_markets_zip.sh
 ./scripts/build_agentcore_zips.sh
 ./scripts/build_fetcher_zip.sh
 (cd infra/build && sha256sum --check AGENTCORE_SHA256SUMS)

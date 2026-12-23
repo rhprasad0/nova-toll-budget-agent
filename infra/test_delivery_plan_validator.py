@@ -2638,6 +2638,7 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
         )
         expected_mutations: dict[str, tuple[str, tuple[str, ...]]] = {
             "aws_lambda_function.loader": ("lambda-code", ("source_code_hash",)),
+            "aws_lambda_function.markets[0]": ("lambda-code", ("source_code_hash",)),
             "aws_s3_object.agentcore": ("artifact-upload", ("source_hash",)),
             "aws_s3_object.tollchat_proxy": ("artifact-upload", ("source_hash",)),
             'aws_s3_object.site_assets["coverage-locations.json"]': (
@@ -2876,9 +2877,9 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
 
         def update(address: str) -> Resource:
             fields = expected_mutations[address][1]
-            if address in shared_packages.RESOURCES:
+            if address in shared_packages.VALIDATED_RESOURCES:
                 row = _mutation_change(address, fields)
-                package = shared_packages.FUNCTIONS[address.rsplit(".", 1)[1]][1]
+                package = Path(cast(str, row["change"]["after"]["filename"])).name
                 row["change"]["after"]["source_code_hash"] = base64.b64encode(
                     bytes.fromhex(manifest["packages"][package])
                 ).decode()
