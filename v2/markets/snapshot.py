@@ -52,6 +52,84 @@ SYMBOLS = {
 }
 
 
+I95_STARTS = {
+    "i95-nb": {
+        "1S-1 NB TP": "Garrisonville Rd",
+        "1S-2 NB TP": "Courthouse Rd",
+        "1S-3 NB TP": "Route 17",
+        "2S-1 NB TP": "Dumfries Rd",
+        "2N-0 NB TP": "Cardinal Dr",
+        "2N-2 NB TP": "Opitz Blvd",
+        "": "Prince William Pkwy",
+        "3S-1 NB TP": "Gordon Blvd",
+        "3S-2 NB TP": "US-1",
+        "3N-1 NB TP": "I-95 near Fairfax County Pkwy",
+        "3N-4 NB TP": "Franconia-Springfield Pkwy",
+        "3N-5 NB TP": "I-95 near Franconia-Springfield Pkwy",
+        "3N-6 NB TP": "Old Keene Mill Rd",
+        "4-1 NB TP": "I-495",
+        "5-1 NB TP": "I-395 near Edsall Rd",
+        "5-2 NB TP": "Seminary Rd",
+        "5-3 NB TP": "Shirlington Circle",
+        "5-4 NB TP": "Pentagon",
+    },
+    "i95-sb": {
+        "1S-1 SB TP": "I-95 near Quantico",
+        "2N-0 SB TP": "Dale Blvd",
+        "2N-1 SB TP": "Opitz Blvd",
+        "3S-1 SB TP": "I-95 near US-1",
+        "3N-1 SB TP": "I-95 near Franconia-Springfield Pkwy",
+        "3N-2 SB TP": "Fairfax County Pkwy",
+        "3N-3 SB TP": "Franconia-Springfield Pkwy",
+        "3N-6 SB TP": "I-495",
+        "4-1 SB TP": "I-395 near Edsall Rd",
+        "5-1 SB TP": "Seminary Rd",
+        "5-3 SB TP": "Washington / Pentagon",
+    },
+}
+I95_ENDS = {
+    "i95-nb": {
+        "1S-1 NB TP": "I-95 near Quantico",
+        "2N-0 NB TP": "Opitz Blvd",
+        "2N-2 NB": "Gordon Blvd",
+        "3N-1 NB TP": "I-95 near Old Keene Mill Rd",
+        "3N-2 NB TP": "Fairfax County Pkwy",
+        "3N-3 NB TP": "Franconia-Springfield Pkwy",
+        "3N-6 NB TP": "I-495",
+        "4-1 NB TP": "I-395 near Edsall Rd",
+        "5-1 NB TP": "Seminary Rd",
+        "5-3 NB TP": "Pentagon",
+        "5-4 NB TP": "Washington",
+    },
+    "i95-sb": {
+        "1S-1 SB TP": "Garrisonville Rd",
+        "1S-2 SB TP": "Courthouse Rd",
+        "1S-3 SB TP": "Route 17",
+        "2S-1 SB TP": "Joplin Rd",
+        "2N-0 SB TP": "Dumfries Rd",
+        "2N-2 SB TP": "Dale Blvd",
+        "2N-3 SB TP": "Prince William Pkwy",
+        "3S-1 SB TP": "Gordon Blvd",
+        "3S-2 SB TP": "US-1",
+        "3N-4 NB TP": "Franconia-Springfield Pkwy",
+        "3N-5 SB TP": "I-95 near Backlick Rd",
+        "3N-6 SB TP": "Old Keene Mill Rd",
+        "4-1 SB TP": "I-495",
+        "5-1 SB TP": "I-395 near Edsall Rd",
+        "5-2 SB TP": "Seminary Rd",
+        "5-3 SB TP": "Shirlington Circle",
+    },
+}
+
+
+def start_name(symbol: str, zone: str) -> str:
+    return I95_STARTS.get(symbol, {}).get(zone.strip(), zone)
+
+
+def end_name(symbol: str, zone: str) -> str:
+    return I95_ENDS.get(symbol, {}).get(zone.strip(), zone)
+
+
 def number(value: object) -> float | None:
     if value is None:
         return None
@@ -151,7 +229,11 @@ def build_snapshot(
         stretches: dict[str, list[dict[str, object]]] = defaultdict(list)
         for symbol, origin, destination, toll in cursor.fetchall():
             stretches[symbol].append(
-                {"from": origin, "to": destination, "price": required(toll)}
+                {
+                    "from": start_name(symbol, origin),
+                    "to": end_name(symbol, destination),
+                    "price": required(toll),
+                }
             )
         cursor.execute(
             "SELECT symbol, start_zone_name, end_zone_name, current_usd, usual_usd"
@@ -203,8 +285,8 @@ def build_snapshot(
     movers: list[dict[str, object]] = [
         {
             "symbol": symbol,
-            "from": origin,
-            "to": destination,
+            "from": start_name(symbol, origin),
+            "to": end_name(symbol, destination),
             "price": required(price),
             "usual": number(usual),
             "distance_miles": None,

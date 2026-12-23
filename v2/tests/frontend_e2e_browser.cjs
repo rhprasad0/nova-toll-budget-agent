@@ -380,6 +380,47 @@ const { chromium } = require('playwright');
         await noOverflow(page);
       }, { setup: () => { markets.status = 503; } });
 
+      const branching = [
+        { from: 'Washington / Pentagon', to: 'Shirlington Circle', price: 8.25 },
+        { from: 'Washington / Pentagon', to: 'I-395 near Edsall Rd', price: 10.75 },
+        { from: 'I-395 near Edsall Rd', to: 'I-95 near Franconia-Springfield Pkwy', price: 6.1 },
+      ];
+      await marketsFlow(`markets-${size}-opens-on-a-live-corridor-and-fits`, viewport, async page => {
+        await page.locator('#tape .tile').first().waitFor(); await chartRendered(page);
+        assert.equal(await page.locator('[data-focus-key="tile:i95-nb"]').getAttribute('data-open'), 'false');
+        assert.equal(await page.locator('[data-focus-key="tile:i95-sb"]').getAttribute('aria-pressed'), 'true', 'The page opens on a corridor with live prices');
+        assert.deepEqual(await page.locator('#strip li .strip-name').allInnerTexts(), branching.map(stretch => `${stretch.from} → ${stretch.to}`), 'Stretches that branch name both ends');
+        assert.deepEqual(await page.locator('#strip li .strip-price').allInnerTexts(), branching.map(stretch => dollars(stretch.price)));
+        const [from, to] = (await page.locator('#chart').getAttribute('data-range') ?? '').split(',').map(Number);
+        assert.ok(to - from < 110, `The chart opens on the latest candles, not ${from} to ${to}`);
+        const layout = await page.evaluate(() => {
+          const browser = /** @type {Window} */ (/** @type {unknown} */ (globalThis));
+          /** @param {string} selector */
+          const all = selector => /** @type {HTMLElement[]} */ ([...browser.document.querySelectorAll(selector)]);
+          return {
+            clipped: all('.market-grid .table-scroll').map(box => box.scrollWidth - box.clientWidth),
+            crookedRows: all('#mover-rows tr').filter(row => new Set([...row.children].map(cell => Math.round(cell.getBoundingClientRect().bottom))).size > 1).length,
+            coveredDays: all('#heatmap tbody tr').filter(row => {
+              const range = browser.document.createRange();
+              range.selectNodeContents(row.children[0]);
+              return range.getBoundingClientRect().right > row.children[1].getBoundingClientRect().left;
+            }).length,
+            wrappedPrices: all('.tile-last').filter(price => price.clientHeight > 1.5 * parseFloat(browser.getComputedStyle(price).lineHeight) || price.scrollWidth > price.clientWidth).length,
+          };
+        });
+        assert.deepEqual(layout, { clipped: [0, 0], crookedRows: 0, coveredDays: 0, wrappedPrices: 0 });
+        await page.locator('[data-focus-key="tile:i95-nb"]').click();
+        await page.clock.fastForward(60000);
+        assert.equal(await page.locator('[data-focus-key="tile:i95-nb"]').getAttribute('aria-pressed'), 'true', 'A refresh keeps the chosen corridor');
+        await noOverflow(page);
+      }, { setup: () => {
+        const northbound = symbolOf('i95-nb');
+        markets.body = JSON.stringify({ ...fixture, symbols: fixture.symbols.map(symbol =>
+          symbol.id === 'i95-nb' ? { ...symbol, priced_now: false, stretches: [] }
+            : symbol.id === 'i95-sb' ? { ...symbol, priced_now: true, last: northbound.last, usual_now: northbound.usual_now, stretches: branching }
+              : symbol), movers: fixture.movers.map((mover, index) => ({ ...mover, symbol: 'i95-sb', ...branching[index % branching.length], price: 48.95 })) });
+      } });
+
       await marketsFlow(`markets-${size}-refresh-keeps-place`, viewport, async page => {
         await page.locator('#tape .tile').first().waitFor(); await chartRendered(page);
         await page.locator('[data-focus-key="tile:i66-eb"]').click();
