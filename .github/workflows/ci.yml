@@ -38,6 +38,18 @@ jobs:
     container:
       image: ghcr.io/rhprasad0/nova-toll-budget-agent/toolchain@sha256:390699a24acb89b05eb86ef87d0efa32cd44055cb5cd9660965b4f16f8424b54
       options: --user root
+    services:
+      pgvector:
+        image: pgvector/pgvector:0.8.1-pg17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGVECTOR_HOST: pgvector
     defaults:
       run:
         working-directory: v2

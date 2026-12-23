@@ -281,6 +281,20 @@ def publish(
     return "\n".join(lines) + "\n", outcome
 
 
+def lakehouse(table_bucket_arn: str) -> Catalog:
+    return load_catalog(
+        "s3tables",
+        type="rest",
+        uri=f"https://s3tables.{REGION}.amazonaws.com/iceberg",
+        warehouse=table_bucket_arn,
+        **{
+            "rest.sigv4-enabled": "true",
+            "rest.signing-name": "s3tables",
+            "rest.signing-region": REGION,
+        },
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bucket", required=True)
@@ -290,17 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--outcome", type=Path)
     parser.add_argument("--acknowledge", type=int)
     args = parser.parse_args(argv)
-    catalog = load_catalog(
-        "s3tables",
-        type="rest",
-        uri=f"https://s3tables.{REGION}.amazonaws.com/iceberg",
-        warehouse=args.table_bucket_arn,
-        **{
-            "rest.sigv4-enabled": "true",
-            "rest.signing-name": "s3tables",
-            "rest.signing-region": REGION,
-        },
-    )
+    catalog = lakehouse(args.table_bucket_arn)
     if args.acknowledge is not None:
         acknowledge(catalog, args.acknowledge)
         return 0
