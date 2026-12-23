@@ -147,7 +147,7 @@ DECLARE
     'pricing_caller_development'
   ];
 BEGIN
-  IF (SELECT version FROM pricing.schema_version WHERE singleton) <> '1.6.0'
+  IF (SELECT version FROM pricing.schema_version WHERE singleton) <> '1.7.0'
      OR (SELECT version FROM oracle.schema_version WHERE singleton) <> '1.16.1'
      OR (SELECT count(*) FROM oracle.toll_route_point) <> 220
      OR (SELECT count(*) FROM oracle.toll_connection) <> 996 THEN
@@ -394,7 +394,7 @@ BEGIN
        SELECT 1 FROM tollchat_migration.schema_history
        WHERE NOT is_baseline OR migration_id <> 'baseline'
          OR (schema_name, schema_version, source_path) NOT IN (
-           ('pricing', '1.6.0', 'v2/db/schema.sql'),
+           ('pricing', '1.7.0', 'v2/db/schema.sql'),
            ('oracle', '1.16.1', 'v2/db/oracle/schema.sql')
          )
          OR source_sha256 !~ '^[0-9a-f]{64}$'

@@ -86,5 +86,13 @@
     "source_path": "v2/db/schema.sql",
     "source_sha256": "3ea67603f15369a76bf93421578a68e30badbfe817361126bed10b01f6264f36",
     "evidence": "canonical bootstrap baseline; no application migration executed"
+  },
+  {
+    "schema": "pricing",
+    "version": "1.7.0",
+    "migration_id": "baseline",
+    "source_path": "v2/db/schema.sql",
+    "source_sha256": "6562645c21d4d57d3c3ed6bedd3922db5d66a354a7e6af259e6b08dddbfb8a4c",
+    "evidence": "canonical bootstrap baseline; no application migration executed"
   }
 ]
