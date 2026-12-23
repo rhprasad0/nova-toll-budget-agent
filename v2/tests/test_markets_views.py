@@ -25,6 +25,9 @@ I66_ZONES = {"EB": (3100, 3130), "WB": (3200, 3230)}
 @pytest.fixture
 def connection() -> Iterator[psycopg.Connection[Any]]:
     with psycopg.connect(dbname=DATABASE) as opened:
+        opened.execute(
+            "TRUNCATE pricing.trip_pricing_i95, pricing.trip_pricing_i66 CASCADE"
+        )
         yield opened
         opened.rollback()
 
