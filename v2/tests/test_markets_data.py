@@ -153,7 +153,7 @@ def test_every_markets_view_is_installed_granted_and_migrated() -> None:
     assert len(views) == 11
     schema = (DB / "schema.sql").read_text(encoding="utf-8")
     roles = (DB / "roles.sql").read_text(encoding="utf-8")
-    migration = (DB / "migrations/039_upgrade_pricing_1_5_0_to_1_6_0.sql").read_text(
+    migration = (DB / "migrations/040_upgrade_pricing_1_6_0_to_1_7_0.sql").read_text(
         encoding="utf-8"
     )
     assert "\\ir analysis.sql" in schema

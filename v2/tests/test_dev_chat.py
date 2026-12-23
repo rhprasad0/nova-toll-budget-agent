@@ -277,7 +277,7 @@ def test_http_asset_allowlist_preserves_bytes_headers_and_rejections() -> None:
         "/markets.html": "text/html; charset=utf-8",
         "/assets/markets.css": "text/css; charset=utf-8",
         "/assets/markets.mjs": "text/javascript; charset=utf-8",
-        "/markets.json": "application/json; charset=utf-8",
+        "/releases/live/markets.json": "application/json; charset=utf-8",
         "/assets/lightweight-charts-5.4.0/LICENSE.txt": "text/plain; charset=utf-8",
         "/assets/lightweight-charts-5.4.0/lightweight-charts.mjs": "text/javascript; charset=utf-8",
     }
@@ -315,7 +315,7 @@ def test_http_asset_allowlist_preserves_bytes_headers_and_rejections() -> None:
             filename = {
                 "/": "dev_chat.html",
                 "/chat.mjs": "dev_chat.mjs",
-                "/markets.json": "../tests/fixtures/markets/markets.json",
+                "/releases/live/markets.json": "../tests/fixtures/markets/markets.json",
             }.get(path, path.lstrip("/"))
             body = (root / filename).read_bytes()
             assert response.status == 200, path

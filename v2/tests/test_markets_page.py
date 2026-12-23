@@ -56,7 +56,7 @@ def test_markets_page_is_served_with_the_chat_docked() -> None:
 
 def test_markets_snapshot_is_served_as_a_simulated_fixture() -> None:
     with _dev_server() as base_url:
-        status, content_type, body = _get(base_url, "/markets.json")
+        status, content_type, body = _get(base_url, "/releases/live/markets.json")
 
     assert status == 200
     assert content_type == "application/json; charset=utf-8"

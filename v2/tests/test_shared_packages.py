@@ -219,6 +219,25 @@ def test_package_faults_fail_closed(environment: str, fault: str) -> None:
         assert development_validate(document, evidence)["status"] == "rejected"
 
 
+def test_the_markets_package_is_development_evidence_only() -> None:
+    hashes = dict.fromkeys(
+        shared_packages.PACKAGES | {shared_packages.MARKETS_PACKAGE}, "1" * 64
+    )
+    development = shared_packages.evidence(
+        "development", shared_packages.ACCOUNTS["development"], "a" * 40, hashes
+    )
+    production = shared_packages.evidence(
+        "production", shared_packages.ACCOUNTS["production"], "a" * 40, hashes
+    )
+    assert shared_packages.MARKETS_PACKAGE in development["packages"]
+    assert set(production["packages"]) == shared_packages.PACKAGES
+    assert (
+        shared_packages.identities(development)["markets"]["name"]
+        == "tollchat-v2-markets-publisher-dev"
+    )
+    assert set(shared_packages.identities(production)) == set(shared_packages.FUNCTIONS)
+
+
 def test_readbacks_include_earlier_success_and_do_not_invoke_handlers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

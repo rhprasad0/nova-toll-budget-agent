@@ -10,6 +10,7 @@ mock_provider "cloudflare" {}
 variables {
   loader_package_path              = "build/loader.zip"
   publisher_package_path           = "build/publisher.zip"
+  markets_package_path             = "build/markets.zip"
   environment                      = "development"
   enable_public_dns                = false
   enable_development_custom_domain = true

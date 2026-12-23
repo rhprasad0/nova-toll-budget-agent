@@ -20,7 +20,7 @@ from scripts import shared_packages
 
 def shared_fixture(bundle: Path, environment: str = "development") -> dict[str, Any]:
     files: list[dict[str, str]] = []
-    for name in ("loader", "publisher"):
+    for name in ("loader", "publisher", "markets"):
         path = bundle / f"v2/infra/build/{name}.zip"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(name.encode())
@@ -57,7 +57,7 @@ def test_plan_package_paths_are_workspace_independent(
             bundle = bundle / "release-overlay"
         packages = bundle / "v2/infra/build"
         packages.mkdir(parents=True)
-        for name in ("loader", "publisher"):
+        for name in ("loader", "publisher", "markets"):
             (packages / f"{name}.zip").write_bytes(name.encode())
         expected = shared_fixture(bundle)
         delivery.plan(
@@ -83,8 +83,9 @@ def test_plan_package_paths_are_workspace_independent(
         assert {arg for arg in args[1:] if arg.startswith("-var=")} == {
             "-var=loader_package_path=build/loader.zip",
             "-var=publisher_package_path=build/publisher.zip",
+            "-var=markets_package_path=build/markets.zip",
         }
-        for name in ("loader", "publisher"):
+        for name in ("loader", "publisher", "markets"):
             assert (root / "build" / f"{name}.zip").read_bytes() == name.encode()
 
 
@@ -636,6 +637,59 @@ def test_scorecard_is_uploaded_to_the_immutable_release(
         == f'<link href="/releases/{commit}/assets/releases.css">'.encode()
     )
     assert uploaded[f"releases/{commit}/assets/releases.css"] == b"svg {}"
+
+
+@pytest.mark.parametrize(
+    ("environment", "markets", "home"),
+    [
+        ("development", True, b"markets page"),
+        ("development", False, b"chat page"),
+        ("production", True, b"chat page"),
+    ],
+)
+def test_the_homepage_is_the_markets_page_in_development_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    environment: str,
+    markets: bool,
+    home: bytes,
+) -> None:
+    commit = "a" * 40
+    sources = {
+        "v2/infra/build/agentcore.zip": b"runtime",
+        "v2/infra/build/chat-proxy.zip": b"proxy",
+        "v2/agent/dev_chat.html": b"chat page",
+    } | ({"v2/agent/markets.html": b"markets page"} if markets else {})
+    for name, body in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+    delivery.write(
+        tmp_path / "release-manifest.json",
+        {
+            "commit_sha": commit,
+            "files": [
+                {"path": name, "sha256": hashlib.sha256(body).hexdigest()}
+                for name, body in sources.items()
+            ],
+        },
+    )
+    uploaded: dict[str, bytes] = {}
+
+    def upload(
+        path: Path, bucket: str, key: str, kind: str, cache: str
+    ) -> dict[str, str]:
+        uploaded[key] = path.read_bytes()
+        return {"VersionId": "version1", "ChecksumSHA256": "A" * 43 + "="}
+
+    monkeypatch.setenv("GITHUB_SHA", commit)
+    monkeypatch.setattr(delivery, "upload", upload)
+    delivery.configure(environment)
+    try:
+        delivery.prepare_descriptor(tmp_path, previous(environment))
+    finally:
+        delivery.configure("development")
+    assert uploaded[f"releases/{commit}/index.html"] == home
 
 
 def test_assets_reject_correct_bytes_with_wrong_mime(

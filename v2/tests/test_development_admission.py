@@ -364,6 +364,7 @@ def test_workflow_keeps_retained_artifact_guard_and_pr_only_packages() -> None:
         "    step ./scripts/build_fetcher_zip.sh\n"
         "    step ./scripts/build_loader_zip.sh\n"
         "    step ./scripts/build_publisher_zip.sh\n"
+        "    step ./scripts/build_markets_zip.sh\n"
         "    step ./scripts/build_agentcore_zips.sh\n"
         "  fi\n"
     ) in verify

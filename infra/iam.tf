@@ -970,6 +970,7 @@ locals {
   development_delivery_policy_statements = jsondecode(data.aws_iam_policy_document.development_delivery.json).Statement
   development_delivery_policy_documents = {
     telemetry = local.telemetry_delivery_policy
+    markets   = local.markets_delivery_policy
     state = jsonencode({
       Version   = "2012-10-17"
       Statement = slice(local.development_delivery_policy_statements, 0, 7)
@@ -2033,6 +2034,7 @@ locals {
   development_plan_policy_statements = jsondecode(data.aws_iam_policy_document.development_plan.json).Statement
   development_plan_policy_documents = var.environment == "development" ? {
     telemetry = local.telemetry_plan_policy
+    markets   = local.markets_plan_policy
     state = jsonencode({
       Version   = "2012-10-17"
       Statement = slice(local.development_plan_policy_statements, 0, 4)

@@ -244,6 +244,7 @@ def prepare_descriptor(bundle: Path, previous: dict[str, Any]) -> dict[str, Any]
                 else artifact["ChecksumSHA256"],
             }
         )
+    homepage = checks.homepage(environment == "production", hashes)
     with tempfile.TemporaryDirectory() as temporary:
         for relative in sorted(hashes):
             if relative.startswith("v2/agent/assets/"):
@@ -251,7 +252,7 @@ def prepare_descriptor(bundle: Path, previous: dict[str, Any]) -> dict[str, Any]
             elif relative in {
                 f"v2/agent/{name}"
                 for name in (
-                    "dev_chat.html",
+                    homepage,
                     "public_chat.mjs",
                     "faq.html",
                     "privacy.txt",
@@ -259,7 +260,7 @@ def prepare_descriptor(bundle: Path, previous: dict[str, Any]) -> dict[str, Any]
                 )
             }:
                 destination = {
-                    "dev_chat.html": "index.html",
+                    homepage: "index.html",
                     "public_chat.mjs": "chat.mjs",
                 }.get(Path(relative).name, Path(relative).name)
             else:
@@ -288,8 +289,8 @@ def prepare_descriptor(bundle: Path, previous: dict[str, Any]) -> dict[str, Any]
 
 
 def stage_packages(root: Path, bundle: Path, expected: dict[str, Any]) -> None:
-    for name in ("loader", "publisher"):
-        package = Path("build") / f"{name}.zip"
+    for name in expected["packages"]:
+        package = Path("build") / name
         source = bundle / "v2/infra" / package
         destination = root / package
         gate.require(
@@ -391,6 +392,10 @@ def plan(
         ("publisher", "publisher"),
     ):
         args.append(f"-var={variable}_package_path=build/{name}.zip")
+    if shared_packages.MARKETS_PACKAGE in expected["packages"]:
+        args.append(
+            f"-var=markets_package_path=build/{shared_packages.MARKETS_PACKAGE}"
+        )
     terraform(root, *args)
     document = json.loads(terraform(root, "show", "-json", str(saved)))
     gate.validate_plan(
@@ -1121,7 +1126,7 @@ def resume_release(
     original = resume_source(work, bundle, claim, pointer, actual, identity, expected)
     shared_status = shared_readiness(expected)
     gate.require(
-        set(shared_status) == set(shared_packages.FUNCTIONS)
+        set(shared_status) == set(shared_packages.functions(expected))
         and all(value == "verified" for value in shared_status.values()),
         "shared_readback",
     )

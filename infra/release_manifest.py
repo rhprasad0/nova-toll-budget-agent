@@ -16,17 +16,21 @@ from typing import NoReturn, cast
 try:
     from .delivery_plan_validator import (
         JSON,
+        MARKETS_MARKER,
         PACKAGES,
         PRODUCTION_CONTROL_INPUTS,
         PRODUCTION_CONTROL_MARKER,
+        package_names,
         validate_plan,
     )
 except ImportError:  # Direct script execution.
     from delivery_plan_validator import (
         JSON,
+        MARKETS_MARKER,
         PACKAGES,
         PRODUCTION_CONTROL_INPUTS,
         PRODUCTION_CONTROL_MARKER,
+        package_names,
         validate_plan,
     )
 
@@ -93,6 +97,16 @@ COST_INPUTS = {
     "v2/agent/costs.html",
     "v2/lambdas/publisher/costs.py",
     "v2/scripts/cost_dashboard_release.py",
+}
+MARKETS_INPUTS = {
+    MARKETS_MARKER,
+    "v2/agent/markets.html",
+    "v2/lambdas/markets/handler.py",
+    "v2/markets/__init__.py",
+    "v2/markets/contract.py",
+    "v2/markets/snapshot.py",
+    "v2/scripts/markets-requirements.in",
+    "v2/scripts/markets-requirements.txt",
 }
 BUNDLE_MARKER = "v2/scripts/build_release_bundle.sh"
 BUNDLE_FIXED_INPUTS = {
@@ -252,10 +266,13 @@ def tracked_inputs(repo_root: Path) -> list[str]:
         for path in tracked
         if selected(path, bundle_enabled, production_controls_enabled)
         or (COST_MARKER in tracked_set and path in COST_INPUTS)
+        or (MARKETS_MARKER in tracked_set and path in MARKETS_INPUTS)
     )
     if not paths or set(EXACT_INPUTS) - set(paths):
         _reject("inventory_incomplete")
     if COST_MARKER in tracked_set and not COST_INPUTS.issubset(paths):
+        _reject("inventory_incomplete")
+    if MARKETS_MARKER in tracked_set and not MARKETS_INPUTS.issubset(paths):
         _reject("inventory_incomplete")
     return paths
 
@@ -276,7 +293,7 @@ def _validate_manifest(value: JSON) -> tuple[dict[str, str], dict[str, str]]:
         not _valid_relative(path) for path in inputs
     ):
         _reject("inventory_invalid")
-    if list(packages) != list(PACKAGES):
+    if list(packages) != list(package_names(inputs)):
         _reject("package_inventory_invalid")
     if any(
         not isinstance(digest, str) or not HEX64.fullmatch(digest)
