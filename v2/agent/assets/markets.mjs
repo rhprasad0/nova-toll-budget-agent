@@ -24,7 +24,8 @@ const UNITS = {
 /** @type {Snapshot | null} */
 let snapshot = null;
 let failed = false;
-let selectedId = "i95-nb";
+/** @type {string | null} */
+let selectedId = null;
 /** @type {CandleLength} */
 let length = "m30";
 /** @type {Candle[]} */
@@ -119,19 +120,27 @@ const usualSeries = chart.addSeries(LineSeries, { color: "#63736d", lineWidth: 1
 const candleSeries = chart.addSeries(CandlestickSeries, { upColor: "#ffffff", borderUpColor: "#00918c", wickUpColor: "#00918c", downColor: "#b8434f", borderDownColor: "#b8434f", wickDownColor: "#b8434f" });
 const averageSeries = chart.addSeries(LineSeries, { color: "#b07a1e", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 
+const showLatest = () => chart.timeScale().setVisibleLogicalRange({ from: bars.length - VISIBLE_BARS, to: bars.length + 3 });
+let sized = false;
+chart.timeScale().subscribeSizeChange((width) => {
+  if (sized || !width || !bars.length) return;
+  sized = true;
+  showLatest();
+});
+
 chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
   if (range) el("chart").dataset.range = `${range.from.toFixed(1)},${range.to.toFixed(1)}`;
 });
-
-const selected = () => {
-  const found = snapshot?.symbols.find((symbol) => symbol.id === selectedId);
-  return /** @type {MarketSymbol} */ (found ?? snapshot?.symbols[0]);
-};
 
 const stale = () => snapshot !== null && !snapshot.simulated && Date.now() - new Date(snapshot.generated_at).getTime() > DELAYED_AFTER_MS;
 
 /** @param {MarketSymbol} symbol */
 const isLive = (symbol) => symbol.priced_now && !stale();
+
+const selected = () => {
+  const found = snapshot?.symbols.find((symbol) => symbol.id === selectedId);
+  return /** @type {MarketSymbol} */ (found ?? snapshot?.symbols.find(isLive) ?? snapshot?.symbols[0]);
+};
 
 /** @param {MarketSymbol} symbol */
 const idleText = (symbol) => (symbol.priced_now ? "Last known" : hoursText(symbol) ? "Not tolled now" : "Not priced now");
@@ -164,7 +173,7 @@ const renderChart = () => {
   averageSeries.setData(bars.flatMap((bar) => (bar.average === null ? [] : [{ time: at(bar.time), value: bar.average }])));
   usualSeries.setData(bars.flatMap((bar) => (bar.usual === null ? [] : [{ time: at(bar.time), value: bar.usual }])));
   if (key !== chartKey || !range || !previous.length) {
-    chart.timeScale().setVisibleLogicalRange({ from: bars.length - VISIBLE_BARS, to: bars.length + 3 });
+    showLatest();
   } else {
     const span = range.to - range.from;
     const gap = previous.length - range.to;
@@ -239,7 +248,7 @@ const renderMovers = () => {
   const codes = new Map(data.symbols.map((symbol) => [symbol.id, symbol.code]));
   el("mover-rows").replaceChildren(...data.movers.map((trip) => {
     const change = deviation(trip.price, trip.usual);
-    const cell = node("td", { className: "deviation" });
+    const cell = node("div", { className: "deviation" });
     const bar = node("span", { className: "deviation-bar" });
     bar.style.width = `${Math.min(Math.abs(change ?? 0), 0.5) * 100}%`;
     const label = deltaNode(change, "");
@@ -249,7 +258,7 @@ const renderMovers = () => {
       node("td", { text: `${trip.from} → ${trip.to}` }, [node("small", { text: `${codes.get(trip.symbol)}${trip.distance_miles === null ? "" : ` · ${trip.distance_miles} mi`}` })]),
       node("td", { className: "num", text: money(trip.price) }),
       node("td", { className: "num", text: money(trip.usual) }),
-      cell,
+      node("td", {}, [cell]),
     ]);
   }));
   if (!data.movers.length) el("mover-rows").replaceChildren(node("tr", {}, [node("td", { text: "No corridor is priced right now." })]));
@@ -260,7 +269,7 @@ const renderHeatmap = () => {
   const symbol = selected();
   const grid = symbol.heatmap;
   const peak = Math.max(0, ...grid.flat().map((value) => value ?? 0)) || 1;
-  const head = node("tr", {}, [node("td"), ...Array.from({ length: 8 }, (_, index) => {
+  const head = node("tr", {}, [node("td", { className: "heat-corner" }), ...Array.from({ length: 8 }, (_, index) => {
     const cell = node("th", { text: hourLabel(index * 3) });
     cell.colSpan = 3;
     cell.scope = "colgroup";
@@ -288,21 +297,23 @@ const renderStrip = () => {
   const live = isLive(symbol);
   const segments = symbol.stretches;
   const peak = Math.max(0.01, ...segments.map((segment) => segment.price));
+  const contiguous = segments.every((segment, index) => index === 0 || segment.from === segments[index - 1].to);
   const items = segments.map((segment) => {
     const item = node("li", {}, [
       node("span", { className: "strip-price", text: money(segment.price) }),
       node("span", { className: "strip-line" }),
-      node("span", { className: "strip-name", text: segment.from }),
+      node("span", { className: "strip-name", text: contiguous ? segment.from : `${segment.from} → ${segment.to}` }),
     ]);
     item.style.setProperty("--miles", "1");
     item.style.setProperty("--weight", (segment.price / peak).toFixed(2));
     return item;
   });
-  if (segments.length) {
+  if (segments.length && contiguous) {
     const end = node("li", {}, [node("span", { className: "strip-price", text: "" }), node("span", { className: "strip-line" }), node("span", { className: "strip-name", text: segments[segments.length - 1].to })]);
     end.style.setProperty("--weight", "0");
     items.push(end);
   }
+  el("strip").dataset.contiguous = String(contiguous);
   el("strip").replaceChildren(...items);
   el("strip-subtitle").textContent = live ? `${symbol.code} · Current toll for each stretch, in travel order` : `${symbol.code} · ${symbol.priced_now ? "Last known toll for each stretch, in travel order" : hoursText(symbol) ? "Not tolled right now" : "Not priced right now"}`;
 };
