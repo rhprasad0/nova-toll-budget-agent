@@ -590,7 +590,11 @@ resource "aws_s3_bucket_replication_configuration" "corpus" {
 }
 
 data "aws_iam_policy_document" "corpus_workflow_assume" {
-  for_each = toset(local.corpus_dev_count == 1 ? ["silver", "refresh"] : [])
+  for_each = local.corpus_dev_count == 1 ? {
+    silver  = { environment = "factory", workflow = "factory-corpus-silver" }
+    refresh = { environment = "factory", workflow = "factory-corpus-refresh" }
+    chunks  = { environment = "development", workflow = "v2-development-corpus-chunks" }
+  } : {}
   statement {
     sid     = "GitHubCorpus${title(each.key)}Workflow"
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -606,12 +610,12 @@ data "aws_iam_policy_document" "corpus_workflow_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"]
+      values   = ["repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:${each.value.environment}"]
     }
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:job_workflow_ref"
-      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus-${each.key}.yml@refs/heads/main"]
+      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/${each.value.workflow}.yml@refs/heads/main"]
     }
   }
 }
@@ -763,4 +767,57 @@ resource "aws_iam_role_policy" "corpus_refresh" {
   name   = "write-corpus-documents"
   role   = aws_iam_role.corpus_refresh[0].id
   policy = data.aws_iam_policy_document.corpus_agent[0].json
+}
+
+resource "aws_iam_role" "corpus_chunks" {
+  count                = local.corpus_dev_count
+  name                 = "nova-toll-corpus-chunks"
+  assume_role_policy   = data.aws_iam_policy_document.corpus_workflow_assume["chunks"].json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "corpus_chunks" {
+  count = local.corpus_dev_count
+  statement {
+    sid       = "ReadDocuments"
+    actions   = ["s3:GetObjectVersion"]
+    resources = ["${local.corpus_bucket_arn}/${local.corpus_documents}/*"]
+  }
+  statement {
+    sid       = "FindGoldDocuments"
+    actions   = ["s3tables:GetTableBucket", "s3tables:GetNamespace"]
+    resources = [aws_s3tables_table_bucket.lakehouse.arn]
+  }
+  statement {
+    sid       = "ReadGoldDocuments"
+    actions   = ["s3tables:GetTable", "s3tables:GetTableMetadataLocation", "s3tables:GetTableData"]
+    resources = [aws_s3tables_table.gold_documents[0].arn]
+  }
+  statement {
+    sid       = "DecryptWithCorpusKey"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.corpus.arn]
+    condition {
+      test     = "StringLike"
+      variable = "kms:EncryptionContext:aws:s3:arn"
+      values   = [local.corpus_bucket_arn, "${aws_s3tables_table_bucket.lakehouse.arn}/*"]
+    }
+  }
+  statement {
+    sid       = "EmbedWithTitan"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:${local.corpus_region}::foundation-model/amazon.titan-embed-text-v2:0"]
+  }
+  statement {
+    sid       = "ConnectAsChunksWriter"
+    actions   = ["rds-db:connect"]
+    resources = ["arn:aws:rds-db:${local.corpus_region}:${local.account_id}:dbuser:${aws_db_instance.main.resource_id}/corpus_chunks_writer"]
+  }
+}
+
+resource "aws_iam_role_policy" "corpus_chunks" {
+  count  = local.corpus_dev_count
+  name   = "load-gold-into-pgvector"
+  role   = aws_iam_role.corpus_chunks[0].id
+  policy = data.aws_iam_policy_document.corpus_chunks[0].json
 }

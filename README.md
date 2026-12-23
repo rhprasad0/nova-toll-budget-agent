@@ -77,6 +77,8 @@ These lanes find work on their own. The first six can file an issue that the sam
 - **Quarantine repair.** When the silver audit quarantines a document for catalog problems, [a workflow](.github/workflows/factory-corpus-quarantine.yml) has an agent in the corpus sandbox read the document and rewrite its catalog, then audits again. That audit publishes nothing if any other document changed, and posts an issue for any document still quarantined. When the agent's grader is not satisfied, the workflow posts an issue naming the documents, because the audit checks that a catalog is complete, not that it is right.
 - **Factory Sync.** When a merge changes an agent, environment or vault, [a workflow](.github/workflows/factory-sync.yml) applies [`main.tf`](factory/main.tf) so the running agents match `main`.
 
+One document step waits for me: [a workflow I start by hand](.github/workflows/v2-development-corpus-chunks.yml) runs [`chunks.py`](v2/corpus/chunks.py) to embed `gold.documents` into pgvector, in its own database on the development instance.
+
 ```mermaid
 flowchart LR
   mine[Issues I write] --> label([I label])

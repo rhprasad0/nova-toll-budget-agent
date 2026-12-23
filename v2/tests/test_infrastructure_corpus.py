@@ -308,16 +308,65 @@ def test_development_silver_tables_hold_every_catalog_field_and_keep_a_year_of_s
 def test_each_corpus_role_trusts_only_its_own_workflow_on_main(
     foundation_development_plan: Plan,
 ) -> None:
-    for name in ("silver", "refresh"):
+    for name, environment, workflow in (
+        ("silver", "factory", "factory-corpus-silver"),
+        ("refresh", "factory", "factory-corpus-refresh"),
+        ("chunks", "development", "v2-development-corpus-chunks"),
+    ):
         trust = foundation_development_plan[
             f'data.aws_iam_policy_document.corpus_workflow_assume["{name}"]'
         ]
         (statement,) = trust["statement"]
-        assert conditions(statement)[
-            ("StringEquals", "token.actions.githubusercontent.com:job_workflow_ref")
-        ] == [
-            f"rhprasad0/nova-toll-budget-agent/.github/workflows/factory-corpus-{name}.yml@refs/heads/main"
-        ]
+        assert conditions(statement) == {
+            ("StringEquals", "token.actions.githubusercontent.com:aud"): [
+                "sts.amazonaws.com"
+            ],
+            ("StringEquals", "token.actions.githubusercontent.com:sub"): [
+                "repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324"
+                f":environment:{environment}"
+            ],
+            ("StringEquals", "token.actions.githubusercontent.com:job_workflow_ref"): [
+                f"rhprasad0/nova-toll-budget-agent/.github/workflows/{workflow}.yml@refs/heads/main"
+            ],
+        }
+
+
+def test_corpus_chunks_role_only_reads_gold_embeds_with_titan_and_connects_as_its_writer(
+    foundation_plans: dict[str, Plan],
+) -> None:
+    development = foundation_plans["development"]
+    role = development["aws_iam_role.corpus_chunks[0]"]
+    assert role["name"] == "nova-toll-corpus-chunks"
+    assert "aws_iam_role_policy.corpus_chunks[0]" in development
+    granted = statements(development, "data.aws_iam_policy_document.corpus_chunks[0]")
+    assert {sid: s["actions"] for sid, s in granted.items()} == {
+        "ReadDocuments": ["s3:GetObjectVersion"],
+        "FindGoldDocuments": ["s3tables:GetNamespace", "s3tables:GetTableBucket"],
+        "ReadGoldDocuments": [
+            "s3tables:GetTable",
+            "s3tables:GetTableData",
+            "s3tables:GetTableMetadataLocation",
+        ],
+        "DecryptWithCorpusKey": ["kms:Decrypt"],
+        "EmbedWithTitan": ["bedrock:InvokeModel"],
+        "ConnectAsChunksWriter": ["rds-db:connect"],
+    }
+    assert granted["ReadDocuments"]["resources"] == [f"{DEV_BUCKET}/documents/*"]
+    assert len(granted["ReadGoldDocuments"]["resources"]) == 1
+    assert len(granted["FindGoldDocuments"]["resources"]) == 1
+    (decrypts,) = granted["DecryptWithCorpusKey"]["condition"]
+    assert (decrypts["test"], decrypts["variable"]) == (
+        "StringLike",
+        "kms:EncryptionContext:aws:s3:arn",
+    )
+    assert DEV_BUCKET in decrypts["values"] and len(decrypts["values"]) == 2
+    assert granted["EmbedWithTitan"]["resources"] == [
+        "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0"
+    ]
+    assert granted["ConnectAsChunksWriter"]["resources"] == [
+        "arn:aws:rds-db:us-east-1:903859731897:dbuser:db-RESOURCE/corpus_chunks_writer"
+    ]
+    assert not any("corpus_chunks" in a for a in foundation_plans["production"])
 
 
 def test_corpus_silver_role_reads_documents_and_writes_only_silver_tables(
