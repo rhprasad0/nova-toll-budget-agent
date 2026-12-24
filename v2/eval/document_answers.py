@@ -140,7 +140,7 @@ def claude_judge() -> Judge:
             raise ValueError(f"the judge stopped early: {message.stop_reason}")
         verdict = json.loads(text[text.index("{") : text.rindex("}") + 1])
         if verdict["label"] not in LABELS:
-            raise ValueError(f"the judge returned an unknown label: {text!r}")
+            raise ValueError("the judge returned an unknown label")
         return verdict["label"], verdict["reason"]
 
     return judge

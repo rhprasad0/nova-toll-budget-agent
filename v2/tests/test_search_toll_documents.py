@@ -57,6 +57,7 @@ def stored(
         )
 
     def titan(config: Config) -> document_search.Embed:
+        opened["titan"] = config
         return embed
 
     monkeypatch.setenv("DB_NAME", "nova_toll_development")
@@ -70,6 +71,11 @@ def test_the_agents_database_role_can_only_read_the_chunks(
 ) -> None:
     with documents.connect() as connection:
         assert connection.execute("SELECT count(*) AS n FROM corpus.chunks").fetchone()
+        timeout = connection.execute("SHOW statement_timeout").fetchone()
+        read_only = connection.execute("SHOW transaction_read_only").fetchone()
+    assert timeout == {"statement_timeout": "5s"}
+    assert read_only == {"transaction_read_only": "on"}
+    assert stored["connect_timeout"] == 5
     assert stored["user"] == "corpus_chunks_reader"
     for statement in ("DELETE FROM corpus.chunks", "CREATE TABLE corpus.mine (n int)"):
         with (
@@ -162,12 +168,25 @@ def test_the_agent_answers_from_a_stored_document_and_the_eval_checks_its_link(
     assert passages[0]["source_url"] == FAQ_URL
     assert passages[0]["text"].startswith("Motorcycles travel toll free.")
     assert set(passages[0]) == set(documents._Passage.model_fields)  # pyright: ignore[reportPrivateUsage]
+    assert stored["titan"].connect_timeout == 2
+    assert stored["titan"].read_timeout == 4
+    assert stored["titan"].retries == {"total_max_attempts": 2}
     (search,) = recorded["task_runs"][0]["output"]["searches"]
     assert search["sources"][0] == FAQ_URL
 
     summary, _, _ = ask(monkeypatch, "Free, see [x](https://evil.example/a).", example)
     assert summary["links_expected_source"] == "0/1"
     assert summary["links_stored_documents_only"] == "0/1"
+
+
+def test_an_invalid_query_tells_the_model_how_to_fix_it(
+    stored: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, requests, _ = ask(monkeypatch, "Please shorten that.", case("x" * 501))
+    output = json.dumps(requests[1]["input"][-1])
+    assert "Send only a query of 1 to 500 characters." in output
+    assert "unavailable" not in output
+    assert "titan" not in stored
 
 
 @pytest.mark.parametrize("broken", ["titan", "connect_as"])

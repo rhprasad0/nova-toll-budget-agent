@@ -134,6 +134,29 @@ def test_export_copies_redact_nested_content_without_mutating_agent_data() -> No
     assert all(call["outputScope"] == "INTERVENTIONS" for call in client.calls)
 
 
+def test_document_search_input_and_output_are_redacted() -> None:
+    searched = ReadableSpan(
+        name="execute_tool search_toll_documents",
+        context=SpanContext(1, 2, False, TraceFlags(1)),
+        resource=Resource({"service.name": "tollchat"}),
+        attributes={
+            "gen_ai.tool.name": "search_toll_documents",
+            "gen_ai.tool.call.arguments": json.dumps({"query": f"Fees for {PII}"}),
+            "gen_ai.tool.call.result": json.dumps(
+                {"passages": [{"text": f"Write to {PII} about fees"}]}
+            ),
+        },
+        start_time=1,
+        end_time=10,
+    )
+    capture = Capture()
+    RedactingExporter(capture, Guardrail(), "guardrail", "1").export([searched])
+    wire = b"".join(capture.wire)
+    assert PII.encode() not in wire
+    assert wire.count(b"{EMAIL}") == 2
+    assert b"search_toll_documents" in wire
+
+
 def test_large_static_agent_metadata_is_compacted_before_redaction() -> None:
     original = span()
     system_prompt = "source-controlled system prompt " * 1_000

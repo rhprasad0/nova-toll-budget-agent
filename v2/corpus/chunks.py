@@ -50,7 +50,6 @@ CREATE TABLE IF NOT EXISTS corpus.chunks (
   effective_from text,
   PRIMARY KEY (key, chunk)
 );
-ALTER TABLE corpus.chunks ADD COLUMN IF NOT EXISTS effective_from text;
 GRANT SELECT ON corpus.chunks TO corpus_chunks_reader;
 """
 COPY = """

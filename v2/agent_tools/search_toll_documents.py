@@ -8,7 +8,7 @@ from typing import Annotated, Any, cast
 
 import psycopg
 from botocore.config import Config
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from strands import tool  # pyright: ignore[reportUnknownVariableType]
 from strands.types.tools import ToolContext, ToolResult, ToolSpec
 
@@ -26,6 +26,7 @@ _SAFE_ERROR = (
     "Document search is unavailable right now. The pricing tools still work. "
     "Reference: {tool_use_id}."
 )
+_INVALID_INPUT = "Nothing was searched. Send only a query of 1 to 500 characters."
 
 
 class _Model(BaseModel):
@@ -75,7 +76,11 @@ TOOL_SPEC: ToolSpec = {
     "inputSchema": {"json": _SearchRequest.model_json_schema(mode="validation")},
     "outputSchema": {"json": _SearchResponse.model_json_schema(mode="serialization")},
 }
-TOOL_CONTRACT = {"toolSpec": TOOL_SPEC, "operationErrorTemplate": _SAFE_ERROR}
+TOOL_CONTRACT = {
+    "toolSpec": TOOL_SPEC,
+    "invalidInput": _INVALID_INPUT,
+    "operationErrorTemplate": _SAFE_ERROR,
+}
 
 
 def enabled() -> bool:
@@ -104,6 +109,13 @@ def search_toll_documents(tool_context: ToolContext) -> ToolResult:
     tool_use_id = tool_context.tool_use["toolUseId"]
     try:
         request = _SearchRequest.model_validate(tool_context.tool_use["input"])
+    except ValidationError:
+        return {
+            "toolUseId": tool_use_id,
+            "status": "error",
+            "content": [{"text": _INVALID_INPUT}],
+        }
+    try:
         found = document_search.nearest(
             request.query, document_search.titan(_EMBEDDING), connect
         )

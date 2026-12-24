@@ -870,6 +870,7 @@ if __name__ == "__main__":
 __all__ = (
     "_DUPLICATE_TOOL_MESSAGE",
     "_PROMPT_POINTS_ADAPTER",
+    "_TOOL_LABELS",
     "_CachedResponsesModel",
     "_agent_tools",
     "_build_model",

@@ -37,6 +37,7 @@ const SAFE_ERROR = {
 const LABELS = new Set([
   "Checking current toll price",
   "Calculating annual toll-commute affordability",
+  "Searching toll documents",
   "Checking toll data",
 ]);
 const STATUS = new Set(["running", "completed", "failed"]);

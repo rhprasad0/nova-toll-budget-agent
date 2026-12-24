@@ -468,6 +468,20 @@ test("private preview still uses the normal session write", async () => {
   assert.equal(writes.some(({ name }) => name === "TransactWriteItemsCommand"), false);
 });
 
+test("proxy streams document search activity", async () => {
+  const tool = '{"type":"tool","index":0,"label":"Searching toll documents","status":"running"}';
+  const client = { async send() {
+    return {
+      contentType: "text/event-stream",
+      response: chunks(`data: ${tool}\n\ndata: {"type":"answer","text":"ok","blocked":false}\n\n`),
+    };
+  } };
+  const response = await route(event("/api/chat", { message: "Any fees?" }), dependencies(client));
+  const body = await bodyText(response.body);
+  assert.ok(body.includes(tool), body);
+  assert.ok(!body.includes("agent_unavailable"), body);
+});
+
 test("proxy rejects cross-origin and malformed upstream data", async () => {
   const client = { async send() {
     return {
