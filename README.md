@@ -7,7 +7,7 @@
 [How the factory works](#how-the-factory-works) · [Self-healing data pipeline](#a-data-pipeline-that-heals-itself) ·
 [What runs without me](#what-runs-without-me) ·
 [Factory controls](#factory-controls) · [Factory dashboard](https://factory.tollchat.ai/) ·
-[TollChat live demo](https://tollchat.ai/) · [Engineering evidence](#engineering-evidence) ·
+[TollChat live demo](https://tollchat.ai/) · [RAG](#answers-from-documents-rag) · [Engineering evidence](#engineering-evidence) ·
 [Technical guide](v2/README.md)
 
 ## How the factory works
@@ -124,6 +124,28 @@ Follow the hypotheses, baseline comparisons, measured results, costs, limitation
 
 ![TollChat showing an annual commute estimate beside a map of supported Northern Virginia toll routes](v2/agent/assets/tollchat-annual-commute-example.png)
 
+### Answers from documents (RAG)
+
+**[Try it](https://dev.tollchat.ai/#dock)**: choose "Document search (RAG)" in the chat panel. **[How it works](https://dev.tollchat.ai/assets/rag.html)** follows one question through the pipeline and shows the measured results.
+
+Toll rules live in FAQs, fee schedules and regulators' orders, not in a price feed. For those questions the agent searches a library of official documents, answers from the passages it finds, and links them. It runs in development and is not in production yet.
+
+```mermaid
+flowchart LR
+  subgraph prepare["Prepare the library"]
+    pages["Official pages and PDFs"] --> s3[("S3, versioned")] --> audit["Audit and quarantine<br/>(Iceberg tables)"]
+    audit --> chunk["Overlapping passages"] --> embed["Titan embeddings"] --> pg[("pgvector")]
+  end
+  subgraph answer["Answer a question"]
+    q["Toll-rule question"] --> tool["Agent writes a search query"] --> near["Closest passages"] --> reply["Answer with links"]
+  end
+  pg --> near
+```
+
+- **Built on a maintained library.** The factory [finds, refreshes and audits the documents](#the-documents-heal-themselves-too); [`chunks.py`](v2/corpus/chunks.py) splits and embeds the approved ones.
+- **A narrow tool.** [`search_toll_documents`](v2/agent_tools/search_toll_documents.py) can only read, treats document text as untrusted, and leaves pricing working if search fails. Pricing tools still own current prices.
+- **Search and answers are measured separately.** One eval checks [whether search finds the right passage](v2/eval/document_retrieval.py), and another checks [whether the real agent's answer is right and links its source](v2/eval/document_answers.py). Both run in Phoenix on a small question set, so they show the approach works rather than how accurate it is.
+
 ## Engineering evidence
 
 Each row links a claim to its implementation and a way to inspect or verify it. Tests describe checked behavior; workflow definitions describe delivery controls. Neither alone proves a successful live deployment. Recorded results below retain their original scope.
@@ -134,6 +156,7 @@ Each row links a claim to its implementation and a way to inspect or verify it. 
 | Reviewed, reproducible delivery | [Development delivery](.github/workflows/v2-development-delivery.yml), [production release](.github/workflows/v2-production-release.yml), and [production plan/apply](.github/workflows/v2-production-plan.yml) | [Release checks](v2/tests/test_check_production_release.py), [plan workflow tests](v2/tests/test_production_plan_workflow.py), and [operator runbook](v2/RUNBOOK.md) | Production delivery checks the candidate and saved plan and requires protected review. PR checks use disposable database validation. |
 | Blue-green delivery protects release and conversation boundaries | [Release controller](v2/scripts/release_blue_green.py) and [chat proxy](v2/lambdas/chat_proxy/handler.mjs) | [Deployment tests](v2/tests/test_blue_green.py), [session isolation tests](v2/lambdas/chat_proxy/handler.test.mjs), and [browser restart tests](v2/tests/test_public_chat_ui.mjs) | Separate production cutover approval; retained release for recovery. Sessions restart across releases. See the [deployment runbook](v2/runbooks/blue-green-deployments.md). |
 | The model delegates route validation and money arithmetic to deterministic tools | [Current toll tool](v2/agent_tools/get_current_toll_price.py), [annual commute tool](v2/agent_tools/get_annual_toll_ballpark.py), and [routing contract](v2/db/oracle/CONTRACT.md) | [Tool contract tests](v2/tests/test_tool_contract.py) and [historical live-check summary](v2/journal/pages/2026-08-17.md#august-22-live-integration-checks) | Tools own pricing; generated explanations still need grounding evaluation. |
+| Toll-rule answers come from retrieved documents and link them | [Search tool](v2/agent_tools/search_toll_documents.py), [vector search](v2/agent_tools/document_search.py) and [chunk loader](v2/corpus/chunks.py) | [End-to-end tests on pgvector](v2/tests/test_search_toll_documents.py), [retrieval eval](v2/eval/document_retrieval.py) and [answer eval](v2/eval/document_answers.py) | Development only. The evals are small and run by hand. |
 | The runtime blocks credentials in user messages; replies are not scanned | [Runtime check](v2/agent/agentcore_entrypoint.py) | [Credential blocking and safe-failure tests](v2/tests/test_agentcore_entrypoint.py), [harmful-request eval](v2/eval/harmful_request.py) and [live release gates](v2/scripts/check_development_release.py) | The conversation guardrail was removed for latency ([measurements](v2/agent/assets/latency.html)). Declining harmful requests depends on the model and prompt, which the eval samples; it does not guarantee prevention. |
 | Detected PII is redacted from telemetry before export | [Telemetry exporter](v2/agent/telemetry.py) and [additional masking and alarms](v2/infra/trace_redaction.tf) | [Redaction and failure-path tests](v2/tests/test_telemetry_redaction.py), [observed trace example](#observed-trace-redaction), and [verification runbook](v2/runbooks/telemetry-pii-redaction.md) | Detection can miss information. Redaction failures omit affected content; the screenshot demonstrates one address-redaction example. |
 | Runtime access and credentials have explicit boundaries | [Runtime IAM permissions](v2/infra/agentcore.tf), [database roles](v2/db/roles.sql), and [security policy](SECURITY.md) | [IAM contract tests](v2/tests/test_infrastructure_iam.py) and [database validation instructions](v2/README.md#verify-the-build) | IAM-authenticated database access; deployed credentials live in SSM Parameter Store. |
@@ -141,7 +164,7 @@ Each row links a claim to its implementation and a way to inspect or verify it. 
 
 ## Architecture and safety
 
-The agent resolves intent and helps users choose supported entrances and exits. It can call exactly two tools. The tools validate directed routes, apply schedules and freshness rules, and return pricing components and totals. The model cannot submit its own route plan or pricing components.
+The agent resolves intent and helps users choose supported entrances and exits. In production it can call exactly two tools; development adds [document search](#answers-from-documents-rag). The pricing tools validate directed routes, apply schedules and freshness rules, and return pricing components and totals. The model cannot submit its own route plan or pricing components.
 
 ```mermaid
 flowchart LR
@@ -149,6 +172,8 @@ flowchart LR
     I --> A[Strands agent on AgentCore]
     A --> C[Current toll tool]
     A --> B[Annual commute tool]
+    A -. Development only .-> D[Document search tool]
+    D --> K[(pgvector: toll documents)]
     C --> O[(PostgreSQL / PostGIS routing and pricing)]
     B --> O
     V[VDOT feeds] --> S[S3 snapshots and loader] --> O
@@ -194,7 +219,7 @@ Promotion changes routing to the validated candidate and retains the previous re
 
 The train, shadow, holdout and scheduled evaluation suites were retired on
 November 17, 2026 because they did not represent real use. Evaluation restarts
-from scratch in Phoenix. Production delivery uses the artifact
+from scratch in Phoenix, starting with the [document search evals](#answers-from-documents-rag). Production delivery uses the artifact
 provenance, protected human approvals, saved-plan, migration, and canary checks
 described in the [runbook](v2/RUNBOOK.md#production-release-checks); these do
 not measure agent accuracy. The [experiment journal](v2/journal/EXPERIMENT_JOURNAL.md)

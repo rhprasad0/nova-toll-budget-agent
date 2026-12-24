@@ -195,7 +195,7 @@ const { chromium } = require('playwright');
         await page.locator(`${href === '/faq.html' ? '.footer-links' : '.nav-links'} a[href="${href}"]`).click();
         await page.waitForURL(origin + href);
         assert.deepEqual(await palette(), expected);
-        assert.deepEqual(await page.locator('.nav-links a').allTextContents(), href === '/cost-dashboard' ? ['Chat', 'Cost', 'Release'] : ['Chat', 'Cost', 'Release', 'Latency']);
+        assert.deepEqual(await page.locator('.nav-links a').allTextContents(), href === '/cost-dashboard' ? ['Chat', 'Cost', 'Release'] : ['Chat', 'Cost', 'Release', 'Latency', 'RAG']);
         if (href === '/cost-dashboard') { await page.getByText('No valid billing snapshot', { exact: true }).waitFor(); assert.equal(await page.locator('#total').innerText(), 'Unavailable'); }
         if (href === '/faq.html') { assert.equal(await page.locator('.faq-list section').count(), 10); await page.locator('.contents a[href="#map-title"]').click(); await page.waitForURL(origin + '/faq.html#map-title'); }
         if (href === '/') await ready(page);
@@ -221,6 +221,31 @@ const { chromium } = require('playwright');
       await page.locator('.answer.error').waitFor(); await ready(page);
       assert.equal(await page.locator('.answer.error').innerText(), 'TollChat is temporarily unavailable. Please try again.');
       assert.equal(await page.locator('#reset').isEnabled(), true); await noOverflow(page);
+    });
+    failChat = false;
+    await marketsFlow('markets-document-search-demo', { width: 1440, height: 900 }, async page => {
+      await ready(page);
+      const sent = page.waitForResponse(response => response.url().endsWith('/api/chat'));
+      await page.getByRole('button', { name: 'Do I need an E-ZPass Flex to ride free on the 95 Express Lanes?' }).click(); await sent;
+      assert.equal(messages.at(-1), 'Do I need an E-ZPass Flex to ride free on the 95 Express Lanes?');
+      emit({ type: 'tool', index: 0, label: 'Searching toll documents', status: 'completed' });
+      emit({ type: 'answer', text: 'Yes. [Express Lanes FAQs](https://www.expresslanes.com/faqs)', blocked: false });
+      assert.ok(stream); stream.end(); await ready(page);
+      assert.match(await page.locator('.activities').innerText(), /Searching toll documents/);
+      assert.equal(await page.locator('.answer a').getAttribute('href'), 'https://www.expresslanes.com/faqs');
+      await page.locator('#reset').click(); await ready(page);
+      await page.getByRole('link', { name: 'See how the RAG works' }).click();
+      await page.waitForURL(origin + '/assets/rag.html');
+      await page.goto(origin); await ready(page);
+      assert.equal(await page.getByText('Document search (RAG)').count(), 0, 'The production homepage has no demo until its agent has the tool');
+    });
+    await marketsFlow('markets-demo-link-lands-on-the-chat', { width: 390, height: 844 }, async page => {
+      markets.hold = new Promise(resolve => { releaseMarkets = () => resolve(); });
+      await page.goto(`${origin}/markets.html?demo#dock`);
+      await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+      releaseMarkets(); await chartRendered(page);
+      const chip = await page.locator('[data-prompt-index="2"]').boundingBox(); assert.ok(chip);
+      assert.ok(chip.y >= 0 && chip.y + chip.height <= 844, `The demo chip is on the first screen after prices load, got ${chip.y}`);
     });
     await mkdir(output, { recursive: true });
     for (const [width, height] of [[1440, 900], [390, 844]]) {

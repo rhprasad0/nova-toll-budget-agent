@@ -17,7 +17,7 @@
   <div class="wrap">
     <header class="nav">
       <a class="brand" href="/" aria-label="TollChat home"><span class="mark" aria-hidden="true">T</span><span class="brand-name">tollchat<span style="color:var(--blue)">.</span></span><span class="nav-caption">A toll data project</span></a>
-      <nav class="nav-links" aria-label="Project pages"><a href="/" aria-current="page">Markets</a><a href="/cost-dashboard">Cost</a><a href="/release-dashboard">Release</a><a href="/assets/latency.html">Latency</a></nav>
+      <nav class="nav-links" aria-label="Project pages"><a href="/" aria-current="page">Markets</a><a href="/cost-dashboard">Cost</a><a href="/release-dashboard">Release</a><a href="/assets/latency.html">Latency</a><a href="/assets/rag.html">RAG</a></nav>
     </header>
     <div class="market-shell">
       <main id="main" class="market-main">
@@ -96,7 +96,9 @@
             <div class="starters">
               <button class="starter-chip" type="button" data-prompt-index="0" aria-label="What is the current price from Dumfries to Washington via I-395?"><small>Current toll</small><strong>Dumfries → DC</strong><span aria-hidden="true">↗</span></button>
               <button class="starter-chip" type="button" data-prompt-index="1" aria-label="Estimate take-home pay for a Leesburg to Washington commute on Mondays and Fridays, leaving at 8:30 AM and returning at 5:30 PM for 96 days a year, on a $130,000 gross annual salary"><small>Annual commute</small><strong>Leesburg → DC</strong><span aria-hidden="true">↗</span></button>
+              <button class="starter-chip starter-wide" type="button" data-prompt-index="2" aria-label="Do I need an E-ZPass Flex to ride free on the 95 Express Lanes?"><small>Document search (RAG)</small><strong>Ride I-95 free with a carpool?</strong><span aria-hidden="true">↗</span></button>
             </div>
+            <p class="starter-note">It searches official toll documents and links its sources. <a href="/assets/rag.html">See how the RAG works</a></p>
           </section>
           <section id="transcript" aria-live="polite" aria-label="Chat transcript"></section>
           <form id="chat" aria-busy="false">
