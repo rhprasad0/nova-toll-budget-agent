@@ -206,8 +206,8 @@ def test_each_run_replaces_the_chunks_and_a_failed_run_keeps_them(
         f"https://example.gov/{FAQ}",
     )
     found = chunks.nearest("Do motorcycles travel free?", embed, connect, 2)
-    assert found[0][0] == f"Title of {FAQ}"
-    assert found[0][4] > found[1][4]
+    assert (found[0].title, found[0].key) == (f"Title of {FAQ}", FAQ)
+    assert found[0].similarity > found[1].similarity
     assert "Motorcycles travel toll & fee free" in chunks.answer(found)
 
     lake.gold({FEES: pdf("Changed fee")})
