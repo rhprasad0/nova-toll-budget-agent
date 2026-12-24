@@ -5,7 +5,9 @@ with, and the nearest chunks are recorded as one experiment. An answerable case 
 recall and reciprocal rank twice: for the expected document, and for the expected
 passage inside a retrieved chunk. A case with source_match "all" is a hit only when
 every source is found. An unanswerable case records its top similarity and no score.
-A case whose expected version is no longer stored is reported as stale, not a miss.
+A case whose expected version is no longer stored is reported as stale, not a miss. A
+passage that no stored chunk of its document contains is reported as passage_not_stored
+and scores nothing for passages, because no search could find it.
 
 Case text stays in Phoenix: this prints case IDs and scores only. libpq's PG*
 variables choose the server, as for corpus.chunks, and the session is read-only.
@@ -30,9 +32,11 @@ METRICS = tuple(
     for metric in (RECALL, "mrr")
 )
 STALE = "stale"
+PASSAGE_NOT_STORED = "passage_not_stored"
 TOP_SIMILARITY = "top_similarity"
 
 type Hit = Callable[[Mapping[str, Any]], bool]
+type Stored = dict[tuple[str, str], list[str]]
 
 
 def read_only() -> psycopg.Connection[Any]:
@@ -41,13 +45,12 @@ def read_only() -> psycopg.Connection[Any]:
     return connection
 
 
-def stored_versions(connect: chunks.Connect) -> set[tuple[str, str]]:
+def stored_chunks(connect: chunks.Connect) -> Stored:
     with connect() as connection:
-        return set(
-            connection.execute(
-                "SELECT DISTINCT key, version_id FROM corpus.chunks"
-            ).fetchall()
-        )
+        rows = connection.execute(
+            "SELECT key, version_id, array_agg(text) FROM corpus.chunks GROUP BY 1, 2"
+        ).fetchall()
+    return {(key, version): texts for key, version, texts in rows}
 
 
 def make_task(
@@ -66,8 +69,12 @@ def _from(source: Mapping[str, Any]) -> Hit:
     )
 
 
+def _passage(source: Mapping[str, Any]) -> str:
+    return " ".join(source["passage"].split())
+
+
 def _quotes(source: Mapping[str, Any]) -> Hit:
-    passage = " ".join(source["passage"].split())
+    passage = _passage(source)
     return lambda chunk: _from(source)(chunk) and passage in chunk["text"]
 
 
@@ -100,7 +107,7 @@ def grade(
 
 
 def make_evaluator(
-    stored: set[tuple[str, str]],
+    stored: Stored,
 ) -> Callable[..., list[dict[str, Any]]]:
     def retrieval(
         output: Mapping[str, Any],
@@ -126,16 +133,30 @@ def make_evaluator(
                     "explanation": f"Changed or left gold: {', '.join(gone)}.",
                 },
             ]
+        results += grade("document", [_from(s) for s in current], retrieved, every)
         quoted = [source for source in current if source.get("passage")]
-        return [
-            *results,
-            *grade("document", [_from(s) for s in current], retrieved, every),
-            *(
-                grade("passage", [_quotes(s) for s in quoted], retrieved, every)
-                if quoted
-                else []
-            ),
+        findable = [
+            source
+            for source in quoted
+            if any(
+                _passage(source) in text
+                for text in stored[source["doc_id"], source["version_id"]]
+            )
         ]
+        unfindable = [s["doc_id"] for s in quoted if s not in findable]
+        if unfindable:
+            results.append(
+                {
+                    "name": PASSAGE_NOT_STORED,
+                    "label": PASSAGE_NOT_STORED,
+                    "explanation": f"In no chunk of: {', '.join(unfindable)}.",
+                }
+            )
+        if findable and not (every and unfindable):
+            results += grade(
+                "passage", [_quotes(s) for s in findable], retrieved, every
+            )
+        return results
 
     return retrieval
 
@@ -153,7 +174,10 @@ def summarize(examples: Sequence[Any], ran: Mapping[str, Any]) -> dict[str, Any]
     summary: dict[str, Any] = {
         "experiment": EXPERIMENT_NAME,
         "experiment_id": ran["experiment_id"],
-        STALE: sorted(case for case, result in results.items() if STALE in result),
+        **{
+            name: sorted(case for case, result in results.items() if name in result)
+            for name in (STALE, PASSAGE_NOT_STORED)
+        },
     }
     for metric in METRICS:
         scores = [result[metric] for result in results.values() if metric in result]
@@ -178,7 +202,7 @@ def main(
 ) -> dict[str, Any]:
     client = phoenix or importlib.import_module("phoenix.client").Client()
     dataset = client.datasets.get_dataset(dataset=DATASET_NAME)
-    stored = stored_versions(connect)
+    stored = stored_chunks(connect)
     ran = client.experiments.run_experiment(
         dataset=dataset,
         task=make_task(embed or chunks.titan(), connect),

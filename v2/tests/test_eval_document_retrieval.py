@@ -20,6 +20,7 @@ lake = test_corpus_chunks.lake
 APPLES = "documents/example/apples.html"
 PEARS = "documents/example/pears.html"
 PLUMS = "documents/example/plums.html"
+LIMES = "documents/example/limes.html"
 
 
 @dataclass
@@ -85,6 +86,7 @@ def connect(lake: Lake, database: dict[str, Any]) -> chunks.Connect:
             APPLES: b"<p>Apples cost two dollars</p>",
             PEARS: b"<p>Pears cost three dollars</p>",
             PLUMS: b"<p>Plums cost four dollars</p>",
+            LIMES: b"<p>Limes limes limes limes. Bananas cost a dollar</p>",
             **{
                 f"documents/example/{number}.html": b"<p>Bananas cost a dollar</p>"
                 for number in range(chunks.NEAREST)
@@ -143,6 +145,15 @@ def test_hits_misses_stale_and_unanswerable_cases_are_told_apart(
                 8, "Apples", apples, ("documents/example/gone.html", "x"), match="all"
             ),
             case(9, "Cherries?"),
+            case(10, "Apples apples pears", (PEARS, "Pears cost")),
+            case(11, "Bananas cost a dollar", (LIMES, "Bananas cost a dollar")),
+            case(
+                12,
+                "Apples pears",
+                apples,
+                (PEARS, "words it does not have"),
+                match="all",
+            ),
         ]
     )
     summary = document_retrieval.main(phoenix=phoenix, embed=embed, connect=connect)
@@ -157,17 +168,22 @@ def test_hits_misses_stale_and_unanswerable_cases_are_told_apart(
         3: [1, 1, 1, 1],
         4: [0, 1, 0, 1],
         5: [1, 1, None, None],
-        6: [1, 1, 0, 0],
+        6: [1, 1, None, None],
         7: [None] * 4,
         8: [None] * 4,
         9: [None] * 4,
+        10: [1, 0.5, 1, 0.5],
+        11: [0, 0, 0, 0],
+        12: [1, 1, None, None],
     }
     assert summary["stale"] == [7, 8]
-    assert summary["document_recall_at_5"] == round(4 / 6, 4)
-    assert summary["document_mrr"] == round(5 / 6, 4)
-    assert summary["passage_recall_at_5"] == round(2 / 5, 4)
-    assert summary["document_recall_at_5_cases"] == 6
-    assert summary["passage_recall_at_5_cases"] == 5
+    assert summary["passage_not_stored"] == [6, 12]
+    assert summary["document_recall_at_5"] == round(6 / 9, 4)
+    assert summary["document_mrr"] == round(6.5 / 9, 4)
+    assert summary["passage_recall_at_5"] == round(3 / 6, 4)
+    assert summary["passage_mrr"] == round(3.5 / 6, 4)
+    assert summary["document_recall_at_5_cases"] == 9
+    assert summary["passage_recall_at_5_cases"] == 6
     assert set(summary["cases"][9]) == {"top_similarity"}
     printed = capsys.readouterr().out
     assert "Cherries" not in printed
