@@ -365,6 +365,7 @@ const renderBanner = () => {
 
 const render = () => {
   const focus = /** @type {HTMLElement | null} */ (document.activeElement)?.dataset?.focusKey;
+  const revealing = snapshot !== null && el("market-body").hidden;
   renderBanner();
   if (snapshot) {
     const symbol = selected();
@@ -376,6 +377,7 @@ const render = () => {
     renderHeatmap();
     renderStrip();
     renderPipeline();
+    if (revealing && location.hash === "#dock") el("dock").scrollIntoView();
   }
   if (focus) /** @type {HTMLElement | null} */ (document.querySelector(`[data-focus-key="${focus}"]`))?.focus();
 };

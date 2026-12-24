@@ -239,6 +239,14 @@ const { chromium } = require('playwright');
       await page.goto(origin); await ready(page);
       assert.equal(await page.getByText('Document search (RAG)').count(), 0, 'The production homepage has no demo until its agent has the tool');
     });
+    await marketsFlow('markets-demo-link-lands-on-the-chat', { width: 390, height: 844 }, async page => {
+      markets.hold = new Promise(resolve => { releaseMarkets = () => resolve(); });
+      await page.goto(`${origin}/markets.html?demo#dock`);
+      await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+      releaseMarkets(); await chartRendered(page);
+      const chip = await page.locator('[data-prompt-index="2"]').boundingBox(); assert.ok(chip);
+      assert.ok(chip.y >= 0 && chip.y + chip.height <= 844, `The demo chip is on the first screen after prices load, got ${chip.y}`);
+    });
     await mkdir(output, { recursive: true });
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       const size = `${width}x${height}`;

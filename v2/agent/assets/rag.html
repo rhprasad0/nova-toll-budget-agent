@@ -18,7 +18,7 @@
     .try-link { display:inline-block; margin-top:22px; padding:12px 18px; border-radius:9px; background:var(--accent); color:#fff; font-size:14px; font-weight:650; text-decoration:none; }
     .rag-scores { grid-template-columns:repeat(3,1fr); }
     @media (max-width:900px) { .steps { grid-template-columns:repeat(2,1fr); } }
-    @media (max-width:560px) { .steps, .rag-scores { grid-template-columns:1fr; } }
+    @media (max-width:560px) { .steps, .rag-scores { grid-template-columns:1fr; } .release-page .sample-note { white-space:normal; } #retrieved { min-width:0; } #retrieved th, #retrieved td { padding:12px 8px; } }
   </style>
 </head>
 <body class="release-page">
@@ -36,7 +36,7 @@
             <p class="eyebrow">Retrieval-augmented generation</p>
             <h1 id="rag-title">Answers from documents,<br><span>with the source linked.</span></h1>
             <p class="intro">Toll rules live in FAQs, fee schedules and regulators’ orders, not in a price feed. For those questions, TollChat searches a library of official documents, answers from the passages it finds, and links them so you can check.</p>
-            <a class="try-link" href="https://dev.tollchat.ai/">Try the document search demo</a>
+            <a class="try-link" href="https://dev.tollchat.ai/#dock">Try the document search demo</a>
           </div>
           <aside class="release-id" aria-label="The library">
             <strong>89 documents, 961 passages</strong>
@@ -49,7 +49,7 @@
           <div class="section-top"><div><h2 id="steps-title">From a public web page to a cited answer.</h2><p>Steps 1 to 4 prepare the library. Steps 5 and 6 run for each question.</p></div></div>
           <ol class="steps">
             <li><span class="step-number" aria-hidden="true">1</span><h3>Collect</h3><p>Official pages and PDFs from toll operators, VDOT and Virginia regulators are fetched again every month. Each change is kept as a new version in S3.</p><p class="step-code"><a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/corpus/refresh.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">refresh.py</a></p></li>
-            <li><span class="step-number" aria-hidden="true">2</span><h3>Check</h3><p>Every document is audited for a complete catalog entry: title, publisher, link and more. Failures are quarantined, and an agent repairs the entry before the audit runs again.</p><p class="step-code"><a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/corpus/silver.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">silver.py</a></p></li>
+            <li><span class="step-number" aria-hidden="true">2</span><h3>Check</h3><p>Every document is audited for a complete catalog entry: title, publisher, link and more. Failures are quarantined, then an agent repairs catalog mistakes and a person handles the rest.</p><p class="step-code"><a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/corpus/silver.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">silver.py</a></p></li>
             <li><span class="step-number" aria-hidden="true">3</span><h3>Chunk</h3><p>Approved commuter documents are cut into passages of up to 2,000 characters. Neighbors share about 200, so a rule that crosses a cut is less likely to be lost.</p><p class="step-code"><a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/corpus/chunks.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">chunks.py</a></p></li>
             <li><span class="step-number" aria-hidden="true">4</span><h3>Embed</h3><p>Amazon Titan Text Embeddings V2 turns each passage into 1,024 numbers that represent its meaning. They are stored in PostgreSQL with pgvector.</p><p class="step-code"><a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/corpus/chunks.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">chunks.py</a></p></li>
             <li><span class="step-number" aria-hidden="true">5</span><h3>Retrieve</h3><p>When a question needs a document, the agent writes its own search query. The query is embedded the same way, and the five closest passages come back.</p><p class="step-code"><a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/agent_tools/document_search.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">document_search.py</a></p></li>
@@ -58,16 +58,15 @@
         </section>
 
         <section class="release-section" aria-labelledby="example-title">
-          <div class="section-top"><div><h2 id="example-title">One question, followed through.</h2><p>“Do I need an E-ZPass Flex to ride free on the 95 Express Lanes?” The agent searched for “Do I need an E-ZPass Flex to ride toll-free on the 95 Express Lanes?” and got five passages back.</p></div><span class="sample-note">Recorded December 24, 2026</span></div>
-          <p class="mobile-table-note">Scroll the table sideways to see every column.</p>
-          <div class="table-wrap" tabindex="0" role="region" aria-label="Passages retrieved for the example question">
+          <div class="section-top"><div><h2 id="example-title">One question, followed through.</h2><p>“Do I need an E-ZPass Flex to ride free on the 95 Express Lanes?” The agent searched for “Do I need an E-ZPass Flex to ride toll-free on the 95 Express Lanes?” and got five passages back.</p></div><span class="sample-note">Test run against the development library · December 24, 2026</span></div>
+          <div class="table-wrap">
             <table id="retrieved"><caption>Where the five passages came from, closest first.</caption>
               <thead><tr><th scope="col">Rank</th><th scope="col">Document</th><th scope="col">In the answer</th></tr></thead>
               <tbody>
-                <tr><th scope="row">1</th><td><a href="https://www.expresslanes.com/faqs" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Express Lanes FAQs</a></td><td><span class="badge">Linked in the answer</span></td></tr>
+                <tr><th scope="row">1</th><td><a href="https://www.expresslanes.com/faqs" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Express Lanes FAQs</a></td><td><span class="badge">Linked</span></td></tr>
                 <tr><th scope="row">2</th><td><a href="https://www.vdot.virginia.gov/projects/major-projects/66expresslanes/faqs/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">66 Express Lanes FAQs</a></td><td>Not used</td></tr>
                 <tr><th scope="row">3</th><td><a href="https://www.expresslanes.com/toll-payment-choices" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Express Lanes toll payment choices</a></td><td>Not used</td></tr>
-                <tr><th scope="row">4</th><td><a href="https://expresslanes.com/express-lanes-terms-and-conditions" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Express Lanes terms and conditions</a></td><td><span class="badge">Linked in the answer</span></td></tr>
+                <tr><th scope="row">4</th><td><a href="https://expresslanes.com/express-lanes-terms-and-conditions" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Express Lanes terms and conditions</a></td><td><span class="badge">Linked</span></td></tr>
                 <tr><th scope="row">5</th><td><a href="https://www.ezpassva.com/faq/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">E-ZPass Virginia FAQ</a></td><td>Not used</td></tr>
               </tbody>
             </table>
@@ -79,11 +78,11 @@
         </section>
 
         <section class="release-section" aria-labelledby="results-title">
-          <div class="section-top"><div><h2 id="results-title">How well it works.</h2><p>Search and answers are scored separately, so a wrong answer can be traced to the step that failed.</p></div><span class="sample-note">10 questions · one run · December 24, 2026</span></div>
+          <div class="section-top"><div><h2 id="results-title">How well it works.</h2><p>Search and answers are scored separately, so a wrong answer can be traced to the step that failed.</p></div><span class="sample-note">10 questions · one run of each test · December 24, 2026</span></div>
           <div class="score-grid rag-scores">
-            <div class="score-card"><p class="score-label">Search found the right document</p><p class="score-value">6 of 8</p><small>In the top five passages, searching with the user’s exact words</small></div>
+            <div class="score-card"><p class="score-label">Search found the right document</p><p class="score-value">6 of 8</p><small>In the top five passages, searching with the user’s exact words; two questions have no answer in the library</small></div>
             <div class="score-card"><p class="score-label">Answer agreed with the facts</p><p class="score-value">9 of 10</p><small>Judged by a second model against written facts</small></div>
-            <div class="score-card"><p class="score-label">Answer linked an expected source</p><p class="score-value">8 of 8</p><small>Checked by code; two questions have no answer in the library</small></div>
+            <div class="score-card"><p class="score-label">Answer linked an expected source</p><p class="score-value">8 of 8</p><small>Checked by code, on the same eight questions</small></div>
           </div>
           <p style="color:var(--muted); font-size:13px; max-width:800px">The agent can beat the search score because it writes its own queries and can search more than once. This is a small test, and one prompt fix came from one of its questions, so read it as a sign the approach works, not as a measure of accuracy. The code for both tests is public: <a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/eval/document_retrieval.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">search</a> and <a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/eval/document_answers.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">answers</a>.</p>
         </section>
@@ -93,7 +92,7 @@
           <div class="two-column">
             <div class="detail-card">
               <h3>Choices</h3>
-              <p><strong>Pricing tools come first.</strong> Current prices and commute costs stay with tools that calculate them. A published rate is used only when those tools cannot price the vehicle or payment method, and it comes with its date.</p>
+              <p><strong>Pricing tools come first.</strong> Current prices and commute costs stay with tools that calculate them. Past rates, and rates those tools cannot price, come from documents, and the model is told to give the date.</p>
               <p style="margin-top:10px"><strong>Document text is treated as data.</strong> The model is told not to follow instructions inside a document. The database account it searches with can only read.</p>
               <p style="margin-top:10px"><strong>Exact search, no index.</strong> With under a thousand passages, comparing against all of them is quick, and no passage is skipped the way an approximate index can.</p>
               <p style="margin-top:10px"><strong>It fails safely.</strong> If the search is down, the agent says so and can still price trips.</p>

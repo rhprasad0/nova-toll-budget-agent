@@ -126,7 +126,7 @@ Follow the hypotheses, baseline comparisons, measured results, costs, limitation
 
 ### Answers from documents (RAG)
 
-**[Try it](https://dev.tollchat.ai/)**: choose "Document search (RAG)" in the chat panel. **[How it works](https://dev.tollchat.ai/assets/rag.html)** follows one question through the pipeline and shows the measured results.
+**[Try it](https://dev.tollchat.ai/#dock)**: choose "Document search (RAG)" in the chat panel. **[How it works](https://dev.tollchat.ai/assets/rag.html)** follows one question through the pipeline and shows the measured results.
 
 Toll rules live in FAQs, fee schedules and regulators' orders, not in a price feed. For those questions the agent searches a library of official documents, answers from the passages it finds, and links them. It runs in development and is not in production yet.
 
