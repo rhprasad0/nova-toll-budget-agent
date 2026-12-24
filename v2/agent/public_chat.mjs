@@ -16,6 +16,7 @@ const STARTER_PROMPTS = Object.freeze([
   "How much take-home pay would I have after commuting from Leesburg to Washington on "
     + "Mondays and Fridays, leaving at 8:30 AM and returning at 5:30 PM for 96 days a "
     + "year, on a $130,000 gross annual salary?",
+  "Do I need an E-ZPass Flex to ride free on the 95 Express Lanes?",
 ]);
 
 /** @typedef {{started: number, html: string}} SavedTranscript */

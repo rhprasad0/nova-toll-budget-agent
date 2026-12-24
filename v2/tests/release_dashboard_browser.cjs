@@ -60,6 +60,16 @@ const { chromium } = require("playwright");
       const body = await page.locator("body").boundingBox();
       assert.ok(body && body.width <= 320, "latency page overflows at 320px");
     }
+    await page.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "RAG", exact: true }).click();
+    assert.equal(new URL(page.url()).pathname, "/releases/local/assets/rag.html");
+    await page.getByRole("heading", { level: 1, name: /Answers from documents/ }).waitFor();
+    assert.equal(await page.locator("html").evaluate(node => node.scrollWidth <= node.clientWidth), true, "RAG page overflows at 320px");
+    assert.equal(await page.locator('nav a[aria-current="page"]').innerText(), "RAG");
+    assert.equal(await page.locator("script").count(), 0);
+    assert.equal(await page.locator(".steps li").count(), 6);
+    assert.equal(await page.locator("#retrieved tbody tr").count(), 5);
+    assert.equal(await page.getByRole("link", { name: "Try the document search demo" }).getAttribute("href"), "https://dev.tollchat.ai/");
+    await page.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Latency", exact: true }).click();
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.equal(await page.locator('nav a[aria-current="page"]').innerText(), "Latency");
     assert.equal(await page.locator("script").count(), 0);
