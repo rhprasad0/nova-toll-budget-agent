@@ -36,6 +36,7 @@ Run `node tests/release_dashboard_browser.cjs` for the static page checks.
 - [Current-price tool](agent_tools/get_current_toll_price.py) and its
   [deterministic pricing domain](agent_tools/current_price_domain.py)
 - [Annual toll-commute affordability tool](agent_tools/get_annual_toll_ballpark.py)
+- [Toll document search tool](agent_tools/search_toll_documents.py), in development only
 - [Directed routing contract](db/oracle/CONTRACT.md),
   [schema](db/oracle/schema.sql), and
   [reviewed source-data builder](oracle/build_oracle_data.py)

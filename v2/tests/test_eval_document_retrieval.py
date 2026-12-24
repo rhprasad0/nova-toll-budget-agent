@@ -1,5 +1,6 @@
 """The retrieval eval over a disposable pgvector; only S3, Titan and Phoenix are fake."""
 
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ from typing import Any
 import psycopg
 import pytest
 
+from agent_tools import document_search
 from corpus import chunks
 from eval import document_retrieval
 from tests import test_corpus_chunks
@@ -57,14 +59,19 @@ class Phoenix:
                 run["output"] = task(input=example["input"])
             except ConnectionError:
                 continue
+            available = {
+                "input": example["input"],
+                "output": run["output"],
+                "expected": example["output"],
+                "metadata": example["metadata"],
+            }
+            wanted = inspect.signature(evaluators[0]).parameters
             evaluations += [
                 SimpleNamespace(
                     experiment_run_id=run["id"], name=result["name"], result=result
                 )
                 for result in evaluators[0](
-                    output=run["output"],
-                    expected=example["output"],
-                    metadata=example["metadata"],
+                    **{name: available[name] for name in wanted}
                 )
             ]
         self.recorded = {
@@ -77,7 +84,7 @@ class Phoenix:
 
 
 @pytest.fixture
-def connect(lake: Lake, database: dict[str, Any]) -> chunks.Connect:
+def connect(lake: Lake, database: dict[str, Any]) -> document_search.Connect:
     def connect() -> psycopg.Connection[Any]:
         return psycopg.connect(**database)
 
@@ -89,7 +96,7 @@ def connect(lake: Lake, database: dict[str, Any]) -> chunks.Connect:
             LIMES: b"<p>Limes limes limes limes. Bananas cost a dollar</p>",
             **{
                 f"documents/example/{number}.html": b"<p>Bananas cost a dollar</p>"
-                for number in range(chunks.NEAREST)
+                for number in range(document_search.NEAREST)
             },
         }
     )
@@ -125,7 +132,7 @@ def case(lake: Lake) -> Callable[..., dict[str, Any]]:
 
 
 def test_hits_misses_stale_and_unanswerable_cases_are_told_apart(
-    connect: chunks.Connect,
+    connect: document_search.Connect,
     case: Callable[..., dict[str, Any]],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -191,7 +198,7 @@ def test_hits_misses_stale_and_unanswerable_cases_are_told_apart(
 
 
 def test_a_failed_case_fails_the_run(
-    connect: chunks.Connect, case: Callable[..., dict[str, Any]]
+    connect: document_search.Connect, case: Callable[..., dict[str, Any]]
 ) -> None:
     def unavailable(text: str) -> list[float]:
         raise ConnectionError("Titan is unavailable")

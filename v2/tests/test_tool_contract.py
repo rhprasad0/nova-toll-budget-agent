@@ -11,6 +11,7 @@ import pytest
 from agent_tools import current_price_domain as pricing_domain
 from agent_tools import get_annual_toll_ballpark as ballpark_tool
 from agent_tools import get_current_toll_price as pricing_tool
+from agent_tools import search_toll_documents as documents_tool
 from scripts import check_tool_contract_versions as version_check
 
 
@@ -105,6 +106,14 @@ def test_ballpark_runtime_contract_matches_models_and_manifest() -> None:
     manifest = _manifest()["get_annual_toll_ballpark"]
     assert manifest["current"] == "3.0.3"
     digest = _digest(expected)
+    assert digest == manifest["releases"][manifest["current"]], _bump(digest)
+
+
+def test_document_search_contract_matches_its_versioned_digest() -> None:
+    assert documents_tool.search_toll_documents.tool_spec == documents_tool.TOOL_SPEC
+    manifest = _manifest()["search_toll_documents"]
+    assert manifest["current"] == "1.0.0"
+    digest = _digest(documents_tool.TOOL_CONTRACT)
     assert digest == manifest["releases"][manifest["current"]], _bump(digest)
 
 

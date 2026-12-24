@@ -598,7 +598,7 @@ class _PricingRouteResponse(_RouteResponse):
         return self
 
 
-def _connect_to_database(user: str) -> object:
+def connect_as(user: str, dbname: str | None = None, **options: int | str) -> object:
     import psycopg
     from psycopg.rows import dict_row
 
@@ -618,22 +618,23 @@ def _connect_to_database(user: str) -> object:
         psycopg.connect(
             host=host,
             port=port,
-            dbname=os.environ["DB_NAME"],
+            dbname=dbname or os.environ["DB_NAME"],
             user=user,
             password=token,
             sslmode="verify-full",
             sslrootcert=os.environ["DB_CA_BUNDLE_PATH"],
             row_factory=cast(Any, dict_row),
+            **cast(Any, options),
         ),
     )
 
 
 def connect_to_database() -> object:
-    return _connect_to_database(os.environ.get("DB_USER", _AGENT_DB_USER))
+    return connect_as(os.environ.get("DB_USER", _AGENT_DB_USER))
 
 
 def connect_to_pricing_database() -> object:
-    return _connect_to_database(os.environ.get("PRICING_DB_USER", _PRICING_DB_USER))
+    return connect_as(os.environ.get("PRICING_DB_USER", _PRICING_DB_USER))
 
 
 def _log_pricing_error(stage: _PricingFailureStage, error: Exception) -> None:

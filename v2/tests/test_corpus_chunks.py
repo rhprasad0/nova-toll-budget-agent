@@ -17,6 +17,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
+from agent_tools import document_search
 from corpus import chunks, silver
 from tests.infrastructure_support import REPO_ROOT
 from tests.test_corpus_writer import lakehouse
@@ -74,7 +75,12 @@ def database(server: dict[str, Any]) -> Iterator[dict[str, Any]]:
     with when_ready(admin) as owner:
         owner.execute("SELECT pg_advisory_lock(965)")
         owner.execute("DROP DATABASE IF EXISTS tollchat_documents WITH (FORCE)")
-        for role in ("corpus_chunks_writer", "nova_toll_admin", "rds_iam"):
+        for role in (
+            "corpus_chunks_writer",
+            "corpus_chunks_reader",
+            "nova_toll_admin",
+            "rds_iam",
+        ):
             owner.execute(f"DROP ROLE IF EXISTS {role}")
         owner.execute("CREATE ROLE rds_iam")
         owner.execute("CREATE ROLE nova_toll_admin LOGIN CREATEDB CREATEROLE")
@@ -146,6 +152,7 @@ class Lake:
                     "version_id": version,
                     "title": f"Title of {key}",
                     "publisher": "SCC",
+                    "effective_from": "2026-01-01",
                     "silver_snapshot_id": 1,
                 }
             )
@@ -159,10 +166,10 @@ def lake(tmp_path: Path, foundation_development_plan: dict[str, Any]) -> Lake:
 
 
 def embed(text: str) -> list[float]:
-    vector = [0.001] * chunks.DIMENSIONS
+    vector = [0.001] * document_search.DIMENSIONS
     for word in text.lower().split():
         digest = hashlib.sha256(word.strip("?.,").encode()).digest()
-        vector[int.from_bytes(digest[:4]) % chunks.DIMENSIONS] += 1
+        vector[int.from_bytes(digest[:4]) % document_search.DIMENSIONS] += 1
     return vector
 
 
@@ -172,14 +179,14 @@ def test_each_run_replaces_the_chunks_and_a_failed_run_keeps_them(
     def connect() -> psycopg.Connection[Any]:
         return psycopg.connect(**database)
 
-    def load(embedding: chunks.Embed = embed) -> str:
+    def load(embedding: document_search.Embed = embed) -> str:
         return chunks.load(lake, "bucket", lake.catalog, embedding, connect)
 
     def stored() -> list[tuple[Any, ...]]:
         with connect() as connection:
             return connection.execute(
                 "SELECT key, version_id, chunk, page, text, title, publisher,"
-                " source_url FROM corpus.chunks ORDER BY key, chunk"
+                " source_url, effective_from FROM corpus.chunks ORDER BY key, chunk"
             ).fetchall()
 
     filler = " ".join(f"clause{number}" for number in range(400))
@@ -214,8 +221,9 @@ def test_each_run_replaces_the_chunks_and_a_failed_run_keeps_them(
         f"Title of {FAQ}",
         "SCC",
         f"https://example.gov/{FAQ}",
+        "2026-01-01",
     )
-    found = chunks.nearest("Do motorcycles travel free?", embed, connect, 2)
+    found = document_search.nearest("Do motorcycles travel free?", embed, connect, 2)
     assert (found[0].title, found[0].key) == (f"Title of {FAQ}", FAQ)
     assert found[0].similarity > found[1].similarity
     assert "Motorcycles travel toll & fee free" in chunks.answer(found)
