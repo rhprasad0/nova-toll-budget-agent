@@ -25,5 +25,11 @@
       "1.6.0": "5b79ba3931fd22fb64678c25abd4e82406c44196ba47afd998e45ce3dd55a8e1",
       "1.6.1": "13178bb2a0a12d9a7b94dba2ff71acfef9367312a0e92821fd816a27ea092704"
     }
+  },
+  "search_toll_documents": {
+    "current": "1.0.0",
+    "releases": {
+      "1.0.0": "04659bc5e207d4c9fa7e347198f50fc5910e5544e504ecc96465550601bd712d"
+    }
   }
 }

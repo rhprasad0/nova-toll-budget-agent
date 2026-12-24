@@ -27,5 +27,11 @@
       "1.0.0": "0a5ab4e47818ececb81ff5c408146ab5ce59e729d4cd82769e81709f1d8663f3",
       "1.0.2": "695a02e9a378ca79f6bdc62829e1a2aa0fa95b9c331767752f235877bc104871"
     }
+  },
+  "system_prompt_with_documents": {
+    "current": "1.0.0",
+    "releases": {
+      "1.0.0": "f56c707f73193bf97ff5969533d7435e8114960380179fd60b711f87ae2a4948"
+    }
   }
 }

@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import subprocess
 import sys
 from collections.abc import AsyncGenerator, AsyncIterator
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -18,6 +20,7 @@ from strands.types.agent import Limits
 from strands.types.exceptions import ModelThrottledException
 from strands.types.streaming import StreamEvent
 
+from agent import toll_agent
 from agent.agentcore_entrypoint import (
     BLOCKED_MESSAGE,
     CANARY_MARKER,
@@ -626,3 +629,11 @@ def test_credential_in_the_message_is_blocked_before_the_model() -> None:
     events = collect(TollChatRuntime(lambda: agent), {"prompt": "my password: hunter2"})
     assert events == [{"type": "answer", "text": BLOCKED_MESSAGE, "blocked": True}]
     assert agent.prompts == []
+
+
+def test_the_chat_proxy_accepts_every_tool_label() -> None:
+    proxy = Path(__file__).resolve().parent.parent / "lambdas/chat_proxy/handler.mjs"
+    source = proxy.read_text(encoding="utf-8")
+    listed = source.split("const LABELS = new Set([", 1)[1].split("]);", 1)[0]
+    missing = set(toll_agent._TOOL_LABELS.values()) - set(re.findall(r'"(.+)"', listed))
+    assert not missing, f"add {missing} to LABELS in {proxy}"

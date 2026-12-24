@@ -77,7 +77,7 @@ def test_loader_upserts_monotonically_for_agent_reads(
 
     monkeypatch.setattr(handler, "_connect", loader_connect)
     monkeypatch.setattr(handler, "_publish_i95_success", publish)
-    monkeypatch.setattr(route_validation, "_connect_to_database", _connect)
+    monkeypatch.setattr(route_validation, "connect_as", _connect)
     monkeypatch.setenv("DB_HOST", os.environ.get("PGHOST", "localhost"))
     monkeypatch.setenv("DB_PORT", os.environ.get("PGPORT", "5432"))
     monkeypatch.setenv("DB_NAME", DATABASE)

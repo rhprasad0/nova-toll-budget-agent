@@ -45,7 +45,7 @@ def connections(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
 
     monkeypatch.delenv("DB_USER", raising=False)
     monkeypatch.delenv("PRICING_DB_USER", raising=False)
-    monkeypatch.setattr(route_validation, "_connect_to_database", connect)
+    monkeypatch.setattr(route_validation, "connect_as", connect)
     return opened
 
 

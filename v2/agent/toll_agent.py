@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import sys
 import time
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
@@ -48,6 +49,8 @@ from strands.types.tools import ToolChoice, ToolSpec
 from agent_tools import validate_toll_route as route_validation
 from agent_tools.get_annual_toll_ballpark import get_annual_toll_ballpark
 from agent_tools.get_current_toll_price import get_current_toll_price
+from agent_tools.search_toll_documents import enabled as documents_enabled
+from agent_tools.search_toll_documents import search_toll_documents
 
 logger = logging.getLogger(__name__)
 _AWS_REGION = "us-east-1"
@@ -61,6 +64,10 @@ _PROVIDER_TIMEOUT = httpx2.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
 _PROMPT_POINTS_SQL = "SELECT oracle.get_toll_route_prompt_points() AS points"
 SYSTEM_PROMPT_VERSION = "2.3.18"
 SYSTEM_PROMPT_RENDERER_VERSION = "1.0.2"
+DOCUMENTS_PROMPT_VERSION = "1.0.0"
+_PROMPT_VARIANT = re.compile(
+    r"^<!-- (with|without) documents -->\n(.*?)^<!-- end -->\n", re.M | re.S
+)
 _EASTERN = ZoneInfo("America/New_York")
 _DUPLICATE_TOOL_STATE_KEY = "tollchat_v2_duplicate_tool_calls"
 _DUPLICATE_HOOK_ORDER = HookOrder.SDK_LAST + 1
@@ -72,6 +79,7 @@ _DUPLICATE_TOOL_MESSAGE = (
 _TOOL_LABELS = {
     "get_current_toll_price": "Checking current toll price",
     "get_annual_toll_ballpark": "Calculating annual toll-commute affordability",
+    "search_toll_documents": "Searching toll documents",
 }
 
 
@@ -730,7 +738,8 @@ _AGENT_TOOLS = (get_current_toll_price, get_annual_toll_ballpark)
 
 def _agent_tools() -> list[Any]:
     tools: list[Any] = []
-    for tool in _AGENT_TOOLS:
+    registered = (*_AGENT_TOOLS, search_toll_documents)
+    for tool in registered if documents_enabled() else _AGENT_TOOLS:
         cloned = copy(tool)
         cloned.tool_spec = deepcopy(tool.tool_spec)
         tools.append(cloned)
@@ -804,6 +813,10 @@ def build_system_prompt(
         / "agent-sops"
         / "nova-toll-pricing-assistant.sop.md"
     ).read_text(encoding="utf-8")
+    keep = "with" if documents_enabled() else "without"
+    template = _PROMPT_VARIANT.sub(
+        lambda block: block[2] if block[1] == keep else "", template
+    )
     return template.format(
         **_render_system_prompt_values(
             prompt_points,
@@ -822,7 +835,8 @@ def build_agent(
 ) -> Agent:
     system_prompt = build_system_prompt(prompt_points, current_date=current_date)
     trace_attributes = {
-        "tollchat.system_prompt_version": SYSTEM_PROMPT_VERSION,
+        "tollchat.system_prompt_version": SYSTEM_PROMPT_VERSION
+        + (f"+documents.{DOCUMENTS_PROMPT_VERSION}" if documents_enabled() else ""),
         "tollchat.system_prompt_renderer_version": SYSTEM_PROMPT_RENDERER_VERSION,
         "tollchat.system_prompt_sha256": sha256(system_prompt.encode()).hexdigest(),
     }
@@ -856,7 +870,9 @@ if __name__ == "__main__":
 __all__ = (
     "_DUPLICATE_TOOL_MESSAGE",
     "_PROMPT_POINTS_ADAPTER",
+    "_TOOL_LABELS",
     "_CachedResponsesModel",
+    "_agent_tools",
     "_build_model",
     "_render_system_prompt_values",
 )

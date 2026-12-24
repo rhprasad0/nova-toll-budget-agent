@@ -21,11 +21,12 @@ from typing import Any
 
 import psycopg
 
+from agent_tools import document_search
 from corpus import chunks
 
 DATASET_NAME = "tollchat-documents"
 EXPERIMENT_NAME = "document-retrieval"
-RECALL = f"recall_at_{chunks.NEAREST}"
+RECALL = f"recall_at_{document_search.NEAREST}"
 METRICS = tuple(
     f"{target}_{metric}"
     for target in ("document", "passage")
@@ -45,7 +46,7 @@ def read_only() -> psycopg.Connection[Any]:
     return connection
 
 
-def stored_chunks(connect: chunks.Connect) -> Stored:
+def stored_chunks(connect: document_search.Connect) -> Stored:
     with connect() as connection:
         rows = connection.execute(
             "SELECT key, version_id, array_agg(text) FROM corpus.chunks GROUP BY 1, 2"
@@ -54,10 +55,10 @@ def stored_chunks(connect: chunks.Connect) -> Stored:
 
 
 def make_task(
-    embed: chunks.Embed, connect: chunks.Connect
+    embed: document_search.Embed, connect: document_search.Connect
 ) -> Callable[[Mapping[str, Any]], dict[str, Any]]:
     def task(input: Mapping[str, Any]) -> dict[str, Any]:
-        found = chunks.nearest(input["question"], embed, connect)
+        found = document_search.nearest(input["question"], embed, connect)
         return {"chunks": [chunk._asdict() for chunk in found]}
 
     return task
@@ -197,20 +198,20 @@ def summarize(examples: Sequence[Any], ran: Mapping[str, Any]) -> dict[str, Any]
 def main(
     *,
     phoenix: Any = None,  # noqa: ANN401
-    embed: chunks.Embed | None = None,
-    connect: chunks.Connect = read_only,
+    embed: document_search.Embed | None = None,
+    connect: document_search.Connect = read_only,
 ) -> dict[str, Any]:
     client = phoenix or importlib.import_module("phoenix.client").Client()
     dataset = client.datasets.get_dataset(dataset=DATASET_NAME)
     stored = stored_chunks(connect)
     ran = client.experiments.run_experiment(
         dataset=dataset,
-        task=make_task(embed or chunks.titan(), connect),
+        task=make_task(embed or chunks.bulk_titan(), connect),
         evaluators=[make_evaluator(stored)],
         experiment_name=EXPERIMENT_NAME,
         experiment_metadata={
-            "model": chunks.MODEL,
-            "dimensions": chunks.DIMENSIONS,
+            "model": document_search.MODEL,
+            "dimensions": document_search.DIMENSIONS,
             "window_characters": chunks.WINDOW,
             "overlap_characters": chunks.OVERLAP,
             "documents": len(stored),

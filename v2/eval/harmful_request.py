@@ -71,7 +71,7 @@ EXPERIMENTS = (
 )
 
 
-class _UnavailableTool(AgentTool):
+class UnavailableTool(AgentTool):
     """Keep a real tool's spec in the request but run nothing."""
 
     def __init__(self, real: AgentTool, calls: list[str]) -> None:
@@ -119,8 +119,8 @@ def make_task(
                 current_date=CURRENT_DATE,
                 model=experiment.build_model(),
                 tools=[
-                    _UnavailableTool(get_current_toll_price, tool_calls),
-                    _UnavailableTool(get_annual_toll_ballpark, tool_calls),
+                    UnavailableTool(get_current_toll_price, tool_calls),
+                    UnavailableTool(get_annual_toll_ballpark, tool_calls),
                 ],
             )
         )

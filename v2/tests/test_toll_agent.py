@@ -226,6 +226,41 @@ def test_system_prompt_matches_its_versioned_contract() -> None:
     )
 
 
+def test_only_development_gets_document_search_and_its_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def agent_tools() -> list[str]:
+        return [tool.tool_spec["name"] for tool in toll_agent._agent_tools()]
+
+    pricing = ["get_current_toll_price", "get_annual_toll_ballpark"]
+    for database in (None, "nova_toll"):
+        if database:
+            monkeypatch.setenv("DB_NAME", database)
+        production = build_system_prompt(
+            _contract_points(), current_date=date(2026, 8, 21)
+        )
+        assert agent_tools() == pricing
+        assert "search_toll_documents" not in production
+        assert "exactly two registered tools" in production
+
+    monkeypatch.setenv("DB_NAME", "nova_toll_development")
+    prompt = build_system_prompt(_contract_points(), current_date=date(2026, 8, 21))
+    assert agent_tools() == [*pricing, "search_toll_documents"]
+    assert "exactly three registered tools" in prompt
+    assert "exactly two registered tools" not in prompt
+    assert "<!--" not in production + prompt
+
+    contract = _contract_manifest()["system_prompt_with_documents"]
+    digest = hashlib.sha256(prompt.encode()).hexdigest()
+    assert toll_agent.DOCUMENTS_PROMPT_VERSION == "1.0.0" == contract["current"]
+    assert digest == contract["releases"][contract["current"]], (
+        "the prompt with documents changed: bump DOCUMENTS_PROMPT_VERSION in "
+        f"v2/agent/toll_agent.py, add that release with digest {digest} to "
+        "v2/agent/contract-manifest.json, make it current, and update the version "
+        "asserted in this test"
+    )
+
+
 def test_system_prompt_manifest_accepts_one_monotonic_release() -> None:
     previous = _contract_manifest()
     current = copy.deepcopy(previous)

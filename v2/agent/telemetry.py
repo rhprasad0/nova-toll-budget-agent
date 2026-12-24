@@ -108,6 +108,7 @@ _STATIC_VALUES = {
     "get_current_toll_price",
     "get_annual_toll_ballpark",
     "validate_toll_route",
+    "search_toll_documents",
     "assistant",
     "user",
     "system",

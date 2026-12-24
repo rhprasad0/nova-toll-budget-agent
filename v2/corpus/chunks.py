@@ -16,29 +16,26 @@ import json
 import os
 import sys
 from bisect import bisect_right
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import boto3
 import psycopg
 from botocore.config import Config
-from psycopg.rows import class_row
 from pyiceberg.catalog import Catalog
 from pypdf import PdfReader
 
+from agent_tools.document_search import Connect, Embed, Found, nearest, titan
 from corpus.refresh import visible_text
 from corpus.silver import GOLD, REGION, lakehouse
 from corpus.writer import S3
 
-MODEL = "amazon.titan-embed-text-v2:0"
-DIMENSIONS = 1024
 CHARACTERS_PER_TOKEN = 4
 WINDOW = 500 * CHARACTERS_PER_TOKEN
 OVERLAP = 50 * CHARACTERS_PER_TOKEN
 WORKERS = 8
-NEAREST = 5
 TABLE = """
 CREATE TABLE IF NOT EXISTS corpus.chunks (
   key text NOT NULL,
@@ -50,35 +47,17 @@ CREATE TABLE IF NOT EXISTS corpus.chunks (
   title text,
   publisher text,
   source_url text NOT NULL,
+  effective_from text,
   PRIMARY KEY (key, chunk)
-)
+);
+GRANT SELECT ON corpus.chunks TO corpus_chunks_reader;
 """
 COPY = """
 COPY corpus.chunks
-  (key, version_id, chunk, page, text, embedding, title, publisher, source_url)
+  (key, version_id, chunk, page, text, embedding, title, publisher, source_url,
+   effective_from)
 FROM STDIN
 """
-SEARCH = """
-SELECT title, page, source_url, text, key, version_id,
-  1 - (embedding <=> %(question)s::vector) AS similarity
-FROM corpus.chunks
-ORDER BY embedding <=> %(question)s::vector, key, chunk
-LIMIT %(limit)s
-"""
-
-
-class Found(NamedTuple):
-    title: str
-    page: int | None
-    source_url: str
-    text: str
-    key: str
-    version_id: str
-    similarity: float
-
-
-type Connect = Callable[[], psycopg.Connection[Any]]
-type Embed = Callable[[str], list[float]]
 
 
 def pages(key: str, body: bytes) -> list[str]:
@@ -145,6 +124,7 @@ def read(
                 "title": document["title"],
                 "publisher": document["publisher"],
                 "source_url": stored["Metadata"]["source-url"],
+                "effective_from": document["effective_from"],
             }
             for number, (page, text) in enumerate(found)
         ]
@@ -174,6 +154,7 @@ def load(s3: S3, bucket: str, catalog: Catalog, embed: Embed, connect: Connect) 
                         row["title"],
                         row["publisher"],
                         row["source_url"],
+                        row["effective_from"],
                     )
                 )
     lines = [
@@ -185,15 +166,6 @@ def load(s3: S3, bucket: str, catalog: Catalog, embed: Embed, connect: Connect) 
     return "\n".join(lines) + "\n"
 
 
-def nearest(
-    question: str, embed: Embed, connect: Connect, limit: int = NEAREST
-) -> list[Found]:
-    with connect() as connection, connection.cursor(row_factory=class_row(Found)) as c:
-        return c.execute(
-            SEARCH, {"question": json.dumps(embed(question)), "limit": limit}
-        ).fetchall()
-
-
 def answer(found: list[Found]) -> str:
     return "".join(
         f"{number}. {chunk.title}{f', page {chunk.page}' if chunk.page else ''} "
@@ -202,26 +174,13 @@ def answer(found: list[Found]) -> str:
     )
 
 
-def titan() -> Embed:
-    client = boto3.client(  # pyright: ignore[reportUnknownMemberType]
-        "bedrock-runtime",
-        region_name=REGION,
-        config=Config(
+def bulk_titan() -> Embed:
+    return titan(
+        Config(
             max_pool_connections=WORKERS,
             retries={"mode": "adaptive", "max_attempts": 10},
-        ),
-    )
-
-    def embed(text: str) -> list[float]:
-        response = client.invoke_model(
-            modelId=MODEL,
-            body=json.dumps(
-                {"inputText": text, "dimensions": DIMENSIONS, "normalize": True}
-            ),
         )
-        return json.loads(response["body"].read())["embedding"]
-
-    return embed
+    )
 
 
 def rds() -> psycopg.Connection[Any]:
@@ -244,10 +203,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
     if args.question:
-        report = answer(nearest(args.question, titan(), rds))
+        report = answer(nearest(args.question, bulk_titan(), rds))
     else:
         s3 = boto3.client("s3", region_name=REGION)  # pyright: ignore[reportUnknownMemberType]
-        report = load(s3, args.bucket, lakehouse(args.table_bucket_arn), titan(), rds)
+        report = load(
+            s3, args.bucket, lakehouse(args.table_bucket_arn), bulk_titan(), rds
+        )
     if args.summary:
         with args.summary.open("a") as handle:
             handle.write(report)
