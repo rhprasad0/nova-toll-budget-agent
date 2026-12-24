@@ -57,39 +57,49 @@ def server() -> Iterator[dict[str, Any]]:
         run("stop", container)
 
 
-@pytest.fixture(scope="module")
-def database(server: dict[str, Any]) -> dict[str, Any]:
-    admin: dict[str, Any] = {**server, "user": "postgres", "dbname": "template1"}
-    for attempt in range(60):
+def when_ready(admin: dict[str, Any]) -> psycopg.Connection[Any]:
+    deadline = time.monotonic() + 30
+    while True:
         try:
-            with psycopg.connect(**admin) as connection:
-                connection.execute("CREATE EXTENSION vector")
-                connection.execute("CREATE ROLE rds_iam")
-                connection.execute(
-                    "CREATE ROLE nova_toll_admin LOGIN CREATEDB CREATEROLE"
-                )
-                connection.execute(
-                    "GRANT rds_iam TO nova_toll_admin"
-                    " WITH ADMIN TRUE, INHERIT FALSE, SET FALSE"
-                )
-            break
+            return psycopg.connect(**admin, dbname="postgres", autocommit=True)
         except psycopg.OperationalError:
-            if attempt == 59:
+            if time.monotonic() > deadline:
                 raise
             time.sleep(0.5)
-    for _ in range(2):
-        subprocess.run(
-            ["psql", "-X", "--file", str(REPO_ROOT / "v2/corpus/chunks_setup.sql")],
-            check=True,
-            env={
-                **os.environ,
-                "PGHOST": server["host"],
-                "PGPORT": str(server["port"]),
-                "PGUSER": "nova_toll_admin",
-                "PGDATABASE": "postgres",
-            },
+
+
+@pytest.fixture(scope="module")
+def database(server: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    admin: dict[str, Any] = {**server, "user": "postgres"}
+    with when_ready(admin) as owner:
+        owner.execute("SELECT pg_advisory_lock(965)")
+        owner.execute("DROP DATABASE IF EXISTS tollchat_documents WITH (FORCE)")
+        for role in ("corpus_chunks_writer", "nova_toll_admin", "rds_iam"):
+            owner.execute(f"DROP ROLE IF EXISTS {role}")
+        owner.execute("CREATE ROLE rds_iam")
+        owner.execute("CREATE ROLE nova_toll_admin LOGIN CREATEDB CREATEROLE")
+        owner.execute(
+            "GRANT rds_iam TO nova_toll_admin WITH ADMIN TRUE, INHERIT FALSE, SET FALSE"
         )
-    return {**server, "user": "corpus_chunks_writer", "dbname": "tollchat_documents"}
+        with psycopg.connect(**admin, dbname="template1") as template:
+            template.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        for _ in range(2):
+            subprocess.run(
+                ["psql", "-X", "--file", str(REPO_ROOT / "v2/corpus/chunks_setup.sql")],
+                check=True,
+                env={
+                    **os.environ,
+                    "PGHOST": server["host"],
+                    "PGPORT": str(server["port"]),
+                    "PGUSER": "nova_toll_admin",
+                    "PGDATABASE": "postgres",
+                },
+            )
+        yield {
+            **server,
+            "user": "corpus_chunks_writer",
+            "dbname": "tollchat_documents",
+        }
 
 
 def pdf(*pages: str) -> bytes:
@@ -206,8 +216,8 @@ def test_each_run_replaces_the_chunks_and_a_failed_run_keeps_them(
         f"https://example.gov/{FAQ}",
     )
     found = chunks.nearest("Do motorcycles travel free?", embed, connect, 2)
-    assert found[0][0] == f"Title of {FAQ}"
-    assert found[0][4] > found[1][4]
+    assert (found[0].title, found[0].key) == (f"Title of {FAQ}", FAQ)
+    assert found[0].similarity > found[1].similarity
     assert "Motorcycles travel toll & fee free" in chunks.answer(found)
 
     lake.gold({FEES: pdf("Changed fee")})

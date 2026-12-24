@@ -19,11 +19,12 @@ from bisect import bisect_right
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import boto3
 import psycopg
 from botocore.config import Config
+from psycopg.rows import class_row
 from pyiceberg.catalog import Catalog
 from pypdf import PdfReader
 
@@ -58,11 +59,23 @@ COPY corpus.chunks
 FROM STDIN
 """
 SEARCH = """
-SELECT title, page, source_url, text, 1 - (embedding <=> %(question)s::vector)
+SELECT title, page, source_url, text, key, version_id,
+  1 - (embedding <=> %(question)s::vector) AS similarity
 FROM corpus.chunks
 ORDER BY embedding <=> %(question)s::vector, key, chunk
 LIMIT %(limit)s
 """
+
+
+class Found(NamedTuple):
+    title: str
+    page: int | None
+    source_url: str
+    text: str
+    key: str
+    version_id: str
+    similarity: float
+
 
 type Connect = Callable[[], psycopg.Connection[Any]]
 type Embed = Callable[[str], list[float]]
@@ -174,18 +187,18 @@ def load(s3: S3, bucket: str, catalog: Catalog, embed: Embed, connect: Connect) 
 
 def nearest(
     question: str, embed: Embed, connect: Connect, limit: int = NEAREST
-) -> list[tuple[str, int | None, str, str, float]]:
-    with connect() as connection:
-        return connection.execute(
+) -> list[Found]:
+    with connect() as connection, connection.cursor(row_factory=class_row(Found)) as c:
+        return c.execute(
             SEARCH, {"question": json.dumps(embed(question)), "limit": limit}
         ).fetchall()
 
 
-def answer(found: list[tuple[str, int | None, str, str, float]]) -> str:
+def answer(found: list[Found]) -> str:
     return "".join(
-        f"{number}. {title}{f', page {page}' if page else ''} "
-        f"({similarity:.3f}) {url}\n\n   {text}\n\n"
-        for number, (title, page, url, text, similarity) in enumerate(found, 1)
+        f"{number}. {chunk.title}{f', page {chunk.page}' if chunk.page else ''} "
+        f"({chunk.similarity:.3f}) {chunk.source_url}\n\n   {chunk.text}\n\n"
+        for number, chunk in enumerate(found, 1)
     )
 
 
