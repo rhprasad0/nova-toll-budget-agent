@@ -20,14 +20,14 @@
     "infra/backend.development.hcl": "a3ae667db1382bdffc851cffcc29f3d127df34d3ce31179e75758b2eda5526cf",
     "infra/blue-green.tf": "b764e82a7ca6d22ed3149eb64b59723066596993dc759fd89f09eb6e0ee5d4f7",
     "infra/budget.tf": "01980ebb992a5256e5cdb3ae4b3da19a197e5011b83551d94b638d0dfc1d3ec7",
-    "infra/corpus.tf": "16908881e6a183cee8e0dc0c927009261e012915c68aee8eeddac6ca5e0f1830",
+    "infra/corpus.tf": "79c6755de7fac05aa2a915a13d5abf2963180239aa67f3480c179eb667a9180e",
     "infra/costs-delivery.tf": "a282207d78257f3371f080e34afd74b22a733ed5279c7ca38962803fed7c780c",
     "infra/data.tf": "e8e443e33a9d908f405eec54fa6bee2075fa8c228e293d734d1b0a5fc0428bc1",
-    "infra/delivery_plan_validator.py": "fdc1bdfe3cc00670719a5f4df04138e50d786443a2f25614e2643ffe3fe4e3d0",
-    "infra/development-tracing.tf": "489b1cb626e528a6fb0dc68d8d2dbf8e3beb24d40a7b3d7fa92631f00e920c97",
+    "infra/delivery_plan_validator.py": "e28a1f81941b473929106bfc0b678d8019d0107a9d8a3dc408a4211ca98f9817",
+    "infra/development-tracing.tf": "cc7fc94b2c18c2162fb7da5f5a6848a167f94988117beb80848b1dafbc5ed4cd",
     "infra/factory-dashboard.tf": "e5d7b97fb7f5c1755a38d9043aefbeef42968374df6b75d958e323de9b5528e0",
     "infra/factory.tf": "e2265f1d3c5578e12b97130e3ee6122f20cfbec5ab500f8d73b7b4edf6dee373",
-    "infra/iam.tf": "296aafe147ecd8214b7d65207553347cc5bfcccf71d7b5afffc460cd4e7b88fa",
+    "infra/iam.tf": "d6aafbce826e4e077b19970800e55af78591b10c88400ac9ecfafa3fc3298841",
     "infra/kms.tf": "75cc656020e2231fc88d3ccbcc4ceec135223e22d29a4f0cecfdd630984ad57a",
     "infra/lambda-stub/handler.py": "d86cf7746868e087960da8c551496bcf21aa71d79baf4d910e60fb3f43a05868",
     "infra/lambda.tf": "81f821f03cad4bccc0cd48e085147ea21a1375ead3b3084bb7067408c0df5566",
@@ -43,7 +43,7 @@
     "infra/s3.tf": "cff43cd70678adb644aa5f274fbbbfc82a8f15c71dca6845e761a4a327effb35",
     "infra/ssm.tf": "84d24c7793f7ac21208a7a67b4796cd4a107dd22ff4d01d6ae05c3390e88c68e",
     "infra/tailscale.tf": "5eeec806383e6e7524aa839d65cc10e30ac7323971a654ca19ee0f3da9e5e287",
-    "infra/telemetry.tf": "38dc4053aa4380d42dd294b2a71a99b9b90b8df67c327ab8beb008ca11305117",
+    "infra/telemetry.tf": "752d8655095c4f039f1ff0cc07f1b33660dee7987f516dba23fbe60d21d6d0ec",
     "infra/triggers.tf": "fd08ed6e5d60595fbf449da0c36f970fcfabbde65d3632f590e0ba78598cfe8e",
     "infra/variables.tf": "a57ca95b53893ed9c441cee4ca0225a214716a7513393d2502be24c84b59839d",
     "infra/versions.tf": "f36522386a6e5e733d6d0ed5b61cccb33ba5e08737233da00698682beae671a5",
@@ -161,7 +161,7 @@
     "v2/infra/development.tfvars": "f3f734cb3f489d5cb5e30fc5f22d6826d47d1981efe7d0cf993ed61fca1662a3",
     "v2/infra/environment.tf": "21a39a1eb18b7e05d7c9445ef726c7d0ad5cfb93b86f5e196bcfd3c419f46b7e",
     "v2/infra/lambda-stub/handler.py": "b012092f485d3ed57d93e39b65c57af4a34c4b03b8586c00dd1c39c088484327",
-    "v2/infra/main.tf": "72849a2a2149328d848273dabff4cb0852a7e5fe043f310c148281cec7f9f40f",
+    "v2/infra/main.tf": "a860d03440f016199bf2481c91510974b35e78ec0acfa0ea57f5e7005f5b47c3",
     "v2/infra/markets.tf": "07a4788bcaff1a597ba4041426eb11a071df3ef37f9fba3f5aaada7c8fd99580",
     "v2/infra/providers.tf": "b5fc8bb0f92ed4990625aebbe95811d683f36d48a9f18ad3520238d79b95e4aa",
     "v2/infra/release-bootstrap.tf": "65fbaa8f39b2a6d365ff41e58ac8505e8d463a0b41b81021d9c79822e9c17f55",
@@ -283,14 +283,6 @@
       "operation_class": "agentcore-endpoint",
       "changed_fields": [
         "agent_runtime_version"
-      ]
-    },
-    {
-      "address": "aws_iam_role_policy.tollchat_runtime",
-      "action": "update",
-      "operation_class": "agentcore-trace-runtime-policy",
-      "changed_fields": [
-        "policy"
       ]
     },
     {
@@ -868,12 +860,6 @@
       "address": "aws_bedrockagentcore_agent_runtime_endpoint.tollchat",
       "action": "bedrock-agentcore:UpdateAgentRuntimeEndpoint",
       "resource": "arn:aws:bedrock-agentcore:us-east-1:903859731897:runtime/nova_toll_v2_development-Y69XBf88Bl/runtime-endpoint/preview",
-      "conditions": {}
-    },
-    {
-      "address": "aws_iam_role_policy.tollchat_runtime",
-      "action": "iam:PutRolePolicy",
-      "resource": "arn:aws:iam::903859731897:role/nova-toll-v2-agentcore-runtime-dev",
       "conditions": {}
     },
     {

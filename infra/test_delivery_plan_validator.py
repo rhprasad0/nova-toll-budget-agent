@@ -1794,57 +1794,6 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
                     "manifest_mutation_mismatch", plan=undeclared, manifest=manifest
                 )
 
-    def test_agentcore_trace_runtime_policy_only_adds_required_permission(self) -> None:
-        address = "aws_iam_role_policy.tollchat_runtime"
-        identity = {
-            "id": "nova-toll-v2-agentcore-runtime-dev:nova-toll-v2-agentcore-runtime-dev",
-            "name": "nova-toll-v2-agentcore-runtime-dev",
-            "role": "nova-toll-v2-agentcore-runtime-dev",
-        }
-        baseline = {
-            "Version": "2012-10-17",
-            "Statement": [
-                {
-                    "Sid": "ReadArtifact",
-                    "Effect": "Allow",
-                    "Action": "s3:GetObjectVersion",
-                    "Resource": "arn:aws:s3:::nova-toll-agentcore-903859731897/runtime/v2/agentcore-dev.zip",
-                }
-            ],
-        }
-        trace_statement = {
-            "Sid": "EnableUnifiedRuntimeTraceDelivery",
-            "Effect": "Allow",
-            "Action": "logs:PutResourcePolicy",
-            "Resource": "arn:aws:logs:us-east-1:903859731897:log-group:/aws/bedrock-agentcore/runtimes/nova_toll_v2_development-Y69XBf88Bl-*",
-            "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-1"}},
-        }
-        before: dict[str, JSON] = {**identity, "policy": json.dumps(baseline)}
-        after: dict[str, JSON] = {
-            **identity,
-            "policy": json.dumps(
-                {**baseline, "Statement": [*baseline["Statement"], trace_statement]}
-            ),
-        }
-        plan = _plan([_resource_change(address, "update", before, after)])
-        manifest = _mutation_manifest([(address, "update", ("policy",))])
-        self.assertEqual(validate_plan(plan, manifest)["status"], "accepted")
-        tampered = copy.deepcopy(plan)
-        tampered_statement = json.loads(
-            cast(str, tampered["resource_changes"][0]["change"]["after"]["policy"])
-        )
-        tampered_statement["Statement"][-1]["Action"] = "logs:*"
-        tampered["resource_changes"][0]["change"]["after"]["policy"] = json.dumps(
-            tampered_statement
-        )
-        self.assertEqual(
-            validate_plan(tampered, manifest)["reason_code"],
-            "unsupported_field_delta",
-        )
-        malformed = copy.deepcopy(plan)
-        malformed["resource_changes"][0]["change"]["after"]["policy"] = "{not json"
-        self.assertEqual(validate_plan(malformed, manifest)["status"], "rejected")
-
     def test_agentcore_trace_initial_and_recovery_fixtures_are_finite(self) -> None:
         subscriptions: dict[str, JSON] = {
             'aws_cloudwatch_log_subscription_filter.agentcore_traces["DEFAULT"]': {
@@ -2665,10 +2614,6 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
         committed_updates = tuple(expected_mutations)
         expected_mutations.update(
             {
-                "aws_iam_role_policy.tollchat_runtime": (
-                    "agentcore-trace-runtime-policy",
-                    ("policy",),
-                ),
                 "aws_s3_object.index": (
                     "site-object-upload",
                     ("content", "source", "source_hash"),

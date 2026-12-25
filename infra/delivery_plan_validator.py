@@ -141,8 +141,6 @@ TRACE_LOGS_ROLE = f"arn:aws:iam::{ACCOUNT}:role/nova-toll-v2-agentcore-traces-lo
 TRACE_FIREHOSE_ROLE = (
     f"arn:aws:iam::{ACCOUNT}:role/nova-toll-v2-agentcore-traces-firehose-dev"
 )
-TRACE_RUNTIME_ROLE_NAME = "nova-toll-v2-agentcore-runtime-dev"
-TRACE_RUNTIME_ROLE = f"arn:aws:iam::{ACCOUNT}:role/{TRACE_RUNTIME_ROLE_NAME}"
 TRACE_MEASUREMENT_BUCKET = (
     "arn:aws:s3:::aws-waf-logs-tollchat-agent-reports-903859731897-dev"
 )
@@ -507,21 +505,6 @@ def _build_contract() -> dict[str, Mutation]:
                 f"arn:aws:cloudwatch:{REGION}:{ACCOUNT}:alarm:{name}",
             ),
         )
-    result["aws_iam_role_policy.tollchat_runtime"] = _mutation(
-        ("policy",),
-        ("update",),
-        "agentcore-trace-runtime-policy",
-        _permission("iam:PutRolePolicy", TRACE_RUNTIME_ROLE),
-        create_identity=(
-            ("name", TRACE_RUNTIME_ROLE_NAME),
-            ("role", TRACE_RUNTIME_ROLE_NAME),
-        ),
-        provider_change_identity=(
-            ("account_id", ACCOUNT),
-            ("name", TRACE_RUNTIME_ROLE_NAME),
-            ("role", TRACE_RUNTIME_ROLE_NAME),
-        ),
-    )
     result["aws_dynamodb_table.tollchat_sessions"] = _mutation(
         ("ttl.enabled",),
         ("update",),
@@ -1238,152 +1221,6 @@ def _validate_s3_identity(
             action=action,
             operation_class=spec.operation_class,
         )
-
-
-def _inline_policy(
-    value: JSON, address: str, action: str, operation_class: str
-) -> dict[str, dict[str, Any]]:
-    try:
-        policy: JSON = json.loads(cast(str, value))
-    except (TypeError, json.JSONDecodeError):
-        _reject(
-            "unsupported_field_delta",
-            address=address,
-            action=action,
-            operation_class=operation_class,
-        )
-    if (
-        not isinstance(policy, dict)
-        or set(policy) != {"Version", "Statement"}
-        or policy["Version"] != "2012-10-17"
-        or not isinstance(policy["Statement"], list)
-    ):
-        _reject(
-            "unsupported_field_delta",
-            address=address,
-            action=action,
-            operation_class=operation_class,
-        )
-    statements = policy["Statement"]
-    if any(
-        not isinstance(statement, dict) or not isinstance(statement.get("Sid"), str)
-        for statement in statements
-    ):
-        _reject(
-            "unsupported_field_delta",
-            address=address,
-            action=action,
-            operation_class=operation_class,
-        )
-    by_sid = {
-        cast(str, statement["Sid"]): copy.deepcopy(statement)
-        for statement in cast(list[dict[str, JSON]], statements)
-    }
-    if len(by_sid) != len(statements):
-        _reject(
-            "unsupported_field_delta",
-            address=address,
-            action=action,
-            operation_class=operation_class,
-        )
-    for statement in by_sid.values():
-        for field in ("Action", "Resource"):
-            value = statement.get(field)
-            if isinstance(value, str):
-                value = [value]
-            if not isinstance(value, list) or any(
-                not isinstance(item, str) for item in value
-            ):
-                _reject(
-                    "unsupported_field_delta",
-                    address=address,
-                    action=action,
-                    operation_class=operation_class,
-                )
-            statement[field] = list[JSON](sorted(cast(list[str], value)))
-        condition = statement.get("Condition")
-        if isinstance(condition, dict):
-            for values in condition.values():
-                if not isinstance(values, dict):
-                    _reject(
-                        "unsupported_field_delta",
-                        address=address,
-                        action=action,
-                        operation_class=operation_class,
-                    )
-                for variable, items in values.items():
-                    if isinstance(items, str):
-                        items = [items]
-                    if not isinstance(items, list) or any(
-                        not isinstance(item, str) for item in items
-                    ):
-                        _reject(
-                            "unsupported_field_delta",
-                            address=address,
-                            action=action,
-                            operation_class=operation_class,
-                        )
-                    values[variable] = list[JSON](sorted(cast(list[str], items)))
-    return by_sid
-
-
-def _policy_statement(
-    sid: str,
-    action_name: str,
-    resources: tuple[str, ...],
-    *,
-    condition: tuple[str, tuple[str, ...]] | None = None,
-) -> dict[str, Any]:
-    statement: dict[str, Any] = {
-        "Sid": sid,
-        "Effect": "Allow",
-        "Action": [action_name],
-        "Resource": sorted(resources),
-    }
-    if condition is not None:
-        variable, values = condition
-        statement["Condition"] = {"StringEquals": {variable: sorted(values)}}
-    return statement
-
-
-def _validate_trace_runtime_policy(
-    before: JSON, after: JSON, address: str, action: str, operation_class: str
-) -> None:
-    if not isinstance(before, dict) or not isinstance(after, dict):
-        _trace_reject(address, action, operation_class)
-    old, new = (
-        _inline_policy(value.get("policy"), address, action, operation_class)
-        for value in (before, after)
-    )
-    statement = _policy_statement(
-        "EnableUnifiedRuntimeTraceDelivery",
-        "logs:PutResourcePolicy",
-        (
-            f"arn:aws:logs:{REGION}:{ACCOUNT}:log-group:/aws/bedrock-agentcore/runtimes/nova_toll_v2_development-Y69XBf88Bl-*",
-        ),
-        condition=("aws:RequestedRegion", (REGION,)),
-    )
-    added = new.pop(statement["Sid"], None)
-    removed = old.pop(statement["Sid"], None)
-    old_apply, new_apply = old.get("ApplyGuardrail"), new.get("ApplyGuardrail")
-    telemetry_added = False
-    if isinstance(old_apply, dict) and isinstance(new_apply, dict):
-        old_resources = old_apply.get("Resource", [])
-        new_resources = new_apply.get("Resource", [])
-        extra = set(new_resources) - set(old_resources)
-        if len(extra) == 1 and re.fullmatch(
-            r"arn:aws:bedrock:us-east-1:903859731897:guardrail/[a-z0-9]+",
-            next(iter(extra)),
-        ):
-            new_apply["Resource"] = [
-                item for item in new_resources if item not in extra
-            ]
-            telemetry_added = True
-    if old != new or not (
-        (added, removed) in ((statement, None), (None, statement))
-        or (telemetry_added and added == removed == statement)
-    ):
-        _trace_reject(address, action, operation_class)
 
 
 def _validate_agentcore_trace_value(
@@ -2421,10 +2258,6 @@ def _parse_plan(
                 )
         if spec.operation_class.startswith("telemetry-"):
             _validate_telemetry_value(after, address, action, spec.operation_class)
-        if spec.operation_class == "agentcore-trace-runtime-policy":
-            _validate_trace_runtime_policy(
-                before, after, address, action, spec.operation_class
-            )
         if spec.operation_class.startswith("agentcore-trace-") or (
             address == "aws_bedrockagentcore_agent_runtime.tollchat"
             and "environment_variables" in changed

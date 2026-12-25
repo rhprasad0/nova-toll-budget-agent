@@ -82,8 +82,9 @@ masking if the check fails.
 6. Verify the account-level Transaction Search prerequisites in both accounts:
    X-Ray's trace segment destination must be `CloudWatchLogs` with status
    `ACTIVE`, and the runtime role must allow `xray:PutTraceSegments` in
-   `us-east-1`. Production uses `infra/telemetry.tf`; development uses
-   `infra/development-tracing.tf`. Enabling the destination creates AWS's
+   `us-east-1` (`runtime_trace_export` in `v2/infra/main.tf`). The
+   destination is in `infra/telemetry.tf` for production and
+   `infra/development-tracing.tf` for development. Enabling it creates AWS's
    reserved log groups. For a new account, install the reviewed CloudWatch
    resource policy and enable the destination, then import that policy, the
    regional destination, and both reserved log groups into foundation state.

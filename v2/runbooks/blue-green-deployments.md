@@ -311,6 +311,39 @@ On V2 every runtime update builds a snapshot and takes minutes. To roll back, se
 agent creates at import is shared by every restored session, so keep per-session
 values in the request path.
 
+## Runtime role policies
+
+`v2/infra` owns the runtime role ([agentcore.tf](../infra/agentcore.tf)) and every
+policy on it (there and in [main.tf](../infra/main.tf)).
+A release cannot change them, so an administrator applies a policy change with a
+saved plan targeted at that policy. Then sync state, because the role still records
+the old policy text and release gates reject that as `incomplete_or_drift`: save a
+`-refresh-only` plan targeting `aws_iam_role.tollchat_runtime`, require exactly one
+drift entry (that role, `inline_policy` only) and no resource changes, and apply that
+exact file.
+
+Three of these policies moved here from root `infra/` (#1041). Do this once per
+environment, in this order:
+
+1. Development: start from the reviewed PR head **before merge**, with no delivery
+   running. Production: start after merge, when no production recovery is pending,
+   and start the next protected production release right away. Between this apply and
+   that merge or release, plans from older source propose deleting the policies and
+   release gates reject them, recovery included. Never apply such a plan.
+2. In `v2/infra`, save a plan targeting `aws_iam_role_policy.runtime_trace_export`
+   and `aws_iam_role_policy.runtime_documents` with the currently deployed release
+   inputs. Require only imports with no field changes: two in development, one in
+   production. Apply that exact file.
+3. In `infra`, save a plan targeting the addresses in its `removed` blocks for these
+   policies. Require only `forget` actions: two in development, one in production.
+   Apply that exact file.
+   The next full `infra` apply also drops an unused delivery-role permission
+   (`ManageAgentCoreTraceRuntimePolicy`); it can wait.
+4. Development: re-run the PR's `trusted-development-plan` check and merge only when
+   it is green. Other open PRs need `main` merged into them before theirs passes. If
+   the PR is abandoned, first remove the imported addresses from the `v2/infra`
+   state with `terraform state rm`, then import them back into `infra`.
+
 ## Manual application recovery
 
 Automatic recovery ends with the observation window. For cancellation or runner

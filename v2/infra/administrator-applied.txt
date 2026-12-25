@@ -1,6 +1,8 @@
 # v2/infra addresses an administrator applies by hand, one per line.
 # v2/scripts/infrastructure_plan.py lets a change to these through.
 aws_iam_role.tollchat_runtime
+aws_iam_role_policy.runtime_documents["search-toll-documents"]
+aws_iam_role_policy.runtime_trace_export
 aws_bedrockagentcore_agent_runtime.tollchat["blue"]
 aws_bedrockagentcore_agent_runtime.tollchat["green"]
 aws_cloudwatch_event_rule.markets[0]
