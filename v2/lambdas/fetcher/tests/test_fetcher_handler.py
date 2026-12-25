@@ -1,3 +1,4 @@
+import gzip
 import io
 import logging
 import traceback
@@ -112,8 +113,11 @@ def test_a_failed_poll_logs_why_without_the_token(
     stub_aws["s3"].put_object.assert_not_called()
 
 
-def test_fetch_feed_enforces_5mb_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    oversized = io.BytesIO(b"x" * (handler.MAX_RESPONSE_BYTES + 1))
+@pytest.mark.parametrize("feed", handler.FEEDS)
+def test_fetch_feed_enforces_the_feeds_byte_cap(
+    monkeypatch: pytest.MonkeyPatch, feed: str
+) -> None:
+    oversized = io.BytesIO(b"x" * (handler.FEEDS[feed]["max_bytes"] + 1))
 
     def _callback_2(url: str, timeout: object = None) -> object:
         return oversized
@@ -121,7 +125,7 @@ def test_fetch_feed_enforces_5mb_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(handler.urllib.request, "urlopen", _callback_2)
 
     with pytest.raises(RuntimeError, match="byte cap"):
-        handler._fetch_feed("i95", "https://example.com/feed", TOKEN_I95)
+        handler._fetch_feed(feed, "https://example.com/feed", TOKEN_I95)
 
 
 def test_one_feed_failing_does_not_block_the_other(
@@ -541,3 +545,60 @@ def test_backfill_needs_a_start_with_a_timezone(
     with pytest.raises(RuntimeError, match="backfill"):
         handler.handler({"backfill": window}, Context())
     stub_aws["ssm"].get_parameter.assert_not_called()
+
+
+TOKEN_TRAVEL_TIMES = "super-secret-travel-times-token"
+TRAVEL_TIMES_URL = (
+    "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/travelTime/"
+    "travelTimeTMDD/current/travelTime_tmdd.xml"
+)
+
+
+@pytest.fixture
+def road_fetcher(monkeypatch: pytest.MonkeyPatch) -> Bucket:
+    """The road feed function: it holds the travel times token and no toll token."""
+    monkeypatch.delenv("I95_TOKEN_PARAM")
+    monkeypatch.delenv("I66_TOKEN_PARAM")
+    monkeypatch.setenv("TRAVEL_TIMES_TOKEN_PARAM", "/nova-toll/travel-times")
+    bucket = Bucket(set())
+    ssm = MagicMock()
+    ssm.get_parameter.return_value = {"Parameter": {"Value": TOKEN_TRAVEL_TIMES}}
+    handler._clients.update(ssm=ssm, s3=bucket, cloudwatch=MagicMock())
+    return bucket
+
+
+@pytest.mark.parametrize("event", [{}, {"feeds": ["travel-times"]}])
+def test_a_travel_times_poll_is_stored_compressed_and_unchanged(
+    monkeypatch: pytest.MonkeyPatch, road_fetcher: Bucket, event: dict[str, object]
+) -> None:
+    body = b"<segmentList>" + b"<segment/>" * 600_000 + b"</segmentList>"
+    requests: list[str] = []
+
+    def vdot(url: str, timeout: float | None = None) -> io.BytesIO:
+        requests.append(url)
+        return io.BytesIO(body)
+
+    monkeypatch.setattr(handler.urllib.request, "urlopen", vdot)
+
+    (key,) = handler.handler(event, None)["keys"]
+
+    assert requests == [f"{TRAVEL_TIMES_URL}?token={TOKEN_TRAVEL_TIMES}"]
+    assert key.startswith("raw/feed=travel-times/date=")
+    assert key.endswith("Z.xml.gz")
+    assert list(road_fetcher.objects) == [key]
+    assert len(road_fetcher.objects[key]) < len(body)
+    assert gzip.decompress(road_fetcher.objects[key]) == body
+
+
+def test_a_feed_without_an_archive_cannot_be_backfilled(road_fetcher: Bucket) -> None:
+    with pytest.raises(RuntimeError, match=r"no archive for feed\(s\): travel-times"):
+        handler.handler({"backfill": WINDOW}, Context())
+    assert road_fetcher.objects == {}
+
+
+def test_each_function_polls_only_the_feeds_it_holds_a_token_for(
+    road_fetcher: Bucket,
+) -> None:
+    with pytest.raises(RuntimeError, match=r"unknown feed\(s\) requested: i95"):
+        handler.handler({"feeds": ["travel-times", "i95"]}, None)
+    assert road_fetcher.objects == {}

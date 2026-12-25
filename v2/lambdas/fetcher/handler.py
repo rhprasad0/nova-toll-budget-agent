@@ -1,16 +1,18 @@
-"""toll-fetcher Lambda.
+"""toll-fetcher and road-feed-fetcher Lambdas.
 
-Polls the two VDOT SmarterRoads feeds and lands raw payloads in S3.
+Poll VDOT SmarterRoads feeds and land raw payloads in S3. Each function polls
+only the feeds whose token parameter its environment names.
 
 - One attempt per feed per tick, no retries — WAF etiquette.
 - Each feed is fetched, uploaded, and metriced independently: one feed
   failing must never stop the other's PUT.
 - The token rides in the URL query string, so a failure is reported by its
   HTTP status or exception type, never by the exception's own text.
-- A "backfill" event fetches the polls missing from S3 from VDOT's archive.
+- A "backfill" event fetches the toll polls missing from S3 from VDOT's archive.
 """
 
 import csv
+import gzip
 import io
 import logging
 import os
@@ -27,7 +29,6 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 TIMEOUT_SECONDS = 30
-MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 ARCHIVE_DELAY = timedelta(minutes=15)
 BACKFILL_RESERVE_MILLIS = 70_000
 I95_INTERVAL_END_COLUMN = 5
@@ -40,10 +41,10 @@ class FetchError(RuntimeError):
 
 class FeedConfig(TypedDict):
     url: str
-    archive_url: str
     token_param_env: str
     extension: str
     tick_minutes: int
+    max_bytes: int
 
 
 class SsmClient(Protocol):
@@ -80,29 +81,44 @@ FEEDS: dict[str, FeedConfig] = {
             "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
             "tollRoad/I95/current/tollingTripPricing_I95.csv"
         ),
-        "archive_url": (
-            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
-            "tollRoad/I95/archive/{0:%Y/%m/%d/%H/%M}/"
-            "tollingTripPricing_I95_{0:%Y%m%d_%H%M}.csv"
-        ),
         "token_param_env": "I95_TOKEN_PARAM",
         "extension": "csv",
         "tick_minutes": 5,
+        "max_bytes": 5 * 1024 * 1024,
     },
     "i66": {
         "url": (
             "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
             "tollRoad/I66/current/tollingTripPricing-I66.xml"
         ),
-        "archive_url": (
-            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
-            "tollRoad/I66/archive/{0:%Y/%m/%d/%H/%M}/"
-            "tollingTripPricing-I66_{0:%Y%m%d_%H%M}.xml"
-        ),
         "token_param_env": "I66_TOKEN_PARAM",
         "extension": "xml",
         "tick_minutes": 6,
+        "max_bytes": 5 * 1024 * 1024,
     },
+    "travel-times": {
+        "url": (
+            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+            "travelTime/travelTimeTMDD/current/travelTime_tmdd.xml"
+        ),
+        "token_param_env": "TRAVEL_TIMES_TOKEN_PARAM",
+        "extension": "xml.gz",
+        "tick_minutes": 1,
+        "max_bytes": 10 * 1024 * 1024,
+    },
+}
+
+ARCHIVE_URLS = {
+    "i95": (
+        "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+        "tollRoad/I95/archive/{0:%Y/%m/%d/%H/%M}/"
+        "tollingTripPricing_I95_{0:%Y%m%d_%H%M}.csv"
+    ),
+    "i66": (
+        "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+        "tollRoad/I66/archive/{0:%Y/%m/%d/%H/%M}/"
+        "tollingTripPricing-I66_{0:%Y%m%d_%H%M}.xml"
+    ),
 }
 
 # Lazy singletons: created on first use, not at import time, so tests can
@@ -164,25 +180,26 @@ def _s3_key(
 
 
 def _fetch_feed(feed: str, url: str, token: str) -> bytes:
-    """Single-attempt GET, 30s timeout, response capped at 5 MB.
+    """Single-attempt GET, 30s timeout, response capped at the feed's max_bytes.
 
     urllib exceptions can echo the request URL and its token, so only the
     status or type leaves here.
     """
     full_url = f"{url}?token={token}"
+    max_bytes = FEEDS[feed]["max_bytes"]
     try:
         with urllib.request.urlopen(full_url, timeout=TIMEOUT_SECONDS) as resp:
-            body = resp.read(MAX_RESPONSE_BYTES + 1)
+            body = resp.read(max_bytes + 1)
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise FetchError(f"{feed} fetch failed: {_reason(exc)}") from None
-    if len(body) > MAX_RESPONSE_BYTES:
-        raise FetchError(
-            f"{feed} fetch failed: response exceeded {MAX_RESPONSE_BYTES} byte cap"
-        )
+    if len(body) > max_bytes:
+        raise FetchError(f"{feed} fetch failed: response exceeded {max_bytes} byte cap")
     return body
 
 
 def _put_raw(key: str, body: bytes) -> None:
+    if key.endswith(".gz"):
+        body = gzip.compress(body, mtime=0)
     cast(S3Client, _client("s3")).put_object(
         Bucket=os.environ["RAW_BUCKET"],
         Key=key,
@@ -272,7 +289,7 @@ def _fetch_archived(feed: str, tick: datetime, token: str) -> bytes:
         named = (interval_end + timedelta(minutes=offset)).astimezone(
             ZoneInfo("America/New_York")
         )
-        url = FEEDS[feed]["archive_url"].format(named)
+        url = ARCHIVE_URLS[feed].format(named)
         try:
             body = _fetch_feed(feed, url, token)
         except FetchError as exc:
@@ -291,6 +308,9 @@ def _backfill(
     Returns the keys filled, the keys the archive could not fill with the
     reason, and the keys still pending because time ran out or it was a dry run.
     """
+    unarchived = [feed for feed in feeds if feed not in ARCHIVE_URLS]
+    if unarchived:
+        raise RuntimeError(f"no archive for feed(s): {', '.join(unarchived)}")
     try:
         window = cast(dict[str, Any], request)
         start = datetime.fromisoformat(window["start"])
@@ -326,17 +346,20 @@ def _backfill(
 
 
 def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
-    """Poll the feeds named in event["feeds"], or every feed if unspecified.
+    """Poll the feeds named in event["feeds"], or every configured feed if unspecified.
 
-    The two feeds publish on different cadences, so infra/triggers.tf gives
-    each its own EventBridge rule and names the feed in the target input. An
-    empty event still means "all feeds" -- that's what a manual invoke and
+    The feeds publish on different cadences, so each has its own EventBridge
+    rule that names the feed in the target input. An empty event still means
+    "all of this function's feeds" -- that's what a manual invoke and
     scripts/smoke.sh --fire send.
     """
     now = datetime.now(UTC)
+    configured = [
+        feed for feed in FEEDS if FEEDS[feed]["token_param_env"] in os.environ
+    ]
     requested_value = (event or {}).get("feeds")
     if requested_value is None:
-        requested = list(FEEDS)
+        requested = configured
     elif not isinstance(requested_value, list):
         raise RuntimeError("feeds must be a list of strings")
     else:
@@ -344,7 +367,7 @@ def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
         if not all(isinstance(feed, str) for feed in requested_objects):
             raise RuntimeError("feeds must be a list of strings")
         requested = cast(list[str], requested_objects)
-    unknown = [feed for feed in requested if feed not in FEEDS]
+    unknown = [feed for feed in requested if feed not in configured]
     if unknown:
         raise RuntimeError(f"unknown feed(s) requested: {', '.join(unknown)}")
     if "backfill" in (event or {}):

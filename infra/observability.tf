@@ -27,17 +27,17 @@ resource "aws_cloudwatch_metric_alarm" "fetcher_errors" {
 
 resource "aws_cloudwatch_metric_alarm" "bucket_storage" {
   for_each = {
-    raw     = aws_s3_bucket.raw.id
-    tfstate = aws_s3_bucket.tfstate.id
+    raw     = { bucket = aws_s3_bucket.raw.id, gb = var.environment == "development" ? 200 : 10 }
+    tfstate = { bucket = aws_s3_bucket.tfstate.id, gb = 10 }
   }
-  alarm_name          = "nova-toll-${each.key}-storage-10gb"
+  alarm_name          = "nova-toll-${each.key}-storage-${each.value.gb}gb"
   namespace           = "AWS/S3"
   metric_name         = "BucketSizeBytes"
-  dimensions          = { BucketName = each.value, StorageType = "StandardStorage" }
+  dimensions          = { BucketName = each.value.bucket, StorageType = "StandardStorage" }
   period              = 86400
   evaluation_periods  = 1
   statistic           = "Average"
-  threshold           = 10 * 1024 * 1024 * 1024
+  threshold           = each.value.gb * 1024 * 1024 * 1024
   comparison_operator = "GreaterThanOrEqualToThreshold"
   alarm_actions       = [aws_sns_topic.alerts.arn]
 }
