@@ -133,69 +133,17 @@ jobs:
       pricing_schema: ${{ steps.release-identity.outputs.pricing_schema }}
       oracle_schema: ${{ steps.release-identity.outputs.oracle_schema }}
     steps:
-      - name: Reject retained exact release artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          umask 077
-          metadata="$RUNNER_TEMP/release-artifacts.json"
-          metadata_error="$RUNNER_TEMP/release-artifacts.error"
-          retained_reason=publisher_failed
-          bootstrap_event() {
-            local event="$1"
-            printf '%s\n' "$event" >&2
-            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-              printf '%s\n' "$event" >>"$GITHUB_STEP_SUMMARY" 2>/dev/null ||
-                printf '%s\n' 'stage=retained-artifact status=fail elapsed=0 exit=125 reason=diagnostic_unavailable' >&2
-            fi
-          }
-          retained_artifact_fallback() {
-            local status=$?
-            if test "$status" -ne 0; then
-              bootstrap_event "stage=retained-artifact status=fail elapsed=0 exit=$status reason=$retained_reason"
-            fi
-            rm -f -- "$metadata" "$metadata_error"
-            trap - EXIT
-            exit "$status"
-          }
-          trap retained_artifact_fallback EXIT
-          bootstrap_event 'stage=retained-artifact status=start elapsed=0 exit=0 reason=unclassified'
-          curl --fail --silent --show-error \
-            --header "Authorization: Bearer $GH_TOKEN" \
-            --header 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts?name=v2-development-release-$GITHUB_SHA&per_page=100" \
-            >"$metadata" 2>"$metadata_error"
-          set +e
-          jq -e 'type == "object" and (.artifacts | type == "array")' \
-            "$metadata" >/dev/null 2>>"$metadata_error"
-          metadata_status=$?
-          set -e
-          case "$metadata_status" in
-            0) ;;
-            1) retained_reason=malformed_evidence; exit 1 ;;
-            *) retained_reason=malformed_evidence; exit "$metadata_status" ;;
-          esac
-          set +e
-          jq -e --arg name "v2-development-release-$GITHUB_SHA" \
-            '.artifacts | any(.[]; .name == $name and .expired == false)' \
-            "$metadata" >/dev/null 2>>"$metadata_error"
-          retained_status=$?
-          set -e
-          case "$retained_status" in
-            0) retained_reason=retained_artifact; exit 1 ;;
-            1) ;;
-            *) retained_reason=malformed_evidence; exit "$retained_status" ;;
-          esac
-          bootstrap_event 'stage=retained-artifact status=pass elapsed=0 exit=0 reason=unclassified'
-          rm -f -- "$metadata" "$metadata_error"
-          trap - EXIT
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Find the bundle a failed run kept for this commit
+        id: retained
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 v2/scripts/check_development_admission.py --retained-bundle
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -212,7 +160,36 @@ jobs:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: v2/scripts/run_db_tests.sh "$SCHEMA_BASE_REF" --profile full
 
+      - name: Download and verify the retained release bundle
+        if: steps.retained.outputs.artifact_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ARTIFACT_ID: ${{ steps.retained.outputs.artifact_id }}
+          RELEASE_ARTIFACT_DIGEST: ${{ steps.retained.outputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          source v2/scripts/run_private_stage.sh
+          reuse_release() {
+            set -euo pipefail
+            archive="$RUNNER_TEMP/retained-release.zip"
+            build=v2/infra/build
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$RELEASE_ARTIFACT_ID/zip" >"$archive"
+            python3 v2/scripts/verify_release_bundle.py verify \
+              --archive "$archive" --output "$build/release" --root "$GITHUB_WORKSPACE" \
+              --expected-digest "$RELEASE_ARTIFACT_DIGEST" --commit "$GITHUB_SHA" \
+              --verify-checkout
+            packages=(loader.zip publisher.zip markets.zip agentcore.zip chat-proxy.zip)
+            for package in "${packages[@]}"; do
+              cp -- "$build/release/v2/infra/build/$package" "$build/$package"
+            done
+            (cd "$build" && sha256sum "${packages[@]}" >DEPLOYMENT_SHA256SUMS)
+            rm -f -- "$archive"
+          }
+          run_private_stage "artifact-download" "$RUNNER_TEMP/development-artifact-reuse.log" "$RUNNER_TEMP/development-artifact-reuse.log" \
+            reuse_release
+
       - name: Build reviewed deployment packages
+        if: steps.retained.outputs.artifact_id == ''
         working-directory: v2
         run: |
           set -euo pipefail
@@ -283,6 +260,7 @@ jobs:
 
       - name: Upload immutable release bundle
         id: upload-release
+        if: steps.retained.outputs.artifact_id == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: v2-development-release-${{ github.sha }}
@@ -301,8 +279,8 @@ jobs:
       - name: Record release identity
         id: release-identity
         env:
-          RELEASE_ARTIFACT_ID: ${{ steps.upload-release.outputs.artifact-id }}
-          RAW_RELEASE_ARTIFACT_DIGEST: ${{ steps.upload-release.outputs.artifact-digest }}
+          RELEASE_ARTIFACT_ID: ${{ steps.retained.outputs.artifact_id || steps.upload-release.outputs.artifact-id }}
+          RAW_RELEASE_ARTIFACT_DIGEST: ${{ steps.retained.outputs.artifact_digest || steps.upload-release.outputs.artifact-digest }}
         run: |
           set -euo pipefail
           source v2/scripts/run_private_stage.sh

@@ -139,10 +139,49 @@ BOOTSTRAP_FORGET = {
 class Rejected(ValueError):
     """Sanitized, fixed reason code; never include plan or response contents."""
 
+    def __init__(self, reason: str, *details: str) -> None:
+        super().__init__(reason)
+        self.details = details
 
-def require(value: bool, reason: str) -> None:
+
+def require(value: bool, reason: str, item: dict[str, Any] | None = None) -> None:
     if not value:
-        raise Rejected(reason)
+        raise Rejected(reason, *([] if item is None else [describe(item)]))
+
+
+def describe(item: dict[str, Any]) -> str:
+    """Name a planned change for public logs: its address and fields, no values."""
+    match = re.fullmatch(
+        r"([a-z][a-z0-9_]*\.[A-Za-z_][A-Za-z0-9_-]*)(\[.*\])?",
+        str(item.get("address")),
+        re.DOTALL,
+    )
+    if match is None:
+        address = "unknown_resource.unknown"
+    elif match[2] is None or match[2] in {f'["{name}"]' for name in SLOTS}:
+        address = match[0]
+    else:
+        address = f"{match[1]}[*]"
+    change = item.get("change")
+    values = cast(dict[str, Any], change) if isinstance(change, dict) else {}
+    before, after = values.get("before"), values.get("after")
+    if not isinstance(before, dict):
+        return f"{address}: created"
+    if not isinstance(after, dict):
+        return f"{address}: deleted"
+    fields = {
+        field if re.fullmatch(r"[a-z][a-z0-9_]*", field) else "unknown_field"
+        for field in changed(cast(dict[str, Any], before), cast(dict[str, Any], after))
+    }
+    return f"{address}: {', '.join(sorted(fields)) or 'metadata'}"
+
+
+def report_rejection(error: BaseException, reason: str) -> None:
+    """Print the only gate output that may leave the private runner log."""
+    if isinstance(error, Rejected):
+        for detail in error.details:
+            print(f"deployment_gate_detail={detail}", file=sys.stderr)
+    print(f"deployment_gate_reason={reason}", file=sys.stderr)
 
 
 def digest(value: object) -> str:
@@ -335,6 +374,60 @@ def origins(
     require(old == new, "shared_origin_changed")
 
 
+def _validate_drift_entry(item: dict[str, Any], environment: str) -> None:
+    change = item["change"]
+    require(
+        item["address"]
+        in {
+            "aws_cloudfront_distribution.site",
+            "aws_cloudfront_distribution.staging",
+            shared_packages.CHAT_ROUTES,
+        }
+        | cost_release.RESOURCES
+        and item.get("mode") == "managed"
+        and item.get("provider_name") == "registry.terraform.io/hashicorp/aws"
+        and not any(key in item for key in ("previous_address", "deposed"))
+        and change.get("importing") is None
+        and change["actions"] == ["update"]
+        and not has_unknown(change.get("after_unknown", {})),
+        "incomplete_or_drift",
+    )
+    if item["address"] in cost_release.RESOURCES:
+        try:
+            cost_release.validate_drift(item, environment)
+        except (ValueError, KeyError, TypeError) as error:
+            raise Rejected("incomplete_or_drift") from error
+        return
+    if item["address"] == shared_packages.CHAT_ROUTES:
+        try:
+            shared_packages.validate_chat_drift(item, environment)
+        except (ValueError, KeyError, TypeError) as error:
+            raise Rejected("incomplete_or_drift") from error
+        return
+    before, after = (deepcopy(change[key]) for key in ("before", "after"))
+    if before.get("etag") != after.get("etag"):
+        try:
+            shared_packages.validate_site_revision_drift(item, environment)
+        except (ValueError, KeyError, TypeError) as error:
+            raise Rejected("incomplete_or_drift") from error
+        return
+    for side in (before, after):
+        side["origin"] = normalized_origins(side["origin"])
+    require(before == after, "incomplete_or_drift")
+
+
+def validate_drift(items: list[dict[str, Any]], environment: str) -> None:
+    """The one drift rule: pull request plans and release plans both call it."""
+    details: list[str] = []
+    for item in items:
+        try:
+            _validate_drift_entry(item, environment)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            details.append(describe(item))
+    if details:
+        raise Rejected("incomplete_or_drift", *details)
+
+
 def validate_plan(
     plan: dict[str, Any],
     previous: dict[str, Any],
@@ -367,46 +460,7 @@ def validate_plan(
             plan["variables"]["environment"]["value"] == environment,
             "shared_package_evidence",
         )
-    for item in plan.get("resource_drift", []):
-        change = item["change"]
-        require(
-            item["address"]
-            in {
-                "aws_cloudfront_distribution.site",
-                "aws_cloudfront_distribution.staging",
-                shared_packages.CHAT_ROUTES,
-            }
-            | cost_release.RESOURCES
-            and item.get("mode") == "managed"
-            and item.get("provider_name") == "registry.terraform.io/hashicorp/aws"
-            and not any(key in item for key in ("previous_address", "deposed"))
-            and change.get("importing") is None
-            and change["actions"] == ["update"]
-            and not has_unknown(change.get("after_unknown", {})),
-            "incomplete_or_drift",
-        )
-        if item["address"] in cost_release.RESOURCES:
-            try:
-                cost_release.validate_drift(item, environment)
-            except (ValueError, KeyError, TypeError) as error:
-                raise Rejected("incomplete_or_drift") from error
-            continue
-        if item["address"] == shared_packages.CHAT_ROUTES:
-            try:
-                shared_packages.validate_chat_drift(item, environment)
-            except (ValueError, KeyError, TypeError) as error:
-                raise Rejected("incomplete_or_drift") from error
-            continue
-        before, after = (deepcopy(change[key]) for key in ("before", "after"))
-        if before.get("etag") != after.get("etag"):
-            try:
-                shared_packages.validate_site_revision_drift(item, environment)
-            except (ValueError, KeyError, TypeError) as error:
-                raise Rejected("incomplete_or_drift") from error
-            continue
-        for side in (before, after):
-            side["origin"] = normalized_origins(side["origin"])
-        require(before == after, "incomplete_or_drift")
+    validate_drift(plan.get("resource_drift", []), environment)
     variables = {key: item["value"] for key, item in plan["variables"].items()}
     slots, active = variables["release_slots"], variables["active_slot"]
     before_slots = {key: descriptor(value) for key, value in previous["slots"].items()}
@@ -558,14 +612,14 @@ def validate_plan(
             require(actions in (["read"], ["no-op"]), "data_action")
             continue
         if address in shared_packages.VALIDATED_RESOURCES:
-            require(phase == "prepare" or actions == ["no-op"], "phase_boundary")
+            require(phase == "prepare" or actions == ["no-op"], "phase_boundary", item)
             try:
                 if address == "aws_lambda_function.costs":
                     cost_release.validate(item, environment, plan, package_evidence)
                 else:
                     shared_packages.validate(item, plan, package_evidence)
             except (ValueError, KeyError, TypeError) as error:
-                raise Rejected("shared_package_boundary") from error
+                raise Rejected("shared_package_boundary", describe(item)) from error
             count += actions != ["no-op"]
             continue
         if (
@@ -585,7 +639,7 @@ def validate_plan(
                     ),
                 )
             except (ValueError, KeyError, TypeError) as error:
-                raise Rejected("public_chat_code") from error
+                raise Rejected("public_chat_code", describe(item)) from error
         if actions == ["no-op"]:
             require(
                 item.get("provider_name")
@@ -609,7 +663,7 @@ def validate_plan(
                 try:
                     cost_release.validate(item, environment, plan, package_evidence)
                 except (ValueError, KeyError, TypeError) as error:
-                    raise Rejected("cost_release_boundary") from error
+                    raise Rejected("cost_release_boundary", describe(item)) from error
                 count += 1
                 continue
             allow = next(
@@ -624,7 +678,7 @@ def validate_plan(
                 try:
                     shared_packages.validate_chat(item, environment)
                 except (ValueError, KeyError, TypeError) as error:
-                    raise Rejected("public_chat_code") from error
+                    raise Rejected("public_chat_code", describe(item)) from error
                 allow = {"code", "etag", "live_stage_etag", "status"}
             if address == "aws_cloudfront_distribution.staging":
                 allow = {"origin", "etag", "last_modified_time", "status"}
@@ -637,7 +691,7 @@ def validate_plan(
                 try:
                     cost_release.routes(before, after, plan)
                 except (ValueError, KeyError, TypeError) as error:
-                    raise Rejected("cost_release_boundary") from error
+                    raise Rejected("cost_release_boundary", describe(item)) from error
                 allow |= {
                     "ordered_cache_behavior",
                     "etag",
@@ -646,7 +700,7 @@ def validate_plan(
                 }
         else:
             allow = ROUTING_RESOURCES.get(address, set())
-        require(bool(allow), "phase_boundary")
+        require(bool(allow), "phase_boundary", item)
         require(
             actions == ["update"]
             or (
@@ -655,6 +709,7 @@ def validate_plan(
                 and actions == ["create", "delete"]
             ),
             "action",
+            item,
         )
         fields = changed(before, after)
         if (
@@ -664,7 +719,7 @@ def validate_plan(
         ):
             # A replacement plans null for the provider's empty read-back default.
             fields.discard("description")
-        require(fields <= allow, "field_boundary")
+        require(fields <= allow, "field_boundary", item)
         unknown_values = deepcopy(change.get("after_unknown", {}))
         if address == f'aws_lambda_function.tollchat_proxy["{inactive}"]':
             target = slots[inactive]
@@ -754,6 +809,7 @@ def validate_plan(
             unknown <= allow
             and not (unknown & {"environment_variables", "origin", "uri"}),
             "unknown_target",
+            item,
         )
         if address.startswith("aws_cloudfront_distribution."):
             target_slot = (
@@ -898,7 +954,7 @@ def main() -> int:
             if isinstance(error, ValueError) and str(error) in diagnostics.GATE_REASONS
             else "gate_rejected"
         )
-        print(f"deployment_gate_reason={reason}", file=sys.stderr)
+        report_rejection(error, reason)
         print("blue-green gate: rejected", file=sys.stderr)
         return 1
 

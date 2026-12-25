@@ -19,6 +19,7 @@ from typing import Any, cast
 
 SHA_RE = re.compile(r"[0-9a-f]{40}\Z")
 DELIVERY_WORKFLOW = "v2-development-delivery.yml"
+APPLY_STEP = "Apply saved preparation, validate, promote, and observe"
 DELIVERY_EVENTS = ("push", "schedule", "workflow_dispatch")
 TRIGGER_EVENTS = ("schedule", "workflow_dispatch")
 REQUIRED_WORKFLOWS: dict[str, tuple[str, ...]] = {
@@ -520,6 +521,161 @@ def admit(
             sleep(min(max(poll_seconds, 0), max(deadline - time.monotonic(), 0)))
 
 
+class RetainedBundleError(AdmissionError):
+    """The bundle kept for this commit cannot be deployed by this run."""
+
+
+def retained_bundle(
+    api: GitHubAPI, repository: str, sha: str, run_id: int
+) -> dict[str, object] | None:
+    """Find the bundle an earlier failed delivery of this exact commit kept."""
+    name = f"v2-development-release-{sha}"
+    payload = api.get("/actions/artifacts", {"name": name, "per_page": "100"})
+    values = payload.get("artifacts")
+    if not isinstance(values, list) or any(
+        not isinstance(value, dict) for value in cast(list[object], values)
+    ):
+        raise AdmissionError("retained bundle evidence is malformed")
+    kept = [
+        value
+        for value in cast(list[dict[str, object]], values)
+        if value.get("name") == name and value.get("expired") is not True
+    ]
+    if not kept:
+        return None
+    if len(kept) != 1:
+        raise RetainedBundleError(
+            f"{len(kept)} runs hold a bundle for this commit. Merge a new commit to deliver."
+        )
+    source = kept[0].get("workflow_run")
+    holder = (
+        cast(dict[str, object], source).get("id") if isinstance(source, dict) else None
+    )
+    artifact_id, digest = kept[0].get("id"), _string(kept[0].get("digest"))
+    if (
+        type(holder) is not int
+        or type(artifact_id) is not int
+        or artifact_id < 1
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+    ):
+        raise AdmissionError("retained bundle evidence is malformed")
+    runs = [
+        run
+        for run in _runs(
+            api.get(
+                f"/actions/workflows/{DELIVERY_WORKFLOW}/runs",
+                {"branch": "main", "head_sha": sha, "per_page": "100"},
+            )
+        )
+        if _run_identity(run, repository, sha, DELIVERY_WORKFLOW, DELIVERY_EVENTS)
+    ]
+    link = f"https://github.com/{repository}/actions/runs/"
+    for run in runs:
+        for attempt in range(1, cast(int, run["run_attempt"]) + 1):
+            if (
+                api.get(f"/actions/runs/{run['id']}/attempts/{attempt}").get(
+                    "conclusion"
+                )
+                == "success"
+            ):
+                raise RetainedBundleError(
+                    "This commit was already delivered. Merge a new commit to deliver"
+                    f" again: {link}{run['id']}"
+                )
+    if holder == run_id:
+        raise RetainedBundleError(
+            "This run already holds the bundle for this commit. Re-run only its failed"
+            f" jobs; if its build job is what failed, dispatch a new run: {link}{holder}"
+        )
+    source_run = next((run for run in runs if run["id"] == holder), None)
+    if source_run is None:
+        raise AdmissionError("retained bundle identity is malformed")
+    if source_run.get("status") != "completed":
+        raise RetainedBundleError(
+            "Another run holds the bundle for this commit and has not finished. Wait"
+            f" for it: {link}{holder}"
+        )
+    applied = [
+        cast(int, run["id"])
+        for run in runs
+        if run["id"] != run_id and _reached_apply(api, cast(int, run["id"]))
+    ]
+    return {
+        "artifact_id": artifact_id,
+        "artifact_digest": digest,
+        "link": f"{link}{holder}",
+        "applied": f"{link}{max(applied)}" if applied else "",
+    }
+
+
+def _reached_apply(api: GitHubAPI, run_id: int) -> bool:
+    payload = api.get(
+        f"/actions/runs/{run_id}/jobs", {"filter": "all", "per_page": "100"}
+    )
+    jobs = payload.get("jobs")
+    if not isinstance(jobs, list):
+        raise RetryableAdmission("delivery job evidence is malformed")
+    return any(
+        step.get("name") == APPLY_STEP
+        and step.get("conclusion") not in {None, "skipped"}
+        for job in cast(list[dict[str, Any]], jobs)
+        for step in cast(list[dict[str, Any]], job.get("steps") or [])
+    )
+
+
+def report_retained_bundle(
+    api: GitHubAPI,
+    repository: str,
+    sha: str,
+    run: int,
+    *,
+    attempts: int = 4,
+    poll_seconds: float = 10,
+) -> int:
+    def emit(line: str) -> None:
+        print(line, file=sys.stderr)
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(summary).open("a", encoding="utf-8") as output:
+                output.write(line + "\n")
+
+    event = "stage=retained-artifact status={} elapsed=0 exit={} reason={}"
+    emit(event.format("start", 0, "unclassified"))
+    try:
+        for attempt in range(attempts):
+            try:
+                bundle = retained_bundle(api, repository, sha, run)
+                break
+            except RetryableAdmission:
+                if attempt + 1 >= attempts:
+                    raise
+                time.sleep(poll_seconds)
+        else:
+            raise AdmissionError("retained bundle lookup timed out")
+    except AdmissionError as error:
+        retained = isinstance(error, RetainedBundleError)
+        reason = "retained_artifact" if retained else _admission_reason(error)
+        emit(event.format("fail", 1, reason))
+        if retained:
+            emit(str(error))
+        return 1
+    if bundle is not None:
+        emit(
+            "Deploying the bundle a failed run kept instead of rebuilding:"
+            f" {bundle['link']}"
+        )
+        if bundle["applied"]:
+            emit(
+                "If the plan stage then fails with resume_record, an earlier run already"
+                " made this release live. Re-run the failed jobs of that run instead:"
+                f" {bundle['applied']}"
+            )
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+            output.write(f"artifact_id={bundle['artifact_id']}\n")
+            output.write(f"artifact_digest={bundle['artifact_digest']}\n")
+    emit(event.format("pass", 0, "unclassified"))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", ""))
@@ -532,6 +688,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout-seconds", type=float, default=900)
     parser.add_argument("--poll-seconds", type=float, default=10)
     parser.add_argument("--recheck", action="store_true")
+    parser.add_argument("--retained-bundle", action="store_true")
     args = parser.parse_args(argv)
     try:
         _validate_trigger(args.event_name, args.ref)
@@ -541,6 +698,8 @@ def main(argv: list[str] | None = None) -> int:
         if not token:
             raise AdmissionError("GitHub actions-read token is unavailable")
         api = GitHubAPI(args.repository, token)
+        if args.retained_bundle:
+            return report_retained_bundle(api, args.repository, args.sha, args.run_id)
         current, predecessor = resolve_predecessor(
             api,
             args.repository,

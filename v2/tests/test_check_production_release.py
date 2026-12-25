@@ -543,12 +543,25 @@ def test_admission_accepts_a_current_full_development_rerun(
         ("address_redacted", False),
     ],
 )
+@pytest.mark.parametrize(
+    "holder",
+    [
+        None,
+        {},
+        {"head_sha": "c" * 40},
+        {"head_branch": "feature"},
+        {"path": ".github/workflows/ci.yml"},
+        {"event": "pull_request"},
+        {"repository": {"full_name": "other/repo"}},
+    ],
+)
 @pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch"])
 def test_development_checks_current_attempt_evidence_status_and_bundle_metadata(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     canary_change: tuple[str, object] | None,
     event: str,
+    holder: dict[str, object] | None,
 ) -> None:
     candidate = "a" * 40
     evidence = {
@@ -605,7 +618,7 @@ def test_development_checks_current_attempt_evidence_status_and_bundle_metadata(
         "digest": evidence["artifact_digest"],
         "expired": False,
         "expires_at": "2999-01-01T00:00:00Z",
-        "workflow_run": {"id": 12},
+        "workflow_run": {"id": 12 if holder is None else 8},
     }
 
     def download(_identifier: int, destination: Path) -> None:
@@ -635,6 +648,23 @@ def test_development_checks_current_attempt_evidence_status_and_bundle_metadata(
                     {**delivered, "id": 3, "run_number": 1, "path": "ci.yml"},
                 ]
             }
+        if path == "actions/artifacts/10":
+            return bundle
+        if path == "actions/runs/8" and holder is not None:
+            return {
+                "id": 8,
+                "repository": {"full_name": release.REPOSITORY},
+                "path": release.DEVELOPMENT_WORKFLOW,
+                "event": event,
+                "status": "completed",
+                "conclusion": "failure",
+                "head_branch": "main",
+                "head_sha": candidate,
+                "run_attempt": 1,
+                **holder,
+            }
+        if path.startswith("actions/runs/8/artifacts"):
+            return {"artifacts": [bundle]}
         if path == "actions/runs/12":
             return {
                 "id": 12,
@@ -648,7 +678,7 @@ def test_development_checks_current_attempt_evidence_status_and_bundle_metadata(
                 "run_attempt": 2,
             }
         if path.startswith("actions/runs/12/artifacts"):
-            return {"artifacts": [artifact, bundle]}
+            return {"artifacts": [artifact, *([bundle] if holder is None else [])]}
         if path == "deployments/9":
             return {
                 "sha": candidate,
@@ -670,6 +700,10 @@ def test_development_checks_current_attempt_evidence_status_and_bundle_metadata(
     monkeypatch.setattr(release, "download", download)
     if canary_change:
         with pytest.raises(release.AdmissionError, match="evidence"):
+            release._development(candidate)
+        return
+    if holder:
+        with pytest.raises(release.AdmissionError, match="provenance"):
             release._development(candidate)
         return
     run, actual, versions = release._development(candidate)

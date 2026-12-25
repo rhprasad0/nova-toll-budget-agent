@@ -456,7 +456,22 @@ def _development(
         _positive(evidence.get("artifact_id")),
         _digest(evidence.get("artifact_digest")),
     )
-    bundle = _artifacts(run_id, f"v2-development-release-{candidate}")
+    holder_id = _positive(
+        _mapping(
+            _mapping(api("GET", f"actions/artifacts/{bundle_id}")).get("workflow_run")
+        ).get("id")
+    )
+    if holder_id != run_id:
+        holder = _run(holder_id)
+        if (
+            _mapping(holder.get("repository")).get("full_name") != REPOSITORY
+            or str(holder.get("path")).split("@", 1)[0] != DEVELOPMENT_WORKFLOW
+            or holder.get("event") not in DEVELOPMENT_EVENTS
+            or holder.get("head_branch") != "main"
+            or _sha(holder.get("head_sha")) != candidate
+        ):
+            raise AdmissionError("provenance")
+    bundle = _artifacts(holder_id, f"v2-development-release-{candidate}")
     if (
         _positive(bundle.get("id")) != bundle_id
         or _digest(bundle.get("digest")) != bundle_digest

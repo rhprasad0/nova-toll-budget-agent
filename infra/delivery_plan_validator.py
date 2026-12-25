@@ -20,8 +20,8 @@ from types import MappingProxyType
 from typing import Any, NoReturn, TypeGuard, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "v2"))
+from scripts import blue_green, shared_packages
 from scripts import cost_dashboard_release as cost_release
-from scripts import shared_packages
 
 type JSON = bool | int | float | str | list[JSON] | dict[str, JSON] | None
 
@@ -1074,8 +1074,10 @@ class InvalidPlan(Exception):
         address: str | None = None,
         action: str | None = None,
         operation_class: str | None = None,
+        drift: tuple[str, ...] = (),
     ) -> None:
         self.reason = reason
+        self.drift = drift
         self.address = address
         self.action = action
         self.operation_class = operation_class
@@ -2020,30 +2022,10 @@ def _validate_resource_drift(value: JSON) -> None:
         if "previous_address" in resource or "deposed" in resource or address in seen:
             _reject("malformed_input")
         seen.add(address)
-
-        if address == shared_packages.CHAT_ROUTES:
-            try:
-                shared_packages.validate_chat_drift(
-                    cast(dict[str, Any], resource), "development"
-                )
-            except (ValueError, KeyError, TypeError):
-                _reject("public_chat_code", address=address)
-        if address == "aws_cloudfront_distribution.site":
-            change = cast(dict[str, Any], resource["change"])
-            if not isinstance(change["before"], dict) or not isinstance(
-                change["after"], dict
-            ):
-                _reject("incomplete_or_drift", address=address)
-            before, after = (
-                cast(dict[str, Any], change[key]) for key in ("before", "after")
-            )
-            if before.get("etag") != after.get("etag"):
-                try:
-                    shared_packages.validate_site_revision_drift(
-                        cast(dict[str, Any], resource), "development"
-                    )
-                except (ValueError, KeyError, TypeError):
-                    _reject("incomplete_or_drift", address=address)
+    try:
+        blue_green.validate_drift(cast(list[dict[str, Any]], value), "development")
+    except blue_green.Rejected as error:
+        raise InvalidPlan("incomplete_or_drift", drift=error.details) from error
 
 
 def _resource_ok(value: str, patterns: tuple[str, ...]) -> bool:
@@ -2937,6 +2919,8 @@ def validate_plan(
         result: dict[str, Any] = {"status": "rejected", "reason_code": error.reason}
         if error.reason == "shared_compatibility":
             result.update(compatibility_details)
+        if error.drift:
+            result["drift"] = list(error.drift)
         if error.address in CONTRACT:
             result["address"] = error.address
         if error.action in _ACTIONS:

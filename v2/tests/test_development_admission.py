@@ -347,16 +347,10 @@ def test_progress_events_are_fixed_and_mirrored_without_exception_text(
     assert "stage=admission status=pending" in summary.read_text()
 
 
-def test_workflow_keeps_retained_artifact_guard_and_pr_only_packages() -> None:
+def test_pull_requests_build_packages_through_verify() -> None:
     root = Path(__file__).parents[2]
-    delivery = (root / ".github/workflows/v2-development-delivery.yml").read_text()
     ci = (root / ".github/workflows/ci.yml").read_text()
-    assert "Reject retained exact release artifact" in delivery
-    assert 'type == "object" and (.artifacts | type == "array")' in delivery
     assert '../.github/scripts/verify.sh loader "$BASE_REF"' in ci
-    assert delivery.index("Reject retained exact release artifact") < delivery.index(
-        "astral-sh/setup-uv@"
-    )
     verify = (root / ".github/scripts/verify.sh").read_text()
     assert 'event="${GITHUB_EVENT_NAME:-pull_request}"' in verify
     assert (
@@ -370,17 +364,155 @@ def test_workflow_keeps_retained_artifact_guard_and_pr_only_packages() -> None:
     ) in verify
 
 
-def test_retained_artifact_guard_rejects_malformed_metadata() -> None:
-    predicate = 'type == "object" and (.artifacts | type == "array")'
-    for metadata in ("{}", '{"artifacts": null}', "not-json"):
-        result = subprocess.run(
-            ["jq", "-e", predicate],
-            input=metadata,
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        assert result.returncode != 0
+class RetainedAPI:
+    def __init__(self) -> None:
+        self.artifacts: object = [
+            {
+                "id": 77,
+                "name": f"v2-development-release-{SHA}",
+                "digest": "sha256:" + "d" * 64,
+                "expired": False,
+                "workflow_run": {"id": 700},
+            }
+        ]
+        self.holder = _delivery(700, attempts=2)
+        self.runs = [self.holder]
+        self.attempts: dict[tuple[int, int], str] = {}
+        self.applied: set[int] = set()
+        self.unavailable = 0
+
+    def get(self, path: str, params: Mapping[str, str] | None = None) -> object:
+        params = params or {}
+        if self.unavailable:
+            self.unavailable -= 1
+            raise admission.RetryableAdmission("GitHub API request failed")
+        if path == "/actions/artifacts":
+            assert params["name"] == f"v2-development-release-{SHA}"
+            return {"artifacts": self.artifacts}
+        if path == f"/actions/workflows/{admission.DELIVERY_WORKFLOW}/runs":
+            assert (params["head_sha"], params["branch"]) == (SHA, "main")
+            return {"workflow_runs": self.runs, "total_count": len(self.runs)}
+        run, _, rest = path.removeprefix("/actions/runs/").partition("/")
+        if rest == "jobs":
+            assert params["filter"] == "all"
+            conclusion = "failure" if int(run) in self.applied else "skipped"
+            step = {"name": admission.APPLY_STEP, "conclusion": conclusion}
+            return {"jobs": [{"steps": [step]}, {}]}
+        attempt = int(rest.removeprefix("attempts/"))
+        return {"conclusion": self.attempts.get((int(run), attempt), "failure")}
+
+
+def _delivery(run_id: int, *, attempts: int = 1) -> dict[str, object]:
+    run = _run(SHA, run_id, conclusion="failure", event="workflow_dispatch")
+    run.update(path=DELIVERY_PATH, run_attempt=attempts)
+    return run
+
+
+def _retained(
+    api: RetainedAPI, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, run: int = 900
+) -> tuple[int, str]:
+    output, summary = tmp_path / "output", tmp_path / "summary"
+    output.write_text("")
+    summary.write_text("")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    status = admission.report_retained_bundle(
+        cast(Any, api), REPOSITORY, SHA, run, poll_seconds=0
+    )
+    if status:
+        assert output.read_text() == ""
+    return status, output.read_text() + summary.read_text()
+
+
+def test_a_new_run_reuses_the_bundle_a_failed_run_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    api = RetainedAPI()
+    api.unavailable = 1
+    status, text = _retained(api, monkeypatch, tmp_path)
+    assert status == 0
+    assert f"artifact_id=77\nartifact_digest=sha256:{'d' * 64}\n" in text
+    assert f"https://github.com/{REPOSITORY}/actions/runs/700" in text
+
+    assert "resume_record" not in text
+
+    api.artifacts = []
+    status, text = _retained(api, monkeypatch, tmp_path)
+    assert status == 0
+    assert "artifact_id" not in text
+
+
+def test_reuse_links_the_run_that_can_finish_a_live_release(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    api = RetainedAPI()
+    api.runs = [_delivery(900), _delivery(850), _delivery(800), api.holder]
+    api.applied = {700, 800}
+    status, text = _retained(api, monkeypatch, tmp_path)
+    assert status == 0
+    hint = next(line for line in text.splitlines() if "resume_record" in line)
+    assert hint.endswith("/actions/runs/800")
+
+
+def test_the_apply_step_the_lookup_reads_is_in_the_workflow() -> None:
+    workflow = ROOT / ".github/workflows/v2-development-delivery-privileged.yml"
+    assert f"- name: {admission.APPLY_STEP}\n" in workflow.read_text()
+
+
+@pytest.mark.parametrize(
+    "case,reason,fix",
+    [
+        ("own run", "retained_artifact", "Re-run only its failed jobs"),
+        ("delivered", "retained_artifact", "Merge a new commit"),
+        ("delivered by reuse", "retained_artifact", "Merge a new commit"),
+        ("all jobs re-run", "retained_artifact", "Merge a new commit"),
+        ("running", "retained_artifact", "Wait for it"),
+        ("two bundles", "retained_artifact", "Merge a new commit"),
+        ("other commit", "malformed_evidence", ""),
+        ("other branch", "malformed_evidence", ""),
+        ("other workflow", "malformed_evidence", ""),
+        ("no digest", "malformed_evidence", ""),
+        ("not a list", "malformed_evidence", ""),
+        ("unavailable", "api_unavailable", ""),
+    ],
+)
+def test_an_unusable_retained_bundle_is_rejected_with_its_fix(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: str, reason: str, fix: str
+) -> None:
+    api = RetainedAPI()
+    kept = cast(list[dict[str, object]], api.artifacts)
+    if case in {"delivered", "all jobs re-run"}:
+        api.attempts[700, 1] = "success"
+    elif case == "delivered by reuse":
+        api.runs.append(_delivery(800))
+        api.attempts[800, 1] = "success"
+    elif case == "running":
+        api.holder.update(status="in_progress", conclusion=None)
+    elif case == "two bundles":
+        kept.append({**kept[0], "id": 78})
+    elif case == "other commit":
+        api.holder["head_sha"] = BEFORE
+    elif case == "other branch":
+        api.holder["head_branch"] = "feature"
+    elif case == "other workflow":
+        api.holder["path"] = ".github/workflows/ci.yml"
+    elif case == "no digest":
+        kept[0]["digest"] = None
+    elif case == "not a list":
+        api.artifacts = None
+    elif case == "unavailable":
+        api.unavailable = 9
+    status, text = _retained(
+        api,
+        monkeypatch,
+        tmp_path,
+        run=700 if case in {"own run", "all jobs re-run"} else 900,
+    )
+    assert status == 1
+    assert (
+        f"stage=retained-artifact status=fail elapsed=0 exit=1 reason={reason}" in text
+    )
+    assert fix in text
 
 
 @pytest.mark.parametrize("ending", ["success", "failure", "pending"])
