@@ -465,7 +465,7 @@ def _development(
         holder = _run(holder_id)
         if (
             _mapping(holder.get("repository")).get("full_name") != REPOSITORY
-            or holder.get("path", "").split("@", 1)[0] != DEVELOPMENT_WORKFLOW
+            or str(holder.get("path")).split("@", 1)[0] != DEVELOPMENT_WORKFLOW
             or holder.get("event") not in DEVELOPMENT_EVENTS
             or holder.get("head_branch") != "main"
             or _sha(holder.get("head_sha")) != candidate

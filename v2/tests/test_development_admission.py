@@ -375,23 +375,37 @@ class RetainedAPI:
                 "workflow_run": {"id": 700},
             }
         ]
-        self.holder = _run(SHA, 700, conclusion="failure", event="workflow_dispatch")
-        self.holder.update(path=DELIVERY_PATH, run_attempt=2)
-        self.attempts = {1: "failure", 2: "failure"}
+        self.holder = _delivery(700, attempts=2)
+        self.runs = [self.holder]
+        self.attempts: dict[tuple[int, int], str] = {}
+        self.applied: set[int] = set()
         self.unavailable = 0
 
     def get(self, path: str, params: Mapping[str, str] | None = None) -> object:
+        params = params or {}
         if self.unavailable:
             self.unavailable -= 1
             raise admission.RetryableAdmission("GitHub API request failed")
         if path == "/actions/artifacts":
-            assert (params or {})["name"] == f"v2-development-release-{SHA}"
+            assert params["name"] == f"v2-development-release-{SHA}"
             return {"artifacts": self.artifacts}
-        if path == "/actions/runs/700":
-            return self.holder
-        prefix = "/actions/runs/700/attempts/"
-        assert path.startswith(prefix)
-        return {"conclusion": self.attempts[int(path.removeprefix(prefix))]}
+        if path == f"/actions/workflows/{admission.DELIVERY_WORKFLOW}/runs":
+            assert (params["head_sha"], params["branch"]) == (SHA, "main")
+            return {"workflow_runs": self.runs, "total_count": len(self.runs)}
+        run, _, rest = path.removeprefix("/actions/runs/").partition("/")
+        if rest == "jobs":
+            assert params["filter"] == "all"
+            conclusion = "failure" if int(run) in self.applied else "skipped"
+            step = {"name": admission.APPLY_STEP, "conclusion": conclusion}
+            return {"jobs": [{"steps": [step]}, {}]}
+        attempt = int(rest.removeprefix("attempts/"))
+        return {"conclusion": self.attempts.get((int(run), attempt), "failure")}
+
+
+def _delivery(run_id: int, *, attempts: int = 1) -> dict[str, object]:
+    run = _run(SHA, run_id, conclusion="failure", event="workflow_dispatch")
+    run.update(path=DELIVERY_PATH, run_attempt=attempts)
+    return run
 
 
 def _retained(
@@ -420,10 +434,29 @@ def test_a_new_run_reuses_the_bundle_a_failed_run_kept(
     assert f"artifact_id=77\nartifact_digest=sha256:{'d' * 64}\n" in text
     assert f"https://github.com/{REPOSITORY}/actions/runs/700" in text
 
+    assert "resume_record" not in text
+
     api.artifacts = []
     status, text = _retained(api, monkeypatch, tmp_path)
     assert status == 0
     assert "artifact_id" not in text
+
+
+def test_reuse_links_the_run_that_can_finish_a_live_release(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    api = RetainedAPI()
+    api.runs = [_delivery(900), _delivery(850), _delivery(800), api.holder]
+    api.applied = {700, 800}
+    status, text = _retained(api, monkeypatch, tmp_path)
+    assert status == 0
+    hint = next(line for line in text.splitlines() if "resume_record" in line)
+    assert hint.endswith("/actions/runs/800")
+
+
+def test_the_apply_step_the_lookup_reads_is_in_the_workflow() -> None:
+    workflow = ROOT / ".github/workflows/v2-development-delivery-privileged.yml"
+    assert f"- name: {admission.APPLY_STEP}\n" in workflow.read_text()
 
 
 @pytest.mark.parametrize(
@@ -431,6 +464,8 @@ def test_a_new_run_reuses_the_bundle_a_failed_run_kept(
     [
         ("own run", "retained_artifact", "Re-run only its failed jobs"),
         ("delivered", "retained_artifact", "Merge a new commit"),
+        ("delivered by reuse", "retained_artifact", "Merge a new commit"),
+        ("all jobs re-run", "retained_artifact", "Merge a new commit"),
         ("running", "retained_artifact", "Wait for it"),
         ("two bundles", "retained_artifact", "Merge a new commit"),
         ("other commit", "malformed_evidence", ""),
@@ -446,8 +481,11 @@ def test_an_unusable_retained_bundle_is_rejected_with_its_fix(
 ) -> None:
     api = RetainedAPI()
     kept = cast(list[dict[str, object]], api.artifacts)
-    if case == "delivered":
-        api.attempts[1] = "success"
+    if case in {"delivered", "all jobs re-run"}:
+        api.attempts[700, 1] = "success"
+    elif case == "delivered by reuse":
+        api.runs.append(_delivery(800))
+        api.attempts[800, 1] = "success"
     elif case == "running":
         api.holder.update(status="in_progress", conclusion=None)
     elif case == "two bundles":
@@ -465,7 +503,10 @@ def test_an_unusable_retained_bundle_is_rejected_with_its_fix(
     elif case == "unavailable":
         api.unavailable = 9
     status, text = _retained(
-        api, monkeypatch, tmp_path, run=700 if case == "own run" else 900
+        api,
+        monkeypatch,
+        tmp_path,
+        run=700 if case in {"own run", "all jobs re-run"} else 900,
     )
     assert status == 1
     assert (

@@ -156,9 +156,9 @@ PATTERNS = (
 
 DETAIL = re.compile(
     r"deployment_gate_detail=("
-    r"[a-z][a-z0-9_]*\.[A-Za-z_][A-Za-z0-9_-]*"
+    r"[a-z][a-z0-9_]{0,79}\.[A-Za-z_][A-Za-z0-9_-]{0,79}"
     r'(?:\["(?:blue|green)"\]|\[\*\])?'
-    r": [a-z][a-z0-9_]*(?:, [a-z][a-z0-9_]*)*)"
+    r": [a-z][a-z0-9_]{0,79}(?:, [a-z][a-z0-9_]{0,79}){0,39})"
 )
 MAX_DETAILS = 20
 

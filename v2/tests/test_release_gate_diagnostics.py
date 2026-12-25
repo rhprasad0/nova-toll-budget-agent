@@ -128,6 +128,7 @@ def test_a_rejected_plan_names_what_changed_but_no_value(tmp_path: Path) -> None
             "REPORT": "import sys\nfrom scripts import blue_green as gate\n"
             "print('deployment_gate_detail=aws_iam_role.x: private value')\n"
             "print('deployment_gate_detail=private-value')\n"
+            "print('deployment_gate_detail=aws_iam_role.' + 'private' * 30 + ': policy')\n"
             f"gate.report_rejection(gate.Rejected('incomplete_or_drift', *{rejected.value.details!r}), 'incomplete_or_drift')\n"
             "sys.exit(1)",
         },
