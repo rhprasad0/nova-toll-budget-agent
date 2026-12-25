@@ -154,6 +154,15 @@ PATTERNS = (
 )
 
 
+DETAIL = re.compile(
+    r"deployment_gate_detail=("
+    r"[a-z][a-z0-9_]*\.[A-Za-z_][A-Za-z0-9_-]*"
+    r'(?:\["(?:blue|green)"\]|\[\*\])?'
+    r": [a-z][a-z0-9_]*(?:, [a-z][a-z0-9_]*)*)"
+)
+MAX_DETAILS = 20
+
+
 def _read(path: str) -> str:
     file_path = Path(path)
     with file_path.open("rb") as handle:
@@ -185,7 +194,20 @@ def classify_text(text: str) -> str:
     return "unclassified"
 
 
+def details(paths: list[str]) -> list[str]:
+    try:
+        text = "\n".join(_read(path) for path in paths)
+    except (OSError, UnicodeError):
+        return []
+    matches = [DETAIL.fullmatch(line) for line in text.splitlines()]
+    found = dict.fromkeys(match[1] for match in matches if match)
+    return list(found)[:MAX_DETAILS]
+
+
 def main(argv: list[str]) -> int:
+    if argv[1:2] == ["--details"]:
+        print("\n".join(details(argv[2:])))
+        return 0
     reason = classify(argv[1:])
     print(reason)
     return 0

@@ -88,6 +88,10 @@ run_private_stage() {
     esac
   fi
   _run_private_stage_emit "stage=$stage status=fail elapsed=$elapsed exit=$status reason=$reason"
+  local detail
+  while IFS= read -r detail; do
+    [[ -z "$detail" ]] || _run_private_stage_emit "stage=$stage detail=$detail"
+  done < <(python3 "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/classify_deployment_error.py" --details "$stdout_log" "$stderr_log" 2>/dev/null)
   # Callers read this flag after the helper returns to avoid duplicate failure reports.
   # shellcheck disable=SC2034
   PRIVATE_STAGE_REPORTED=1

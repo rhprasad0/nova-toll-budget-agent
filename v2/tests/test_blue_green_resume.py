@@ -325,7 +325,7 @@ def test_resume_record_read_failure_never_creates_a_pointer(
     monkeypatch.setattr(
         delivery, "aws", Mock(side_effect=delivery.checks.CheckFailure("cli"))
     )
-    with pytest.raises(delivery.checks.CheckFailure):
+    with pytest.raises(delivery.gate.Rejected, match="resume_record"):
         prepare(retry)
     assert isinstance(delivery.upload, Mock)
     delivery.upload.assert_not_called()

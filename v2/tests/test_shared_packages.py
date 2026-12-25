@@ -515,6 +515,29 @@ def test_primary_revision_drift_preserves_exact_configuration(
             assert development_validate(invalid, expected)["status"] == "rejected"
 
 
+def test_the_pull_request_check_rejects_the_drift_delivery_rejects() -> None:
+    document, retained, expected = package_plan("development", "prepare", "complete")
+    row = change(
+        "aws_iam_role.tollchat_runtime",
+        {"name": "runtime", "inline_policy": []},
+        {"name": "runtime", "inline_policy": [{"name": "documents"}]},
+    )
+    row.update(type="aws_iam_role", name="tollchat_runtime")
+    row["change"].update(before_sensitive={}, after_sensitive={})
+    document["resource_drift"] = [row]
+    named = ["aws_iam_role.tollchat_runtime: inline_policy"]
+    with pytest.raises(blue_green.Rejected, match="incomplete_or_drift") as rejected:
+        blue_green.validate_plan(
+            document, retained, "prepare", package_evidence=expected
+        )
+    assert list(rejected.value.details) == named
+    assert development_validate(document, expected) == {
+        "status": "rejected",
+        "reason_code": "incomplete_or_drift",
+        "drift": named,
+    }
+
+
 @pytest.mark.parametrize(
     "environment,legacy,workflow_sha",
     [

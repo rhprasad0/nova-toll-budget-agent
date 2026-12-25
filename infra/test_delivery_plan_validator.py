@@ -1140,7 +1140,10 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
     def test_accepts_pinned_metadata_and_keeps_drift_out_of_result(self) -> None:
         drift = [
             _resource_change(
-                "aws_iam_role.loader", "update", {"name": "old"}, {"name": "new"}
+                "aws_cloudfront_distribution.staging",
+                "update",
+                {"origin": []},
+                {"origin": []},
             )
         ]
         plan = lambda_plan()
@@ -1512,7 +1515,7 @@ class DeliveryPlanValidatorTests(unittest.TestCase):
         plan, manifest = _derived_fixture(0)
         producer = plan["resource_changes"].pop()
         cast(dict[str, object], plan)["resource_drift"] = [producer]
-        self.assert_reason("unknown_authorization_value", plan=plan, manifest=manifest)
+        self.assert_reason("incomplete_or_drift", plan=plan, manifest=manifest)
 
         plan, manifest = _derived_fixture(0)
         producer = plan["resource_changes"][1]

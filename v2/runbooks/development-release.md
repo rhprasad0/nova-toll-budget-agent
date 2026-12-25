@@ -41,8 +41,9 @@ the 1 GiB Athena cutoff; filter by time or add partitions then.
    configuration, require exactly one drift entry
    (`aws_s3_bucket.agent_measurement`, `lifecycle_rule` only) and no resource
    changes, and apply that exact file. A second refresh-only plan with the same
-   targets must show no drift. The PR's `trusted-development-plan` check passes
-   either way, so it is not evidence that the sync ran.
+   targets must show no drift. The PR's `trusted-development-plan` check
+   applies the same drift rule as delivery, so until the sync it fails on every
+   open PR and names the drifted resource.
 3. Development: apply from the reviewed PR head **before merge**. The trusted PR
    plan then sees main's old rule as the trace-enable transition that
    `infra/delivery_plan_validator.py` accepts, and the next delivery sees a
