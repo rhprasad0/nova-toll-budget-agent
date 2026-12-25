@@ -3239,13 +3239,17 @@ ROLE_POLICY_TYPES = (
 )
 
 
-@pytest.mark.parametrize("root", ["infra development", "infra production", "v2/infra"])
+@pytest.mark.parametrize("environment", ["development", "production"])
+@pytest.mark.parametrize("root", ["infra", "v2/infra"])
 def test_each_root_attaches_policies_only_to_roles_it_creates(
     root: str,
+    environment: str,
     development_plan: dict[str, dict[str, Any]],
+    production_plan: dict[str, dict[str, Any]],
     foundation_plans: dict[str, dict[str, dict[str, Any]]],
 ) -> None:
-    plan = development_plan if root == "v2/infra" else foundation_plans[root.split()[1]]
+    application = {"development": development_plan, "production": production_plan}
+    plan = (application if root == "v2/infra" else foundation_plans)[environment]
     created = {
         values["name"]
         for address, values in plan.items()
@@ -3264,7 +3268,7 @@ def test_each_root_attaches_policies_only_to_roles_it_creates(
         if (names := roles - created - {None})
     }
     assert not split, (
-        f"{root} attaches policies to roles it does not create: {split}. Define each "
+        f"{root} ({environment}) attaches policies to roles it does not create: {split}. Define each "
         "policy in the root that creates its role; otherwise that root's state goes "
         "stale and delivery rejects the drift."
     )
@@ -3272,14 +3276,19 @@ def test_each_root_attaches_policies_only_to_roles_it_creates(
 
 def test_the_runtime_may_export_its_trace_spans(
     development_plan: dict[str, dict[str, Any]],
+    production_plan: dict[str, dict[str, Any]],
 ) -> None:
-    policy = development_plan["aws_iam_role_policy.runtime_trace_export"]
-    assert policy["name"] == "nova-toll-v2-agentcore-trace-export-dev"
-    [statement] = json.loads(policy["policy"])["Statement"]
-    assert statement == {
-        "Sid": "ExportDevelopmentAgentSpans",
-        "Effect": "Allow",
-        "Action": "xray:PutTraceSegments",
-        "Resource": "*",
-        "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-1"}},
-    }
+    for plan, suffix, label in (
+        (development_plan, "-dev", "Development"),
+        (production_plan, "", "Production"),
+    ):
+        policy = plan["aws_iam_role_policy.runtime_trace_export"]
+        assert policy["name"] == f"nova-toll-v2-agentcore-trace-export{suffix}"
+        [statement] = json.loads(policy["policy"])["Statement"]
+        assert statement == {
+            "Sid": f"Export{label}AgentSpans",
+            "Effect": "Allow",
+            "Action": "xray:PutTraceSegments",
+            "Resource": "*",
+            "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-1"}},
+        }

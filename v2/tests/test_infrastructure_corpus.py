@@ -369,8 +369,9 @@ def test_corpus_chunks_role_only_reads_gold_embeds_with_titan_and_connects_as_it
     assert not any("corpus_chunks" in a for a in foundation_plans["production"])
 
 
-def test_the_development_runtime_may_search_the_documents(
+def test_only_the_development_runtime_may_search_the_documents(
     development_plan: Plan,
+    production_plan: Plan,
 ) -> None:
     granted = policy(
         development_plan,
@@ -386,6 +387,7 @@ def test_the_development_runtime_may_search_the_documents(
             "arn:aws:rds-db:us-east-1:903859731897:dbuser:db-0/corpus_chunks_reader",
         ),
     }
+    assert not any("runtime_documents" in a for a in production_plan)
 
 
 def test_corpus_silver_role_reads_documents_and_writes_only_silver_tables(
