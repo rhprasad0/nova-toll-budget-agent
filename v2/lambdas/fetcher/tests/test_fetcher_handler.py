@@ -347,10 +347,18 @@ class Bucket:
     def __init__(self, keys: set[str]) -> None:
         self.objects = dict.fromkeys(keys, b"live")
 
-    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict[str, object]:
-        return {
-            "Contents": [{"Key": key} for key in self.objects if key.startswith(Prefix)]
+    def list_objects_v2(
+        self, *, Bucket: str, Prefix: str, ContinuationToken: str = ""
+    ) -> dict[str, object]:
+        keys = sorted(key for key in self.objects if key.startswith(Prefix))
+        first = int(ContinuationToken or 0)
+        page: dict[str, object] = {
+            "Contents": [{"Key": key} for key in keys[first : first + 1000]],
+            "IsTruncated": len(keys) > first + 1000,
         }
+        if page["IsTruncated"]:
+            page["NextContinuationToken"] = str(first + 1000)
+        return page
 
     def put_object(self, *, Key: str, Body: bytes, **_: object) -> None:
         assert Key not in self.objects
@@ -553,6 +561,8 @@ TRAVEL_TIMES_URL = (
     "travelTimeTMDD/current/travelTime_tmdd.xml"
 )
 
+LOST_MINUTES = ("0458", "0459", "2130", "2131")
+
 
 @pytest.fixture
 def road_fetcher(monkeypatch: pytest.MonkeyPatch) -> Bucket:
@@ -590,10 +600,37 @@ def test_a_travel_times_poll_is_stored_compressed_and_unchanged(
     assert gzip.decompress(road_fetcher.objects[key]) == body
 
 
-def test_a_feed_without_an_archive_cannot_be_backfilled(road_fetcher: Bucket) -> None:
-    with pytest.raises(RuntimeError, match=r"no archive for feed\(s\): travel-times"):
-        handler.handler({"backfill": WINDOW}, Context())
-    assert road_fetcher.objects == {}
+def test_backfill_fills_only_the_lost_minutes_of_a_day_longer_than_one_listing(
+    monkeypatch: pytest.MonkeyPatch, road_fetcher: Bucket
+) -> None:
+    day = datetime(2026, 12, 17, tzinfo=UTC)
+    stored = scheduled_keys("travel-times", day, day + timedelta(hours=23, minutes=59))
+    lost = [
+        f"raw/feed=travel-times/date=2026-12-17/{at}Z.xml.gz" for at in LOST_MINUTES
+    ]
+    road_fetcher.objects = dict.fromkeys(stored - set(lost), b"live")
+    updated = {"0458": "04:57:41", "0459": "04:59:13", "2130": "21:12:13"}
+
+    def archive(url: str, timeout: float | None = None) -> io.BytesIO:
+        folder, name = url.partition("?")[0].split("/archive/")[1].rsplit("/", 1)
+        at = name.removeprefix("travelTime_tmdd_20261217_").removesuffix(".xml")
+        assert folder == f"2026/12/17/{at[:2]}"
+        if at not in updated:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", Message(), None)
+        return io.BytesIO(f'<x lastUpdated="2026-12-17T{updated[at]}.8Z"/>'.encode())
+
+    monkeypatch.setattr(handler.urllib.request, "urlopen", archive)
+    window = {"start": day.isoformat(), "end": (day + timedelta(days=1)).isoformat()}
+    road_fetcher.objects["raw/feed=travel-times/date=2026-12-18/0000Z.xml.gz"] = b"live"
+
+    result = handler.handler({"backfill": window}, Context())
+
+    assert result["filled"] == lost[:2] and result["pending"] == []
+    assert result["unfilled"] == {
+        lost[2]: "travel-times archive file was not updated at 2026-12-17T21:30Z",
+        lost[3]: "travel-times fetch failed: HTTP 403",
+    }
+    assert b"04:57:41" in gzip.decompress(road_fetcher.objects[lost[0]])
 
 
 def test_each_function_polls_only_the_feeds_it_holds_a_token_for(

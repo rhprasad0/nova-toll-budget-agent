@@ -38,6 +38,17 @@ data "aws_iam_policy_document" "road_feed_fetcher" {
   }
 
   statement {
+    sid       = "FindMissingPolls"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::nova-toll-raw-${local.account_id}"]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = [for feed in keys(local.road_feeds) : "raw/feed=${feed}/*"]
+    }
+  }
+
+  statement {
     sid       = "EncryptRawObjects"
     actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
     resources = [aws_kms_key.raw.arn]
@@ -74,7 +85,7 @@ resource "aws_lambda_function" "road_feed_fetcher" {
   role          = aws_iam_role.road_feed_fetcher[0].arn
   runtime       = "python3.13"
   handler       = "handler.handler"
-  timeout       = 60
+  timeout       = 110
   memory_size   = 512
 
   filename         = local.fetcher_zip_path
@@ -120,6 +131,23 @@ resource "aws_lambda_permission" "road_feed" {
   function_name = aws_lambda_function.road_feed_fetcher[0].function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.road_feed[each.key].arn
+}
+
+resource "aws_cloudwatch_metric_alarm" "road_feed_fetcher_errors" {
+  count               = local.road_feed_dev_count
+  alarm_name          = "road-feed-fetcher-errors"
+  alarm_description   = "road-feed-fetcher (v2/lambdas/fetcher/handler.py) lost a scheduled poll of a VDOT road feed: the poll failed, or Lambda could not run it. Logs: /aws/lambda/road-feed-fetcher."
+  namespace           = "AWS/Lambda"
+  metric_name         = "AsyncEventsDropped"
+  dimensions          = { FunctionName = aws_lambda_function.road_feed_fetcher[0].function_name }
+  period              = 300
+  evaluation_periods  = 1
+  statistic           = "Sum"
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = aws_sns_topic.factory_dashboard_alarms[*].arn
+  ok_actions          = aws_sns_topic.factory_dashboard_alarms[*].arn
 }
 
 resource "aws_cloudwatch_metric_alarm" "road_feed_stale" {

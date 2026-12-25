@@ -172,6 +172,7 @@ resource "aws_iam_role_policy" "factory_log_scan" {
           "/aws/lambda/tollchat-v2-",
           "/aws/lambda/toll-v2-pricing-loader-dev",
           "/aws/lambda/toll-fetcher",
+          "/aws/lambda/road-feed-fetcher",
         ] : "arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:${prefix}*"]
       },
       {
@@ -234,7 +235,7 @@ resource "aws_iam_role_policy" "factory_remediate" {
         Sid    = "ReadFetcherAndLoaderLogs"
         Effect = "Allow"
         Action = "logs:FilterLogEvents"
-        Resource = [for name in ["toll-fetcher", "toll-v2-pricing-loader-dev"] :
+        Resource = [for name in ["toll-fetcher", "road-feed-fetcher", "toll-v2-pricing-loader-dev"] :
           "arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${name}:*"
         ]
       },
@@ -245,10 +246,12 @@ resource "aws_iam_role_policy" "factory_remediate" {
         Resource = "*"
       },
       {
-        Sid      = "InspectAndBackfillFetcher"
-        Effect   = "Allow"
-        Action   = ["lambda:GetFunctionConfiguration", "lambda:GetFunctionConcurrency", "lambda:InvokeFunction"]
-        Resource = "arn:aws:lambda:us-east-1:${data.aws_caller_identity.current.account_id}:function:${aws_lambda_function.fetcher.function_name}"
+        Sid    = "InspectAndBackfillFetcher"
+        Effect = "Allow"
+        Action = ["lambda:GetFunctionConfiguration", "lambda:GetFunctionConcurrency", "lambda:InvokeFunction"]
+        Resource = [for name in concat([aws_lambda_function.fetcher.function_name], aws_lambda_function.road_feed_fetcher[*].function_name) :
+          "arn:aws:lambda:us-east-1:${data.aws_caller_identity.current.account_id}:function:${name}"
+        ]
       },
     ]
   })

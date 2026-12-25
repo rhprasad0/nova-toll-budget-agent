@@ -28,6 +28,7 @@ LAMBDAS = (
     "/aws/lambda/tollchat-v2-",
     "/aws/lambda/toll-v2-pricing-loader-dev",
     "/aws/lambda/toll-fetcher",
+    "/aws/lambda/road-feed-fetcher",
 )
 OVERLAP = timedelta(minutes=5)
 ROW_LIMIT = 10000

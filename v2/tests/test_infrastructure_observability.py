@@ -557,9 +557,12 @@ def test_only_developments_fetcher_alarm_starts_a_remediation(
         foundation_plans[name] for name in ("development", "production")
     )
     alarm = "aws_cloudwatch_metric_alarm.fetcher_errors"
-    assert development[alarm]["alarm_name"] == remediate.ALARM
-    assert remediate.ALARM in REMEDIATED_ALARMS
+    road_alarm = "aws_cloudwatch_metric_alarm.road_feed_fetcher_errors[0]"
+    assert development[alarm]["alarm_name"] == remediate.TOLLS.alarm
+    assert development[road_alarm]["alarm_name"] == remediate.ROADS.alarm
+    assert {remediate.TOLLS.alarm, remediate.ROADS.alarm} == REMEDIATED_ALARMS
     assert not production[alarm].get("ok_actions")
+    assert road_alarm not in production
     assert "aws_sns_topic.factory_dashboard_alarms[0]" not in production
 
     role = "aws_iam_role_policy.factory_remediate[0]"

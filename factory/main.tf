@@ -66,7 +66,7 @@ locals {
     }
     remediate = {
       name        = "tollchat-remediate"
-      description = "Assesses one toll fetcher outage from the evidence AWS holds and files a GitHub issue when a code change would fix it."
+      description = "Assesses one outage of a VDOT feed fetcher from the evidence AWS holds and files a GitHub issue when a code change would fix it."
       prompt      = "remediate"
       effort      = "high"
       web         = false

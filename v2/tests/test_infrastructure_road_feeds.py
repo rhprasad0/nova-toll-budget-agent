@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -13,13 +14,13 @@ FUNCTION = "aws_lambda_function.road_feed_fetcher[0]"
 RAW = "arn:aws:s3:::nova-toll-raw-903859731897"
 
 
-def fetcher_feeds() -> dict[str, dict[str, Any]]:
+def fetcher_module() -> ModuleType:
     path = REPO_ROOT / "v2/lambdas/fetcher/handler.py"
     spec = importlib.util.spec_from_file_location("road_feed_handler", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.FEEDS
+    return module
 
 
 def scheduled(plan: Plan) -> dict[str, str]:
@@ -46,7 +47,7 @@ def test_every_scheduled_road_feed_can_be_polled_and_stored(
     }
     for feed, key in feeds.items():
         assert feed == key
-        config = fetcher_feeds()[feed]
+        config = fetcher_module().FEEDS[feed]
         parameter = variables[config["token_param_env"]]
         assert any(
             arn.endswith(f":903859731897:parameter{parameter}")
@@ -62,25 +63,44 @@ def test_every_scheduled_road_feed_can_be_polled_and_stored(
     }
 
 
-def test_a_road_feed_failure_is_mailed_and_never_starts_a_toll_repair(
+def test_one_lost_road_poll_starts_its_own_repair_and_silence_is_mailed(
     foundation_development_plan: Plan,
 ) -> None:
-    from dashboard.alarm_issues import REMEDIATED_ALARMS
     from factory import remediate
 
     plan = foundation_development_plan
-    assert plan[FUNCTION]["function_name"] != remediate.FETCHER
-    assert plan[FUNCTION]["memory_size"] == 512
-    for feed in scheduled(plan):
-        alarm = plan[f'aws_cloudwatch_metric_alarm.road_feed_stale["{feed}"]']
-        assert alarm["alarm_name"] not in REMEDIATED_ALARMS
-        assert (alarm["metric_name"], alarm["dimensions"]) == (
-            "PollSuccess",
-            {"feed": feed},
-        )
-        assert alarm["treat_missing_data"] == "breaching"
+    function = plan[FUNCTION]
+    assert function["function_name"] == remediate.ROADS.fetcher
+    assert function["memory_size"] == 512
+    assert set(remediate.ROADS.feeds) == set(scheduled(plan))
+    lost = plan["aws_cloudwatch_metric_alarm.road_feed_fetcher_errors[0]"]
+    assert lost["metric_name"] == "AsyncEventsDropped"
+    assert lost["dimensions"] == {"FunctionName": remediate.ROADS.fetcher}
+    assert (lost["statistic"], lost["threshold"]) == ("Sum", 1)
     invoke = plan["aws_lambda_function_event_invoke_config.road_feed_fetcher[0]"]
     assert invoke["maximum_retry_attempts"] == 0
+    for feed in scheduled(plan):
+        silent = plan[f'aws_cloudwatch_metric_alarm.road_feed_stale["{feed}"]']
+        assert silent["dimensions"] == {"feed": feed}
+        assert silent["treat_missing_data"] == "breaching"
+
+
+def test_the_road_fetcher_can_list_and_has_time_to_backfill(
+    foundation_development_plan: Plan,
+) -> None:
+    plan = foundation_development_plan
+    reserve = fetcher_module().BACKFILL_RESERVE_MILLIS / 1000
+    assert reserve + 30 <= plan[FUNCTION]["timeout"] < 120
+    (listing,) = (
+        statement
+        for statement in plan["data.aws_iam_policy_document.road_feed_fetcher[0]"][
+            "statement"
+        ]
+        if statement["actions"] == ["s3:ListBucket"]
+    )
+    assert listing["resources"] == [RAW]
+    (condition,) = listing["condition"]
+    assert set(condition["values"]) == {f"raw/feed={f}/*" for f in scheduled(plan)}
 
 
 def test_production_collects_no_road_feeds(foundation_production_plan: Plan) -> None:

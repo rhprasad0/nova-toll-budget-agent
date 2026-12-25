@@ -8,7 +8,7 @@ only the feeds whose token parameter its environment names.
   failing must never stop the other's PUT.
 - The token rides in the URL query string, so a failure is reported by its
   HTTP status or exception type, never by the exception's own text.
-- A "backfill" event fetches the toll polls missing from S3 from VDOT's archive.
+- A "backfill" event fetches the polls missing from S3 from VDOT's archive.
 """
 
 import csv
@@ -32,6 +32,7 @@ TIMEOUT_SECONDS = 30
 ARCHIVE_DELAY = timedelta(minutes=15)
 BACKFILL_RESERVE_MILLIS = 70_000
 I95_INTERVAL_END_COLUMN = 5
+LAST_UPDATED = re.compile(rb'lastUpdated="(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)')
 _DRILL_ID = re.compile(r"[a-f0-9]{16}\Z")
 
 
@@ -41,6 +42,7 @@ class FetchError(RuntimeError):
 
 class FeedConfig(TypedDict):
     url: str
+    archive_url: str
     token_param_env: str
     extension: str
     tick_minutes: int
@@ -62,7 +64,9 @@ class S3Client(Protocol):
         SSEKMSKeyId: str,
     ) -> object: ...
 
-    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict[str, Any]: ...
+    def list_objects_v2(
+        self, *, Bucket: str, Prefix: str, ContinuationToken: str = ...
+    ) -> dict[str, Any]: ...
 
 
 class LambdaContext(Protocol):
@@ -81,6 +85,11 @@ FEEDS: dict[str, FeedConfig] = {
             "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
             "tollRoad/I95/current/tollingTripPricing_I95.csv"
         ),
+        "archive_url": (
+            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+            "tollRoad/I95/archive/{0:%Y/%m/%d/%H/%M}/"
+            "tollingTripPricing_I95_{0:%Y%m%d_%H%M}.csv"
+        ),
         "token_param_env": "I95_TOKEN_PARAM",
         "extension": "csv",
         "tick_minutes": 5,
@@ -90,6 +99,11 @@ FEEDS: dict[str, FeedConfig] = {
         "url": (
             "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
             "tollRoad/I66/current/tollingTripPricing-I66.xml"
+        ),
+        "archive_url": (
+            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+            "tollRoad/I66/archive/{0:%Y/%m/%d/%H/%M}/"
+            "tollingTripPricing-I66_{0:%Y%m%d_%H%M}.xml"
         ),
         "token_param_env": "I66_TOKEN_PARAM",
         "extension": "xml",
@@ -101,6 +115,11 @@ FEEDS: dict[str, FeedConfig] = {
             "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
             "travelTime/travelTimeTMDD/current/travelTime_tmdd.xml"
         ),
+        "archive_url": (
+            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+            "travelTime/travelTimeTMDD/archive/{0:%Y/%m/%d/%H}/"
+            "travelTime_tmdd_{0:%Y%m%d_%H%M}.xml"
+        ),
         "token_param_env": "TRAVEL_TIMES_TOKEN_PARAM",
         "extension": "xml.gz",
         "tick_minutes": 1,
@@ -108,18 +127,7 @@ FEEDS: dict[str, FeedConfig] = {
     },
 }
 
-ARCHIVE_URLS = {
-    "i95": (
-        "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
-        "tollRoad/I95/archive/{0:%Y/%m/%d/%H/%M}/"
-        "tollingTripPricing_I95_{0:%Y%m%d_%H%M}.csv"
-    ),
-    "i66": (
-        "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
-        "tollRoad/I66/archive/{0:%Y/%m/%d/%H/%M}/"
-        "tollingTripPricing-I66_{0:%Y%m%d_%H%M}.xml"
-    ),
-}
+TOLL_FEEDS = ("i95", "i66")
 
 # Lazy singletons: created on first use, not at import time, so tests can
 # stub them without a real AWS region/credentials configured.
@@ -234,6 +242,20 @@ def _poll_feed(
     return key
 
 
+def _stored_keys(prefix: str) -> list[str]:
+    s3 = cast(S3Client, _client("s3"))
+    page = s3.list_objects_v2(Bucket=os.environ["RAW_BUCKET"], Prefix=prefix)
+    keys = [stored["Key"] for stored in page.get("Contents", [])]
+    while page.get("IsTruncated"):
+        page = s3.list_objects_v2(
+            Bucket=os.environ["RAW_BUCKET"],
+            Prefix=prefix,
+            ContinuationToken=page["NextContinuationToken"],
+        )
+        keys += [stored["Key"] for stored in page.get("Contents", [])]
+    return keys
+
+
 def _missing_ticks(
     feed: str, start: datetime, end: datetime
 ) -> list[tuple[datetime, str]]:
@@ -246,13 +268,10 @@ def _missing_ticks(
         key = _s3_key(feed, tick, cfg["extension"], cfg["tick_minutes"])
         expected.append((tick, key))
         tick += step
-    s3 = cast(S3Client, _client("s3"))
     present = {
-        stored["Key"]
+        key
         for day in sorted({key.rpartition("/")[0] for _, key in expected})
-        for stored in s3.list_objects_v2(
-            Bucket=os.environ["RAW_BUCKET"], Prefix=f"{day}/"
-        ).get("Contents", [])
+        for key in _stored_keys(f"{day}/")
     }
     return [(tick, key) for tick, key in expected if key not in present]
 
@@ -269,7 +288,24 @@ def _holds_interval(feed: str, body: bytes, interval_end: datetime) -> bool:
     }
 
 
-def _fetch_archived(feed: str, tick: datetime, token: str) -> bytes:
+def _fetch_archived_snapshot(feed: str, tick: datetime, token: str) -> bytes:
+    """The archived file VDOT published in the minute of the poll at `tick`.
+
+    The archive is named in UTC and has a file for every minute. Its contents
+    were last updated up to a minute either side of that name.
+    """
+    body = _fetch_feed(feed, FEEDS[feed]["archive_url"].format(tick), token)
+    updated = LAST_UPDATED.search(body)
+    if updated is None or abs(
+        datetime.fromisoformat(f"{updated[1].decode()}+00:00") - tick
+    ) >= timedelta(minutes=1):
+        raise FetchError(
+            f"{feed} archive file was not updated at {tick:%Y-%m-%dT%H:%MZ}"
+        )
+    return body
+
+
+def _fetch_archived_interval(feed: str, tick: datetime, token: str) -> bytes:
     """The archived file that holds the toll interval the poll at `tick` captures.
 
     The archive is named in Eastern time. I-95 has a file every 10 minutes,
@@ -289,7 +325,7 @@ def _fetch_archived(feed: str, tick: datetime, token: str) -> bytes:
         named = (interval_end + timedelta(minutes=offset)).astimezone(
             ZoneInfo("America/New_York")
         )
-        url = ARCHIVE_URLS[feed].format(named)
+        url = FEEDS[feed]["archive_url"].format(named)
         try:
             body = _fetch_feed(feed, url, token)
         except FetchError as exc:
@@ -308,9 +344,6 @@ def _backfill(
     Returns the keys filled, the keys the archive could not fill with the
     reason, and the keys still pending because time ran out or it was a dry run.
     """
-    unarchived = [feed for feed in feeds if feed not in ARCHIVE_URLS]
-    if unarchived:
-        raise RuntimeError(f"no archive for feed(s): {', '.join(unarchived)}")
     try:
         window = cast(dict[str, Any], request)
         start = datetime.fromisoformat(window["start"])
@@ -327,6 +360,9 @@ def _backfill(
     unfilled: dict[str, str] = {}
     pending: list[str] = []
     for feed in feeds:
+        fetch_archived = (
+            _fetch_archived_interval if feed in TOLL_FEEDS else _fetch_archived_snapshot
+        )
         for tick, key in _missing_ticks(feed, start.astimezone(UTC), end):
             if (
                 dry_run
@@ -335,7 +371,7 @@ def _backfill(
                 pending.append(key)
                 continue
             try:
-                _put_raw(key, _fetch_archived(feed, tick, _load_token(feed)))
+                _put_raw(key, fetch_archived(feed, tick, _load_token(feed)))
             except Exception as exc:
                 unfilled[key] = _reason(exc)
                 logger.error("backfill failed key=%s: %s", key, unfilled[key])
