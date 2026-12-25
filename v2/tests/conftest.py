@@ -39,6 +39,16 @@ def development_plan() -> dict[str, dict[str, Any]]:
     return infrastructure_plan.planned(infrastructure_plan.ROOT)
 
 
+@pytest.fixture(scope="session")
+def production_plan() -> dict[str, dict[str, Any]]:
+    """What v2/infra plans for production, by address, with mocked providers."""
+    from scripts import infrastructure_plan
+
+    if not shutil.which("terraform") or not infrastructure_plan.PROVIDERS.is_dir():
+        pytest.skip("Run terraform -chdir=v2/infra init -backend=false")
+    return infrastructure_plan.planned(infrastructure_plan.ROOT, "production")
+
+
 FOUNDATION_DEVELOPMENT_TEST = """
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {

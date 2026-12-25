@@ -290,20 +290,7 @@ resource "aws_xray_trace_segment_destination" "production" {
   depends_on  = [aws_cloudwatch_log_resource_policy.production_transaction_search]
 }
 
-resource "aws_iam_role_policy" "production_agentcore_trace_export" {
-  count = var.environment == "production" ? 1 : 0
-  name  = "nova-toll-v2-agentcore-trace-export"
-  role  = "nova-toll-v2-agentcore-runtime"
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Sid      = "ExportProductionAgentSpans"
-      Effect   = "Allow"
-      Action   = "xray:PutTraceSegments"
-      Resource = "*"
-      Condition = {
-        StringEquals = { "aws:RequestedRegion" = "us-east-1" }
-      }
-    }]
-  })
+removed {
+  from = aws_iam_role_policy.production_agentcore_trace_export
+  lifecycle { destroy = false }
 }

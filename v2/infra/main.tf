@@ -364,3 +364,54 @@ resource "aws_cloudwatch_metric_alarm" "failure_queues" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = local.alarm_actions
 }
+
+resource "aws_iam_role_policy" "runtime_trace_export" {
+  name = "nova-toll-v2-agentcore-trace-export${local.suffix}"
+  role = aws_iam_role.tollchat_runtime.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "Export${title(var.environment)}AgentSpans"
+      Effect   = "Allow"
+      Action   = "xray:PutTraceSegments"
+      Resource = "*"
+      Condition = {
+        StringEquals = { "aws:RequestedRegion" = data.aws_region.current.region }
+      }
+    }]
+  })
+}
+
+import {
+  to = aws_iam_role_policy.runtime_trace_export
+  id = "nova-toll-v2-agentcore-runtime${local.suffix}:nova-toll-v2-agentcore-trace-export${local.suffix}"
+}
+
+resource "aws_iam_role_policy" "runtime_documents" {
+  for_each = toset(local.is_development ? ["search-toll-documents"] : [])
+  name     = each.key
+  role     = aws_iam_role.tollchat_runtime.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "EmbedQueriesWithTitan"
+        Effect   = "Allow"
+        Action   = "bedrock:InvokeModel"
+        Resource = "arn:aws:bedrock:${data.aws_region.current.region}::foundation-model/amazon.titan-embed-text-v2:0"
+      },
+      {
+        Sid      = "ConnectAsChunksReader"
+        Effect   = "Allow"
+        Action   = "rds-db:connect"
+        Resource = "arn:aws:rds-db:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:dbuser:${var.foundation.db_instance.resource_id}/corpus_chunks_reader"
+      },
+    ]
+  })
+}
+
+import {
+  for_each = toset(local.is_development ? ["search-toll-documents"] : [])
+  to       = aws_iam_role_policy.runtime_documents[each.key]
+  id       = "nova-toll-v2-agentcore-runtime${local.suffix}:${each.key}"
+}

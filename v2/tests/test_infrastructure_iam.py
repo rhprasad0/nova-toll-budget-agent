@@ -7,7 +7,7 @@ import tempfile
 from copy import deepcopy
 from pathlib import Path
 from textwrap import dedent
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -607,15 +607,6 @@ def _assert_development_delivery_state_and_application_policy(source: str) -> No
         "PassExistingAgentCoreRuntimeRole": ["iam:PassRole"],
         "PassAgentCoreTraceLogsRole": ["iam:PassRole"],
         "PassAgentCoreTraceFirehoseRole": ["iam:PassRole"],
-        "ManageAgentCoreTraceRuntimePolicy": ["iam:PutRolePolicy"],
-    }
-    assert by_sid["ManageAgentCoreTraceRuntimePolicy"] == {
-        "sid": "ManageAgentCoreTraceRuntimePolicy",
-        "actions": ["iam:PutRolePolicy"],
-        "resources": [
-            "arn:aws:iam::${local.development_delivery_account_id}:role/nova-toll-v2-agentcore-runtime-dev"
-        ],
-        "conditions": [],
     }
     temporary_sids = {
         "RetireUsagePublisherIam",
@@ -2436,7 +2427,6 @@ def test_agentcore_trace_iam_is_exact_scoped_and_production_excluded(
             "ReadAgentCoreTraceFirehose",
             "ManageAgentCoreTraceSubscriptions",
             "ManageAgentCoreTraceFirehose",
-            "ManageAgentCoreTraceRuntimePolicy",
             "PassAgentCoreTraceLogsRole",
             "PassAgentCoreTraceFirehoseRole",
             "ManageAgentCoreTraceRetention",
@@ -2469,7 +2459,6 @@ def test_agentcore_trace_iam_is_exact_scoped_and_production_excluded(
         "ReadAgentCoreTraceFirehose",
         "ManageAgentCoreTraceSubscriptions",
         "ManageAgentCoreTraceFirehose",
-        "ManageAgentCoreTraceRuntimePolicy",
         "PassAgentCoreTraceLogsRole",
         "PassAgentCoreTraceFirehoseRole",
         "ManageAgentCoreTraceRetention",
@@ -2755,7 +2744,7 @@ def test_development_delivery_policy_set_is_deterministic_and_bounded(
     ],
 ) -> None:
     statements = parsed_policy_document(FOUNDATION_IAM, "development_delivery")
-    assert len(statements) == 62
+    assert len(statements) == 61
     expected_groups = {
         "state": (
             0,
@@ -2796,14 +2785,13 @@ def test_development_delivery_policy_set_is_deterministic_and_bounded(
         ),
         "trace": (
             19,
-            30,
+            29,
             [
                 "ReadAgentCoreTraceSubscription",
                 "ReadAgentCoreTraceRoles",
                 "ReadAgentCoreTraceFirehose",
                 "ManageAgentCoreTraceSubscriptions",
                 "ManageAgentCoreTraceFirehose",
-                "ManageAgentCoreTraceRuntimePolicy",
                 "PassAgentCoreTraceLogsRole",
                 "PassAgentCoreTraceFirehoseRole",
                 "ManageApplicationAlarms",
@@ -2812,8 +2800,8 @@ def test_development_delivery_policy_set_is_deterministic_and_bounded(
             ],
         ),
         "storage": (
-            30,
-            36,
+            29,
+            35,
             [
                 "ManageApplicationSiteBuckets",
                 "ManageApplicationMeasurementBucket",
@@ -2824,8 +2812,8 @@ def test_development_delivery_policy_set_is_deterministic_and_bounded(
             ],
         ),
         "data": (
-            36,
-            46,
+            35,
+            45,
             [
                 "UseApplicationKmsKeys",
                 "ReadRetainedMeasurementKey",
@@ -2840,8 +2828,8 @@ def test_development_delivery_policy_set_is_deterministic_and_bounded(
             ],
         ),
         "runtime": (
-            46,
-            54,
+            45,
+            53,
             [
                 "ReadRetiredUsagePublisherIam",
                 "ReadRetiredUsagePublisherLambda",
@@ -2854,8 +2842,8 @@ def test_development_delivery_policy_set_is_deterministic_and_bounded(
             ],
         ),
         "edge": (
-            54,
-            62,
+            53,
+            61,
             [
                 "ReadApplicationApiGateway",
                 "PublishApplicationApiGatewayDeployments",
@@ -2874,7 +2862,7 @@ def test_development_delivery_policy_set_is_deterministic_and_bounded(
     _assert_markets_policy_is_publisher_scoped(
         rendered_documents["markets"], reads_only=False
     )
-    assert len(rendered_aggregate) == len(statements) == 62
+    assert len(rendered_aggregate) == len(statements) == 61
     rendered_by_sid = {statement["Sid"]: statement for statement in rendered_aggregate}
     assert rendered_by_sid["ReadApplicationKmsAliases"]["Condition"] == {
         "StringEquals": {"aws:RequestedRegion": "us-east-1"}
@@ -3240,3 +3228,67 @@ def test_slice_2b_timed_role_trust_adds_only_the_development_environment_subject
     )
     assert "environment:production" not in trust
     assert 'sts:AssumeRole"' not in trust
+
+
+ROLE_POLICY_TYPES = (
+    "aws_iam_policy_attachment",
+    "aws_iam_role_policies_exclusive",
+    "aws_iam_role_policy",
+    "aws_iam_role_policy_attachment",
+    "aws_iam_role_policy_attachments_exclusive",
+)
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+@pytest.mark.parametrize("root", ["infra", "v2/infra"])
+def test_each_root_attaches_policies_only_to_roles_it_creates(
+    root: str,
+    environment: str,
+    development_plan: dict[str, dict[str, Any]],
+    production_plan: dict[str, dict[str, Any]],
+    foundation_plans: dict[str, dict[str, dict[str, Any]]],
+) -> None:
+    application = {"development": development_plan, "production": production_plan}
+    plan = (application if root == "v2/infra" else foundation_plans)[environment]
+    created = {
+        values["name"]
+        for address, values in plan.items()
+        if address.startswith("aws_iam_role.")
+    }
+    attached = {
+        address: {values.get("role"), values.get("role_name")}
+        | set(values.get("roles") or [])
+        for address, values in plan.items()
+        if address.split(".")[0] in ROLE_POLICY_TYPES
+    }
+    assert created and attached
+    split = {
+        address: names
+        for address, roles in attached.items()
+        if (names := roles - created - {None})
+    }
+    assert not split, (
+        f"{root} ({environment}) attaches policies to roles it does not create: {split}. Define each "
+        "policy in the root that creates its role; otherwise that root's state goes "
+        "stale and delivery rejects the drift."
+    )
+
+
+def test_the_runtime_may_export_its_trace_spans(
+    development_plan: dict[str, dict[str, Any]],
+    production_plan: dict[str, dict[str, Any]],
+) -> None:
+    for plan, suffix, label in (
+        (development_plan, "-dev", "Development"),
+        (production_plan, "", "Production"),
+    ):
+        policy = plan["aws_iam_role_policy.runtime_trace_export"]
+        assert policy["name"] == f"nova-toll-v2-agentcore-trace-export{suffix}"
+        [statement] = json.loads(policy["policy"])["Statement"]
+        assert statement == {
+            "Sid": f"Export{label}AgentSpans",
+            "Effect": "Allow",
+            "Action": "xray:PutTraceSegments",
+            "Resource": "*",
+            "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-1"}},
+        }

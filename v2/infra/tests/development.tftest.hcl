@@ -129,3 +129,41 @@ override_data {
 run "development" {
   command = plan
 }
+
+run "production" {
+  command = plan
+  variables {
+    environment                      = "production"
+    enable_development_custom_domain = false
+    release_slots = {
+      for name, slot in var.release_slots : name => merge(slot, {
+        runtime_id = name == "green" ? "nova_toll_v2_green-Green00000" : "nova_toll_v2-Blue000000"
+        runtime_environment = merge(slot.runtime_environment, {
+          DB_NAME         = "nova_toll"
+          DB_USER         = "tollchat_agent"
+          PRICING_DB_USER = "pricing_caller"
+        })
+        proxy_environment = merge(slot.proxy_environment, {
+          SESSION_TABLE_NAME = "tollchat-v2-anonymous-sessions"
+        })
+      })
+    }
+  }
+  override_resource {
+    target          = aws_acm_certificate.site[0]
+    override_during = plan
+    values = {
+      arn = "arn:aws:acm:us-east-1:920534282028:certificate/00000000-0000-0000-0000-000000000000"
+      domain_validation_options = [{
+        domain_name           = "tollchat.ai"
+        resource_record_name  = "_validation.tollchat.ai"
+        resource_record_type  = "CNAME"
+        resource_record_value = "_validation.acm.example"
+      }]
+    }
+  }
+  override_data {
+    target = data.aws_caller_identity.current
+    values = { account_id = "920534282028" }
+  }
+}

@@ -311,6 +311,37 @@ On V2 every runtime update builds a snapshot and takes minutes. To roll back, se
 agent creates at import is shared by every restored session, so keep per-session
 values in the request path.
 
+## Runtime role policies
+
+`v2/infra` owns the runtime role ([agentcore.tf](../infra/agentcore.tf)) and every
+policy on it (there and in [main.tf](../infra/main.tf)).
+A release cannot change them, so an administrator applies a policy change with a
+saved plan targeted at that policy. Then sync state, because the role still records
+the old policy text and release gates reject that as `incomplete_or_drift`: save a
+`-refresh-only` plan targeting `aws_iam_role.tollchat_runtime`, require exactly one
+drift entry (that role, `inline_policy` only) and no resource changes, and apply that
+exact file.
+
+Three of these policies moved here from root `infra/` (#1041). Do this once per
+environment, from `main` **after merge**. The PR plan check runs main's Terraform,
+so applying before merge would make it propose deleting the policies and fail every
+PR, including the one that moves them.
+
+1. Development: apply right after merge, with no delivery running. Until then every
+   PR plan check and delivery fails closed on the pending imports. Production: apply
+   when no production recovery is pending, and start the next protected production
+   release right away. After the apply, plans from older source propose deleting the
+   policies and release gates reject them, recovery included. Never apply such a plan.
+2. In `v2/infra`, save a plan targeting `aws_iam_role_policy.runtime_trace_export`
+   and `aws_iam_role_policy.runtime_documents` with the currently deployed release
+   inputs. Require only imports with no field changes: two in development, one in
+   production. Apply that exact file.
+3. In `infra`, save a plan targeting the addresses in its `removed` blocks for these
+   policies. Require only `forget` actions: two in development, one in production.
+   Apply that exact file. The next full `infra` apply also drops an unused
+   delivery-role permission (`ManageAgentCoreTraceRuntimePolicy`); it can wait.
+4. Development: merge `main` into other open PRs so that their plan checks pass.
+
 ## Manual application recovery
 
 Automatic recovery ends with the observation window. For cancellation or runner

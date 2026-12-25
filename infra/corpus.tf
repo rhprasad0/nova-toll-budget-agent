@@ -822,23 +822,7 @@ resource "aws_iam_role_policy" "corpus_chunks" {
   policy = data.aws_iam_policy_document.corpus_chunks[0].json
 }
 
-data "aws_iam_policy_document" "runtime_documents" {
-  count = local.corpus_dev_count
-  statement {
-    sid       = "EmbedQueriesWithTitan"
-    actions   = ["bedrock:InvokeModel"]
-    resources = ["arn:aws:bedrock:${local.corpus_region}::foundation-model/amazon.titan-embed-text-v2:0"]
-  }
-  statement {
-    sid       = "ConnectAsChunksReader"
-    actions   = ["rds-db:connect"]
-    resources = ["arn:aws:rds-db:${local.corpus_region}:${local.account_id}:dbuser:${aws_db_instance.main.resource_id}/corpus_chunks_reader"]
-  }
-}
-
-resource "aws_iam_role_policy" "runtime_documents" {
-  count  = local.corpus_dev_count
-  name   = "search-toll-documents"
-  role   = "nova-toll-v2-agentcore-runtime-dev"
-  policy = data.aws_iam_policy_document.runtime_documents[0].json
+removed {
+  from = aws_iam_role_policy.runtime_documents
+  lifecycle { destroy = false }
 }
