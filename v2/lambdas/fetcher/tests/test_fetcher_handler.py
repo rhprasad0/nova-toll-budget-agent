@@ -1,3 +1,4 @@
+import gzip
 import io
 import logging
 import traceback
@@ -112,8 +113,11 @@ def test_a_failed_poll_logs_why_without_the_token(
     stub_aws["s3"].put_object.assert_not_called()
 
 
-def test_fetch_feed_enforces_5mb_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    oversized = io.BytesIO(b"x" * (handler.MAX_RESPONSE_BYTES + 1))
+@pytest.mark.parametrize("feed", handler.FEEDS)
+def test_fetch_feed_enforces_the_feeds_byte_cap(
+    monkeypatch: pytest.MonkeyPatch, feed: str
+) -> None:
+    oversized = io.BytesIO(b"x" * (handler.FEEDS[feed]["max_bytes"] + 1))
 
     def _callback_2(url: str, timeout: object = None) -> object:
         return oversized
@@ -121,7 +125,7 @@ def test_fetch_feed_enforces_5mb_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(handler.urllib.request, "urlopen", _callback_2)
 
     with pytest.raises(RuntimeError, match="byte cap"):
-        handler._fetch_feed("i95", "https://example.com/feed", TOKEN_I95)
+        handler._fetch_feed(feed, "https://example.com/feed", TOKEN_I95)
 
 
 def test_one_feed_failing_does_not_block_the_other(
@@ -343,10 +347,18 @@ class Bucket:
     def __init__(self, keys: set[str]) -> None:
         self.objects = dict.fromkeys(keys, b"live")
 
-    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict[str, object]:
-        return {
-            "Contents": [{"Key": key} for key in self.objects if key.startswith(Prefix)]
+    def list_objects_v2(
+        self, *, Bucket: str, Prefix: str, ContinuationToken: str = ""
+    ) -> dict[str, object]:
+        keys = sorted(key for key in self.objects if key.startswith(Prefix))
+        first = int(ContinuationToken or 0)
+        page: dict[str, object] = {
+            "Contents": [{"Key": key} for key in keys[first : first + 1000]],
+            "IsTruncated": len(keys) > first + 1000,
         }
+        if page["IsTruncated"]:
+            page["NextContinuationToken"] = str(first + 1000)
+        return page
 
     def put_object(self, *, Key: str, Body: bytes, **_: object) -> None:
         assert Key not in self.objects
@@ -541,3 +553,98 @@ def test_backfill_needs_a_start_with_a_timezone(
     with pytest.raises(RuntimeError, match="backfill"):
         handler.handler({"backfill": window}, Context())
     stub_aws["ssm"].get_parameter.assert_not_called()
+
+
+TOKEN_TRAVEL_TIMES = "super-secret-travel-times-token"
+LOST_MINUTES = ("0458", "0459", "2130", "2131")
+
+
+@pytest.fixture
+def road_fetcher(monkeypatch: pytest.MonkeyPatch) -> Bucket:
+    """The road feed function: it holds the travel times token and no toll token."""
+    monkeypatch.delenv("I95_TOKEN_PARAM")
+    monkeypatch.delenv("I66_TOKEN_PARAM")
+    monkeypatch.setenv("TRAVEL_TIMES_TOKEN_PARAM", "/nova-toll/travel-times")
+    bucket = Bucket(set())
+    ssm = MagicMock()
+    ssm.get_parameter.return_value = {"Parameter": {"Value": TOKEN_TRAVEL_TIMES}}
+    handler._clients.update(ssm=ssm, s3=bucket, cloudwatch=MagicMock())
+    return bucket
+
+
+def test_a_poll_and_a_backfill_of_a_minute_store_the_same_file_compressed(
+    monkeypatch: pytest.MonkeyPatch, road_fetcher: Bucket
+) -> None:
+    body = b'<x lastUpdated="2026-12-17T23:59:13.8Z"/>' + b"<segment/>" * 600_000
+    requests: list[str] = []
+
+    def vdot(url: str, timeout: float | None = None) -> io.BytesIO:
+        requests.append(url.partition("/smarterRoads/")[2])
+        return io.BytesIO(body)
+
+    monkeypatch.setattr(handler.urllib.request, "urlopen", vdot)
+    key = "raw/feed=travel-times/date=2026-12-17/2359Z.xml.gz"
+
+    for second in ("00", "59"):
+        due = {"feeds": ["travel-times"], "time": f"2026-12-18T00:00:{second}Z"}
+        road_fetcher.objects.clear()
+        assert handler.handler(due, None) == {"keys": [key]}
+    polled = road_fetcher.objects.pop(key)
+    minute = "2026-12-17T23:59:00+00:00"
+    window = {"start": minute, "end": minute}
+    assert handler.handler({"backfill": window}, Context())["filled"] == [key]
+
+    assert road_fetcher.objects == {key: polled}
+    assert len(polled) < len(body) and gzip.decompress(polled) == body
+    assert set(requests) == {
+        "travelTime/travelTimeTMDD/archive/2026/12/17/23/"
+        f"travelTime_tmdd_20261217_2359.xml?token={TOKEN_TRAVEL_TIMES}"
+    }
+
+
+def test_a_poll_with_an_unusable_time_stores_nothing(road_fetcher: Bucket) -> None:
+    for time in ("soon", "2026-12-18T00:00:00", 5):
+        with pytest.raises(RuntimeError, match="time must be an ISO time"):
+            handler.handler({"feeds": ["travel-times"], "time": time}, None)
+    assert road_fetcher.objects == {}
+
+
+def test_backfill_fills_only_the_lost_minutes_of_a_day_longer_than_one_listing(
+    monkeypatch: pytest.MonkeyPatch, road_fetcher: Bucket
+) -> None:
+    day = datetime(2026, 12, 17, tzinfo=UTC)
+    stored = scheduled_keys("travel-times", day, day + timedelta(hours=23, minutes=59))
+    lost = [
+        f"raw/feed=travel-times/date=2026-12-17/{at}Z.xml.gz" for at in LOST_MINUTES
+    ]
+    road_fetcher.objects = dict.fromkeys(stored - set(lost), b"live")
+    updated = {"0458": "04:57:41", "0459": "04:59:13", "2130": "21:12:13"}
+
+    def archive(url: str, timeout: float | None = None) -> io.BytesIO:
+        folder, name = url.partition("?")[0].split("/archive/")[1].rsplit("/", 1)
+        at = name.removeprefix("travelTime_tmdd_20261217_").removesuffix(".xml")
+        assert folder == f"2026/12/17/{at[:2]}"
+        if at not in updated:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", Message(), None)
+        return io.BytesIO(f'<x lastUpdated="2026-12-17T{updated[at]}.8Z"/>'.encode())
+
+    monkeypatch.setattr(handler.urllib.request, "urlopen", archive)
+    window = {"start": day.isoformat(), "end": (day + timedelta(days=1)).isoformat()}
+    road_fetcher.objects["raw/feed=travel-times/date=2026-12-18/0000Z.xml.gz"] = b"live"
+
+    result = handler.handler({"backfill": window}, Context())
+
+    assert result["filled"] == lost[:2] and result["pending"] == []
+    assert result["unfilled"] == {
+        lost[2]: "travel-times archive file was not updated at 2026-12-17T21:30Z",
+        lost[3]: "travel-times fetch failed: HTTP 403",
+    }
+    assert b"04:57:41" in gzip.decompress(road_fetcher.objects[lost[0]])
+
+
+def test_each_function_polls_only_the_feeds_it_holds_a_token_for(
+    road_fetcher: Bucket,
+) -> None:
+    with pytest.raises(RuntimeError, match=r"unknown feed\(s\) requested: i95"):
+        handler.handler({"feeds": ["travel-times", "i95"]}, None)
+    assert road_fetcher.objects == {}

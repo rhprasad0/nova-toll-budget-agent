@@ -10,7 +10,12 @@ from typing import Any
 import pytest
 import yaml
 
-from dashboard.alarm_issues import ALARM_PREFIX, RECOVERED_LABEL, REMEDIATE_LABEL
+from dashboard.alarm_issues import (
+    ALARM_PREFIX,
+    RECOVERED_LABEL,
+    REMEDIATE_LABEL,
+    REMEDIATED_ALARMS,
+)
 from factory import remediate
 
 FETCHER = Path(__file__).resolve().parents[1] / "v2/lambdas/fetcher/handler.py"
@@ -20,12 +25,21 @@ LOST = [
     "raw/feed=i66/date=2026-12-17/1406Z.xml",
     "raw/feed=i66/date=2026-12-17/1412Z.xml",
 ]
+LOST_ROADS = [
+    "raw/feed=travel-times/date=2026-12-17/1406Z.xml.gz",
+    "raw/feed=travel-times/date=2026-12-17/1407Z.xml.gz",
+]
 
 
 class World:
     """Development's AWS account and VDOT, with the real fetcher as the Lambda."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        pipeline: remediate.Pipeline = remediate.TOLLS,
+    ) -> None:
+        self.pipeline = pipeline
         spec = importlib.util.spec_from_file_location("fetcher_handler", FETCHER)
         assert spec and spec.loader
         self.fetcher: Any = importlib.util.module_from_spec(spec)
@@ -48,7 +62,7 @@ class World:
                 datetime(2026, 12, 17, 0, tzinfo=UTC) + timedelta(minutes=minute)
                 for minute in range(0, 24 * 60, cfg["tick_minutes"])
             )
-        } - set(LOST)
+        } - {*LOST, *LOST_ROADS}
         world = self
 
         class Clock(datetime):
@@ -58,8 +72,11 @@ class World:
 
         monkeypatch.setattr(self.fetcher, "datetime", Clock)
         monkeypatch.setattr(self.fetcher.urllib.request, "urlopen", self.vdot)
-        for name in ("I95", "I66"):
-            monkeypatch.setenv(f"{name}_TOKEN_PARAM", name)
+        for feed, cfg in self.fetcher.FEEDS.items():
+            if feed in pipeline.feeds:
+                monkeypatch.setenv(cfg["token_param_env"], feed)
+            else:
+                monkeypatch.delenv(cfg["token_param_env"], raising=False)
         monkeypatch.setenv("RAW_BUCKET", "raw")
         monkeypatch.setenv("RAW_KMS_KEY_ARN", "key")
         self.fetcher._clients.update(ssm=self, s3=self)
@@ -79,6 +96,10 @@ class World:
         self.spent_seconds += self.request_seconds
         if self.archive_down or "/I95/" in url:
             raise urllib.error.HTTPError(url, 503, "down", Message(), None)
+        if "/travelTimeTMDD/archive/2026/12/17/14/" in url:
+            at = url.partition(".xml?")[0][-4:]
+            stamp = f"2026-12-17T{at[:2]}:{at[2:]}:13.8Z"
+            return io.BytesIO(f'<x lastUpdated="{stamp}"/>'.encode())
         assert "/I66/archive/2026/12/17/09/" in url
         return io.BytesIO(
             b'<opt IntervalEndDateTime="2026-12-17T14:06:00Z" />'
@@ -88,8 +109,18 @@ class World:
     def get_parameter(self, **_: object) -> dict[str, Any]:
         return {"Parameter": {"Value": "secret-token"}}
 
-    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict[str, Any]:
-        return {"Contents": [{"Key": k} for k in self.stored if k.startswith(Prefix)]}
+    def list_objects_v2(
+        self, *, Bucket: str, Prefix: str, ContinuationToken: str = ""
+    ) -> dict[str, Any]:
+        keys = sorted(key for key in self.stored if key.startswith(Prefix))
+        first = int(ContinuationToken or 0)
+        page: dict[str, Any] = {
+            "Contents": [{"Key": key} for key in keys[first : first + 1000]],
+            "IsTruncated": len(keys) > first + 1000,
+        }
+        if page["IsTruncated"]:
+            page["NextContinuationToken"] = str(first + 1000)
+        return page
 
     def put_object(self, *, Key: str, **_: object) -> None:
         assert Key not in self.stored
@@ -102,7 +133,7 @@ class World:
         return (90 - self.spent_seconds) * 1000
 
     def invoke(self, *, FunctionName: str, Payload: bytes) -> dict[str, Any]:
-        assert FunctionName == "toll-fetcher"
+        assert FunctionName == self.pipeline.fetcher
         if self.stopped:
             raise ConnectionError("TooManyRequestsException")
         self.spent_seconds = 0
@@ -110,7 +141,7 @@ class World:
         return {"Payload": io.BytesIO(json.dumps(result).encode())}
 
     def describe_alarms(self, *, AlarmNames: list[str]) -> dict[str, Any]:
-        assert AlarmNames == ["toll-fetcher-errors"]
+        assert AlarmNames == [f"{self.pipeline.fetcher}-errors"]
         return {"MetricAlarms": [{"StateValue": self.alarm}]}
 
     def get_metric_statistics(
@@ -135,7 +166,7 @@ class World:
         self, *, logGroupName: str, startTime: int, endTime: int, filterPattern: str
     ) -> list[dict[str, Any]]:
         if filterPattern == '"backfill succeeded"':
-            assert logGroupName == "/aws/lambda/toll-fetcher"
+            assert logGroupName == f"/aws/lambda/{self.pipeline.fetcher}"
             return [
                 {"events": [{"message": line}]}
                 for at, line in self.fetcher_lines
@@ -143,7 +174,10 @@ class World:
             ]
         if logGroupName == "/aws/lambda/toll-fetcher":
             return [{"events": [{"message": "[ERROR] i66 fetch failed: HTTP 503\n"}]}]
+        if logGroupName == "/aws/lambda/road-feed-fetcher":
+            return [{"events": [{"message": "[ERROR] travel-times fetch failed\n"}]}]
         assert filterPattern == "V2_LOAD_OBJECT_OK"
+        assert self.pipeline.loader_logs == logGroupName
         return [
             {"events": [{"message": f"[INFO] V2_LOAD_OBJECT_OK i66 {key}\n"}]}
             for at, key in self.loads
@@ -152,7 +186,9 @@ class World:
 
     def heal(self) -> tuple[str, str]:
         start = OPENED - remediate.LOOKBACK
-        return remediate.heal(self.aws, start, "ryan", self.clock, self.sleep)
+        return remediate.heal(
+            self.aws, self.pipeline, start, "ryan", self.clock, self.sleep
+        )
 
 
 @pytest.fixture
@@ -164,7 +200,9 @@ def test_the_evidence_names_the_lost_polls_and_what_failed(world: World) -> None
     world.alarm = "ALARM"
     before = set(world.stored)
 
-    found = remediate.collect(world.aws, OPENED - remediate.LOOKBACK, world.now)
+    found = remediate.collect(
+        world.aws, world.pipeline, OPENED - remediate.LOOKBACK, world.now
+    )
 
     assert found["polls_lost_until_15_minutes_ago"] == LOST
     assert found["error_lines"] == ["[ERROR] i66 fetch failed: HTTP 503"]
@@ -186,7 +224,9 @@ def test_each_job_waits_until_the_poll_that_fired_the_alarm_can_be_seen(
 
     def lost(after: timedelta) -> list[str]:
         world.now = OPENED + after
-        found = remediate.collect(world.aws, OPENED - remediate.LOOKBACK, world.now)
+        found = remediate.collect(
+            world.aws, world.pipeline, OPENED - remediate.LOOKBACK, world.now
+        )
         return found["polls_lost_until_15_minutes_ago"]
 
     assert lost(timedelta(minutes=2)) == []
@@ -194,13 +234,15 @@ def test_each_job_waits_until_the_poll_that_fired_the_alarm_can_be_seen(
 
 
 def test_the_workflow_acts_only_on_the_fetchers_alarm_and_always_reports() -> None:
-    title = f"{ALARM_PREFIX}{remediate.ALARM}"
+    assert remediate.ALARM_PREFIX == ALARM_PREFIX
+    assert {p.alarm for p in remediate.PIPELINES.values()} == REMEDIATED_ALARMS
     labels = {"assess": REMEDIATE_LABEL, "heal": RECOVERED_LABEL}
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
     for name, label in labels.items():
         job = jobs[name]
         assert f"github.event.label.name == '{label}'" in job["if"]
-        assert f"github.event.issue.title == '{title}'" in job["if"]
+        titles = job["if"].split("fromJSON('")[1].split("')")[0]
+        assert set(json.loads(titles)) == set(remediate.PIPELINES)
         assert "github.event.issue.user.login == 'tollchat-alarms[bot]'" in job["if"]
         runs = [step.get("run", "") for step in job["steps"]]
         assert f'gh issue edit "$ISSUE" --remove-label {label}' in runs
@@ -212,7 +254,9 @@ def test_evidence_is_still_collected_when_lambda_will_not_run_the_fetcher(
 ) -> None:
     world.stopped = True
 
-    found = remediate.collect(world.aws, OPENED - remediate.LOOKBACK, world.now)
+    found = remediate.collect(
+        world.aws, world.pipeline, OPENED - remediate.LOOKBACK, world.now
+    )
 
     assert found["polls_lost_until_15_minutes_ago"] == (
         "could not ask toll-fetcher: ConnectionError"
@@ -297,3 +341,36 @@ def test_an_outage_that_is_not_over_backfills_nothing(world: World) -> None:
 
     assert outcome == "stuck" and "no i95 poll" in report and "@ryan" in report
     assert world.stored == before
+
+
+def test_lost_travel_times_are_backfilled_without_waiting_for_a_loader(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = World(monkeypatch, remediate.ROADS)
+    found = remediate.collect(
+        world.aws, world.pipeline, OPENED - remediate.LOOKBACK, world.now
+    )
+    assert found["fetcher"] == "road-feed-fetcher"
+    assert found["polls_lost_until_15_minutes_ago"] == LOST_ROADS
+
+    healed_at = world.now
+    outcome, report = world.heal()
+
+    assert outcome == "healed" and world.now == healed_at
+    assert "Backfilled 2 travel-times lost polls" in report and "no gap" in report
+    assert set(LOST_ROADS) <= world.stored
+
+
+def test_a_long_travel_times_outage_heals_over_several_fetcher_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = World(monkeypatch, remediate.ROADS)
+    lost = {key for key in world.stored if "travel-times" in key and "/14" in key}
+    lost = {key for key in lost if key < LOST_ROADS[0].replace("1406", "1440")}
+    world.stored -= lost
+    world.request_seconds = 1
+
+    outcome, report = world.heal()
+
+    assert outcome == "healed" and lost | set(LOST_ROADS) <= world.stored
+    assert "not attempted" not in report

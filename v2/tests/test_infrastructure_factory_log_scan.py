@@ -21,7 +21,7 @@ def test_the_log_scan_role_queries_only_the_groups_the_scan_reads(
     assert read["Action"] == ["logs:DescribeLogGroups", "logs:GetQueryResults"]
 
 
-def test_the_remediation_role_can_only_read_and_invoke_the_fetcher(
+def test_the_remediation_role_can_only_read_and_invoke_the_fetchers(
     foundation_development_plan: dict[str, dict[str, Any]],
 ) -> None:
     trust = foundation_development_plan[
@@ -47,7 +47,11 @@ def test_the_remediation_role_can_only_read_and_invoke_the_fetcher(
     logs, metrics, function = json.loads(raw["policy"])["Statement"]
     assert logs["Resource"] == [
         f"arn:aws:logs:us-east-1:903859731897:log-group:{group}:*"
-        for group in (remediate.FETCHER_LOGS, remediate.LOADER_LOGS)
+        for group in (
+            remediate.TOLLS.logs,
+            remediate.ROADS.logs,
+            remediate.TOLLS.loader_logs,
+        )
     ]
     assert metrics["Action"] == [
         "cloudwatch:GetMetricStatistics",
@@ -58,6 +62,7 @@ def test_the_remediation_role_can_only_read_and_invoke_the_fetcher(
         "lambda:GetFunctionConcurrency",
         "lambda:InvokeFunction",
     ]
-    assert function["Resource"] == (
-        f"arn:aws:lambda:us-east-1:903859731897:function:{remediate.FETCHER}"
-    )
+    assert function["Resource"] == [
+        f"arn:aws:lambda:us-east-1:903859731897:function:{pipeline.fetcher}"
+        for pipeline in (remediate.TOLLS, remediate.ROADS)
+    ]

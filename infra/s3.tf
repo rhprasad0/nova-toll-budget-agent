@@ -265,10 +265,10 @@ data "aws_iam_policy_document" "raw_bucket" {
     condition {
       test     = "StringNotLike"
       variable = "aws:PrincipalArn"
-      values = [
-        aws_iam_role.fetcher.arn,
-        aws_iam_role.replay.arn,
-      ]
+      values = concat(
+        [aws_iam_role.fetcher.arn, aws_iam_role.replay.arn],
+        aws_iam_role.road_feed_fetcher[*].arn,
+      )
     }
   }
 }

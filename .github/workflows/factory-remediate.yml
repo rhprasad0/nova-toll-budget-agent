@@ -15,7 +15,7 @@ jobs:
     if: >-
       github.event.label.name == 'remediate' &&
       github.event.issue.user.login == 'tollchat-alarms[bot]' &&
-      github.event.issue.title == 'Alarm: toll-fetcher-errors'
+      contains(fromJSON('["Alarm: toll-fetcher-errors", "Alarm: road-feed-fetcher-errors"]'), github.event.issue.title)
     runs-on: ubuntu-latest
     environment: factory
     timeout-minutes: 90
@@ -56,7 +56,8 @@ jobs:
       - name: Collect the evidence
         env:
           OPENED: ${{ github.event.issue.created_at }}
-        run: uv run --locked --script factory/remediate.py collect --opened "$OPENED" --owner "$OWNER" --output "$RUNNER_TEMP/evidence.json"
+          TITLE: ${{ github.event.issue.title }}
+        run: uv run --locked --script factory/remediate.py collect --issue-title "$TITLE" --opened "$OPENED" --owner "$OWNER" --output "$RUNNER_TEMP/evidence.json"
       - name: Read the lock from the state branch
         run: |
           git fetch --quiet --depth=1 origin factory-state
@@ -81,7 +82,7 @@ jobs:
     if: >-
       github.event.label.name == 'recovered' &&
       github.event.issue.user.login == 'tollchat-alarms[bot]' &&
-      github.event.issue.title == 'Alarm: toll-fetcher-errors'
+      contains(fromJSON('["Alarm: toll-fetcher-errors", "Alarm: road-feed-fetcher-errors"]'), github.event.issue.title)
     runs-on: ubuntu-latest
     environment: factory
     timeout-minutes: 90
@@ -116,7 +117,8 @@ jobs:
         id: heal
         env:
           OPENED: ${{ github.event.issue.created_at }}
-        run: uv run --locked --script factory/remediate.py heal --opened "$OPENED" --owner "$OWNER" --output "$RUNNER_TEMP/report.md"
+          TITLE: ${{ github.event.issue.title }}
+        run: uv run --locked --script factory/remediate.py heal --issue-title "$TITLE" --opened "$OPENED" --owner "$OWNER" --output "$RUNNER_TEMP/report.md"
       - name: Report on the issue
         if: steps.heal.outputs.outcome == 'healed' || steps.heal.outputs.outcome == 'stuck'
         run: gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/report.md"

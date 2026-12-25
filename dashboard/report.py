@@ -32,7 +32,7 @@ STEP_KINDS = {
 GROUPS = {
     "Build and fix TollChat": "Work that starts from an issue, an alarm or an error in the logs.",
     "Keep it current": "Published toll rates, dependencies and security fixes.",
-    "Keep the data healthy": "The toll prices and toll documents TollChat answers from.",
+    "Keep the data healthy": "The toll prices and documents TollChat answers from, and the travel times it collects.",
     "Keep the factory safe": "Checks on the factory itself.",
 }
 DOERS = {
@@ -109,18 +109,18 @@ LANES = {
     ),
     "remediate": Lane(
         "Data healing",
-        "When a poll of VDOT's toll feeds is lost for good, an agent assesses the outage; once polls succeed again, the lost data is backfilled from VDOT's archive and the issue closes.",
+        "When a poll of VDOT's toll or travel time feeds is lost for good, an agent assesses the outage; once polls succeed again, the lost data is backfilled from VDOT's archive and the issue closes.",
         ".github/workflows/factory-remediate.yml",
-        "When a toll feed poll is lost",
+        "When a VDOT feed poll is lost",
         (
-            ("when", "A poll of a toll feed fails, and so does its retry"),
+            ("when", "A poll of a VDOT feed fails, and so does its retry"),
             ("bot", "The alarm app files an issue"),
             ("agent", "Assesses the outage from its logs and metrics"),
             ("agent", "If our code is at fault, the factory builds a fix"),
             ("human", "Ryan merges the fix, or steps in when no code can help"),
             ("check", "Polls succeed again and the alarm clears"),
             ("bot", "Backfills every lost poll from VDOT's archive"),
-            ("ship", "Checks the data loaded and closes the issue"),
+            ("ship", "Checks the data arrived and closes the issue"),
         ),
         group="Keep the data healthy",
         doer="agent",

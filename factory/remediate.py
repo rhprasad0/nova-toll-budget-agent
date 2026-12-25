@@ -2,10 +2,10 @@
 # requires-python = ">=3.13"
 # dependencies = ["boto3==1.43.72"]
 # ///
-"""Collect what AWS knows about a toll-fetcher outage, then heal it once it ends.
+"""Collect what AWS knows about a feed fetcher outage, then heal it once it ends.
 
 The issue this reports on is public, so it writes only log lines and metrics of
-the fetcher, which never logs its feed tokens.
+the fetchers, which never log their feed tokens.
 """
 
 import argparse
@@ -13,6 +13,7 @@ import json
 import os
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -20,11 +21,7 @@ from typing import Any, cast
 type Aws = Callable[[str], Any]
 
 REGION = "us-east-1"
-FETCHER = "toll-fetcher"
-ALARM = "toll-fetcher-errors"
-FETCHER_LOGS = "/aws/lambda/toll-fetcher"
-LOADER_LOGS = "/aws/lambda/toll-v2-pricing-loader-dev"
-FEEDS = ("i95", "i66")
+ALARM_PREFIX = "Alarm: "
 LOOKBACK = timedelta(hours=7)
 RECENT = timedelta(minutes=20)
 LOAD_SECONDS = 600
@@ -32,6 +29,28 @@ MAX_LINES = 60
 MAX_LISTED = 50
 MAX_LINE = 500
 CONFIGURATION = ("LastModified", "State", "StateReason", "LastUpdateStatus", "Timeout")
+
+
+@dataclass(frozen=True)
+class Pipeline:
+    fetcher: str
+    feeds: tuple[str, ...]
+    loader_logs: str | None = None
+
+    @property
+    def alarm(self) -> str:
+        return f"{self.fetcher}-errors"
+
+    @property
+    def logs(self) -> str:
+        return f"/aws/lambda/{self.fetcher}"
+
+
+TOLLS = Pipeline(
+    "toll-fetcher", ("i95", "i66"), "/aws/lambda/toll-v2-pricing-loader-dev"
+)
+ROADS = Pipeline("road-feed-fetcher", ("travel-times",))
+PIPELINES = {f"{ALARM_PREFIX}{pipeline.alarm}": pipeline for pipeline in (TOLLS, ROADS)}
 
 
 def poll_successes(
@@ -50,12 +69,12 @@ def poll_successes(
 
 
 def lambda_metric(
-    aws: Aws, metric: str, start: datetime, end: datetime
+    aws: Aws, fetcher: str, metric: str, start: datetime, end: datetime
 ) -> dict[str, int]:
     points = aws("cloudwatch").get_metric_statistics(
         Namespace="AWS/Lambda",
         MetricName=metric,
-        Dimensions=[{"Name": "FunctionName", "Value": FETCHER}],
+        Dimensions=[{"Name": "FunctionName", "Value": fetcher}],
         StartTime=start,
         EndTime=end,
         Period=300,
@@ -84,13 +103,14 @@ def log_lines(
     ]
 
 
-def alarm_state(aws: Aws) -> str:
-    (alarm,) = aws("cloudwatch").describe_alarms(AlarmNames=[ALARM])["MetricAlarms"]
+def alarm_state(aws: Aws, name: str) -> str:
+    (alarm,) = aws("cloudwatch").describe_alarms(AlarmNames=[name])["MetricAlarms"]
     return alarm["StateValue"]
 
 
 def backfill(
     aws: Aws,
+    fetcher: str,
     feeds: tuple[str, ...],
     start: datetime,
     end: datetime,
@@ -99,11 +119,11 @@ def backfill(
     window = {"start": start.isoformat(), "end": end.isoformat(), "dry_run": dry_run}
     event = {"feeds": feeds, "backfill": window}
     reply = aws("lambda").invoke(
-        FunctionName=FETCHER, Payload=json.dumps(event).encode()
+        FunctionName=fetcher, Payload=json.dumps(event).encode()
     )
     result = json.loads(reply["Payload"].read())
     if "FunctionError" in reply:
-        raise RuntimeError(f"toll-fetcher failed: {result.get('errorType')}")
+        raise RuntimeError(f"{fetcher} failed: {result.get('errorType')}")
     return result
 
 
@@ -114,15 +134,15 @@ def tick_of(key: str) -> datetime:
 
 
 def backfill_all(
-    aws: Aws, start: datetime, end: datetime
+    aws: Aws, pipeline: Pipeline, start: datetime, end: datetime
 ) -> tuple[list[str], dict[str, str]]:
     """Try every lost poll once, over as many fetcher runs as that takes."""
     filled: list[str] = []
     unfilled: dict[str, str] = {}
-    for feed in FEEDS:
+    for feed in pipeline.feeds:
         begin = start
         while True:
-            result = backfill(aws, (feed,), begin, end)
+            result = backfill(aws, pipeline.fetcher, (feed,), begin, end)
             filled += result["filled"]
             unfilled |= result["unfilled"]
             if not result["pending"]:
@@ -134,31 +154,35 @@ def backfill_all(
     return filled, unfilled
 
 
-def collect(aws: Aws, start: datetime, end: datetime) -> dict[str, Any]:
-    configuration = aws("lambda").get_function_configuration(FunctionName=FETCHER)
-    concurrency = aws("lambda").get_function_concurrency(FunctionName=FETCHER)
+def collect(
+    aws: Aws, pipeline: Pipeline, start: datetime, end: datetime
+) -> dict[str, Any]:
+    fetcher, feeds = pipeline.fetcher, pipeline.feeds
+    configuration = aws("lambda").get_function_configuration(FunctionName=fetcher)
+    concurrency = aws("lambda").get_function_concurrency(FunctionName=fetcher)
     try:
-        lost: Any = backfill(aws, FEEDS, start, end, dry_run=True)["pending"]
+        reply = backfill(aws, fetcher, feeds, start, end, dry_run=True)
+        lost: Any = reply["pending"]
     except Exception as error:
-        lost = f"could not ask toll-fetcher: {type(error).__name__}"
-    successes = {feed: poll_successes(aws, feed, start, end) for feed in FEEDS}
+        lost = f"could not ask {fetcher}: {type(error).__name__}"
+    successes = {feed: poll_successes(aws, feed, start, end) for feed in feeds}
     errors = log_lines(
         aws,
-        FETCHER_LOGS,
+        pipeline.logs,
         '?"[ERROR]" ?"Task timed out" ?"Runtime exited" ?"Runtime."',
         start,
         end,
     )
     return {
         "window": {"start": start.isoformat(), "end": end.isoformat()},
-        "alarm_state": alarm_state(aws),
-        "polls_lost_until_15_minutes_ago": lost,
+        "fetcher": fetcher,
+        "alarm_state": alarm_state(aws, pipeline.alarm),
         "last_successful_poll": {
             feed: f"{times[-1]:%Y-%m-%dT%H:%MZ}" if times else None
             for feed, times in successes.items()
         },
         "metrics_by_5_minutes": {
-            metric: lambda_metric(aws, metric, start, end)
+            metric: lambda_metric(aws, fetcher, metric, start, end)
             for metric in ("Errors", "Throttles", "AsyncEventsDropped")
         },
         "function": {
@@ -170,11 +194,13 @@ def collect(aws: Aws, start: datetime, end: datetime) -> dict[str, Any]:
             ),
         },
         "error_lines": [line[:MAX_LINE] for line in errors[-MAX_LINES:]],
+        "polls_lost_until_15_minutes_ago": lost,
     }
 
 
 def unloaded(
     aws: Aws,
+    loader_logs: str,
     keys: list[str],
     start: datetime,
     clock: Callable[[], datetime],
@@ -182,7 +208,7 @@ def unloaded(
 ) -> list[str]:
     deadline = clock() + timedelta(seconds=LOAD_SECONDS)
     while True:
-        lines = log_lines(aws, LOADER_LOGS, "V2_LOAD_OBJECT_OK", start, clock())
+        lines = log_lines(aws, loader_logs, "V2_LOAD_OBJECT_OK", start, clock())
         loaded = {line.rsplit(" ", 1)[-1] for line in lines}
         waiting = [key for key in keys if key not in loaded]
         if not waiting or clock() >= deadline:
@@ -199,32 +225,47 @@ def listed(keys: list[str]) -> str:
 
 def heal(
     aws: Aws,
+    pipeline: Pipeline,
     start: datetime,
     owner: str,
     clock: Callable[[], datetime],
     sleep: Callable[[float], None],
 ) -> tuple[str, str]:
     """Backfill the outage and say whether it is healed, stuck or not over yet."""
-    if (state := alarm_state(aws)) != "OK":
-        return "waiting", f"{ALARM} is {state} again, so the outage is not over."
+    if (state := alarm_state(aws, pipeline.alarm)) != "OK":
+        return (
+            "waiting",
+            f"{pipeline.alarm} is {state} again, so the outage is not over.",
+        )
     now = clock()
-    quiet = [feed for feed in FEEDS if not poll_successes(aws, feed, now - RECENT, now)]
+    quiet = [
+        feed
+        for feed in pipeline.feeds
+        if not poll_successes(aws, feed, now - RECENT, now)
+    ]
     if quiet:
         return "stuck", (
             f"@{owner} the alarm cleared, but no {' or '.join(quiet)} poll has "
             f"succeeded in the last {RECENT.seconds // 60} minutes, so nothing was "
             "backfilled. To check again, add the `recovered` label to this issue."
         )
-    filled, unfilled = backfill_all(aws, start, now)
-    lines = log_lines(aws, FETCHER_LOGS, '"backfill succeeded"', start, now)
-    stored = sorted({line.rsplit("key=", 1)[-1] for line in lines} | set(filled))
-    waiting = unloaded(aws, stored, start, clock, sleep) if stored else []
-    if (state := alarm_state(aws)) != "OK":
-        return "waiting", f"{ALARM} is {state} again, so the outage is not over."
+    filled, unfilled = backfill_all(aws, pipeline, start, now)
+    waiting: list[str] = []
+    if pipeline.loader_logs:
+        lines = log_lines(aws, pipeline.logs, '"backfill succeeded"', start, now)
+        stored = sorted({line.rsplit("key=", 1)[-1] for line in lines} | set(filled))
+        if stored:
+            waiting = unloaded(aws, pipeline.loader_logs, stored, start, clock, sleep)
+    if (state := alarm_state(aws, pipeline.alarm)) != "OK":
+        return (
+            "waiting",
+            f"{pipeline.alarm} is {state} again, so the outage is not over.",
+        )
     problems = {key: f"`{key}`: {why}" for key, why in unfilled.items()}
     problems |= {key: f"`{key}`: stored, but not loaded" for key in waiting}
     counts = " and ".join(
-        f"{sum(f'/feed={feed}/' in key for key in filled)} {feed}" for feed in FEEDS
+        f"{sum(f'/feed={feed}/' in key for key in filled)} {feed}"
+        for feed in pipeline.feeds
     )
     report = (
         f"Polls are landing again. Backfilled {counts} lost polls from VDOT's archive."
@@ -239,8 +280,9 @@ def heal(
         )
     if filled:
         files = listed([f"`{key}`" for key in filled])
+        done = "The loader loaded" if pipeline.loader_logs else "The bucket holds"
         report += (
-            " The loader loaded every one, so the data has no gap.\n\n"
+            f" {done} every one, so the data has no gap.\n\n"
             f"<details><summary>Backfilled files</summary>\n\n{files}\n\n</details>"
         )
     return "healed", report
@@ -249,6 +291,7 @@ def heal(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["collect", "heal"])
+    parser.add_argument("--issue-title", choices=PIPELINES, required=True)
     parser.add_argument("--opened", type=datetime.fromisoformat, required=True)
     parser.add_argument("--owner", required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -269,10 +312,13 @@ def main() -> None:
         return datetime.now(UTC)
 
     start = args.opened - LOOKBACK
+    pipeline = PIPELINES[args.issue_title]
     if args.command == "collect":
-        args.output.write_text(json.dumps(collect(aws, start, clock()), indent=1))
+        args.output.write_text(
+            json.dumps(collect(aws, pipeline, start, clock()), indent=1)
+        )
         return
-    outcome, report = heal(aws, start, args.owner, clock, time.sleep)
+    outcome, report = heal(aws, pipeline, start, args.owner, clock, time.sleep)
     print(f"{outcome}: {report}")
     args.output.write_text(report)
     if path := os.environ.get("GITHUB_OUTPUT"):

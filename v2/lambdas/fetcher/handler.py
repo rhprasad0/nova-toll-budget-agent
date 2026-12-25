@@ -1,7 +1,11 @@
-"""toll-fetcher Lambda.
+"""toll-fetcher and road-feed-fetcher Lambdas.
 
-Polls the two VDOT SmarterRoads feeds and lands raw payloads in S3.
+Poll VDOT SmarterRoads feeds and land raw payloads in S3. Each function polls
+only the feeds whose token parameter its environment names.
 
+- A feed with no live url is polled from its archive, for the minute before the
+  scheduled one. A late or retried poll then still stores the file it was due,
+  and a backfill stores the same one.
 - One attempt per feed per tick, no retries — WAF etiquette.
 - Each feed is fetched, uploaded, and metriced independently: one feed
   failing must never stop the other's PUT.
@@ -11,6 +15,7 @@ Polls the two VDOT SmarterRoads feeds and lands raw payloads in S3.
 """
 
 import csv
+import gzip
 import io
 import logging
 import os
@@ -27,10 +32,10 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 TIMEOUT_SECONDS = 30
-MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 ARCHIVE_DELAY = timedelta(minutes=15)
 BACKFILL_RESERVE_MILLIS = 70_000
 I95_INTERVAL_END_COLUMN = 5
+LAST_UPDATED = re.compile(rb'lastUpdated="(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)')
 _DRILL_ID = re.compile(r"[a-f0-9]{16}\Z")
 
 
@@ -39,11 +44,12 @@ class FetchError(RuntimeError):
 
 
 class FeedConfig(TypedDict):
-    url: str
+    url: str | None
     archive_url: str
     token_param_env: str
     extension: str
     tick_minutes: int
+    max_bytes: int
 
 
 class SsmClient(Protocol):
@@ -61,7 +67,9 @@ class S3Client(Protocol):
         SSEKMSKeyId: str,
     ) -> object: ...
 
-    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict[str, Any]: ...
+    def list_objects_v2(
+        self, *, Bucket: str, Prefix: str, ContinuationToken: str = ...
+    ) -> dict[str, Any]: ...
 
 
 class LambdaContext(Protocol):
@@ -88,6 +96,7 @@ FEEDS: dict[str, FeedConfig] = {
         "token_param_env": "I95_TOKEN_PARAM",
         "extension": "csv",
         "tick_minutes": 5,
+        "max_bytes": 5 * 1024 * 1024,
     },
     "i66": {
         "url": (
@@ -102,8 +111,23 @@ FEEDS: dict[str, FeedConfig] = {
         "token_param_env": "I66_TOKEN_PARAM",
         "extension": "xml",
         "tick_minutes": 6,
+        "max_bytes": 5 * 1024 * 1024,
+    },
+    "travel-times": {
+        "url": None,
+        "archive_url": (
+            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
+            "travelTime/travelTimeTMDD/archive/{0:%Y/%m/%d/%H}/"
+            "travelTime_tmdd_{0:%Y%m%d_%H%M}.xml"
+        ),
+        "token_param_env": "TRAVEL_TIMES_TOKEN_PARAM",
+        "extension": "xml.gz",
+        "tick_minutes": 1,
+        "max_bytes": 10 * 1024 * 1024,
     },
 }
+
+TOLL_FEEDS = ("i95", "i66")
 
 # Lazy singletons: created on first use, not at import time, so tests can
 # stub them without a real AWS region/credentials configured.
@@ -164,25 +188,26 @@ def _s3_key(
 
 
 def _fetch_feed(feed: str, url: str, token: str) -> bytes:
-    """Single-attempt GET, 30s timeout, response capped at 5 MB.
+    """Single-attempt GET, 30s timeout, response capped at the feed's max_bytes.
 
     urllib exceptions can echo the request URL and its token, so only the
     status or type leaves here.
     """
     full_url = f"{url}?token={token}"
+    max_bytes = FEEDS[feed]["max_bytes"]
     try:
         with urllib.request.urlopen(full_url, timeout=TIMEOUT_SECONDS) as resp:
-            body = resp.read(MAX_RESPONSE_BYTES + 1)
+            body = resp.read(max_bytes + 1)
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise FetchError(f"{feed} fetch failed: {_reason(exc)}") from None
-    if len(body) > MAX_RESPONSE_BYTES:
-        raise FetchError(
-            f"{feed} fetch failed: response exceeded {MAX_RESPONSE_BYTES} byte cap"
-        )
+    if len(body) > max_bytes:
+        raise FetchError(f"{feed} fetch failed: response exceeded {max_bytes} byte cap")
     return body
 
 
 def _put_raw(key: str, body: bytes) -> None:
+    if key.endswith(".gz"):
+        body = gzip.compress(body, mtime=0)
     cast(S3Client, _client("s3")).put_object(
         Bucket=os.environ["RAW_BUCKET"],
         Key=key,
@@ -199,7 +224,11 @@ def _poll_feed(
     now: datetime,
     drill_id: str | None = None,
 ) -> str:
-    body = _fetch_feed(feed, cfg["url"], token)
+    if cfg["url"] is None:
+        now = now.replace(second=0, microsecond=0) - timedelta(minutes=1)
+        body = _fetch_archived_snapshot(feed, now, token)
+    else:
+        body = _fetch_feed(feed, cfg["url"], token)
     key = _s3_key(feed, now, cfg["extension"], cfg["tick_minutes"], drill_id)
     _put_raw(key, body)
     cast(CloudWatchClient, _client("cloudwatch")).put_metric_data(
@@ -217,6 +246,20 @@ def _poll_feed(
     return key
 
 
+def _stored_keys(prefix: str) -> list[str]:
+    s3 = cast(S3Client, _client("s3"))
+    page = s3.list_objects_v2(Bucket=os.environ["RAW_BUCKET"], Prefix=prefix)
+    keys = [stored["Key"] for stored in page.get("Contents", [])]
+    while page.get("IsTruncated"):
+        page = s3.list_objects_v2(
+            Bucket=os.environ["RAW_BUCKET"],
+            Prefix=prefix,
+            ContinuationToken=page["NextContinuationToken"],
+        )
+        keys += [stored["Key"] for stored in page.get("Contents", [])]
+    return keys
+
+
 def _missing_ticks(
     feed: str, start: datetime, end: datetime
 ) -> list[tuple[datetime, str]]:
@@ -229,13 +272,10 @@ def _missing_ticks(
         key = _s3_key(feed, tick, cfg["extension"], cfg["tick_minutes"])
         expected.append((tick, key))
         tick += step
-    s3 = cast(S3Client, _client("s3"))
     present = {
-        stored["Key"]
+        key
         for day in sorted({key.rpartition("/")[0] for _, key in expected})
-        for stored in s3.list_objects_v2(
-            Bucket=os.environ["RAW_BUCKET"], Prefix=f"{day}/"
-        ).get("Contents", [])
+        for key in _stored_keys(f"{day}/")
     }
     return [(tick, key) for tick, key in expected if key not in present]
 
@@ -252,7 +292,24 @@ def _holds_interval(feed: str, body: bytes, interval_end: datetime) -> bool:
     }
 
 
-def _fetch_archived(feed: str, tick: datetime, token: str) -> bytes:
+def _fetch_archived_snapshot(feed: str, tick: datetime, token: str) -> bytes:
+    """The archived file VDOT published in the minute of `tick`.
+
+    The archive is named in UTC and has a file for every minute. Its contents
+    were last updated up to a minute either side of that name.
+    """
+    body = _fetch_feed(feed, FEEDS[feed]["archive_url"].format(tick), token)
+    updated = LAST_UPDATED.search(body)
+    if updated is None or abs(
+        datetime.fromisoformat(f"{updated[1].decode()}+00:00") - tick
+    ) >= timedelta(minutes=1):
+        raise FetchError(
+            f"{feed} archive file was not updated at {tick:%Y-%m-%dT%H:%MZ}"
+        )
+    return body
+
+
+def _fetch_archived_interval(feed: str, tick: datetime, token: str) -> bytes:
     """The archived file that holds the toll interval the poll at `tick` captures.
 
     The archive is named in Eastern time. I-95 has a file every 10 minutes,
@@ -307,6 +364,9 @@ def _backfill(
     unfilled: dict[str, str] = {}
     pending: list[str] = []
     for feed in feeds:
+        fetch_archived = (
+            _fetch_archived_interval if feed in TOLL_FEEDS else _fetch_archived_snapshot
+        )
         for tick, key in _missing_ticks(feed, start.astimezone(UTC), end):
             if (
                 dry_run
@@ -315,7 +375,7 @@ def _backfill(
                 pending.append(key)
                 continue
             try:
-                _put_raw(key, _fetch_archived(feed, tick, _load_token(feed)))
+                _put_raw(key, fetch_archived(feed, tick, _load_token(feed)))
             except Exception as exc:
                 unfilled[key] = _reason(exc)
                 logger.error("backfill failed key=%s: %s", key, unfilled[key])
@@ -326,17 +386,20 @@ def _backfill(
 
 
 def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
-    """Poll the feeds named in event["feeds"], or every feed if unspecified.
+    """Poll the feeds named in event["feeds"], or every configured feed if unspecified.
 
-    The two feeds publish on different cadences, so infra/triggers.tf gives
-    each its own EventBridge rule and names the feed in the target input. An
-    empty event still means "all feeds" -- that's what a manual invoke and
+    The feeds publish on different cadences, so each has its own EventBridge
+    rule that names the feed in the target input. An empty event still means
+    "all of this function's feeds" -- that's what a manual invoke and
     scripts/smoke.sh --fire send.
     """
     now = datetime.now(UTC)
+    configured = [
+        feed for feed in FEEDS if FEEDS[feed]["token_param_env"] in os.environ
+    ]
     requested_value = (event or {}).get("feeds")
     if requested_value is None:
-        requested = list(FEEDS)
+        requested = configured
     elif not isinstance(requested_value, list):
         raise RuntimeError("feeds must be a list of strings")
     else:
@@ -344,7 +407,7 @@ def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
         if not all(isinstance(feed, str) for feed in requested_objects):
             raise RuntimeError("feeds must be a list of strings")
         requested = cast(list[str], requested_objects)
-    unknown = [feed for feed in requested if feed not in FEEDS]
+    unknown = [feed for feed in requested if feed not in configured]
     if unknown:
         raise RuntimeError(f"unknown feed(s) requested: {', '.join(unknown)}")
     if "backfill" in (event or {}):
@@ -357,13 +420,20 @@ def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
     ):
         raise RuntimeError("drill_id must be 16 lowercase hexadecimal characters")
 
+    try:
+        due = datetime.fromisoformat((event or {}).get("time", now.isoformat()))
+        if due.tzinfo is None:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise RuntimeError("time must be an ISO time with a timezone") from None
+
     failed_feeds: list[str] = []
     keys: list[str] = []
     for feed in requested:
         cfg = FEEDS[feed]
         try:
             token = _load_token(feed)
-            keys.append(_poll_feed(feed, cfg, token, now, drill_id))
+            keys.append(_poll_feed(feed, cfg, token, due.astimezone(UTC), drill_id))
         except Exception as exc:
             # Messages and tracebacks can contain a token, including before lookup succeeds.
             logger.error("feed=%s poll failed: %s", feed, _reason(exc))
