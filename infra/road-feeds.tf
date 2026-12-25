@@ -107,8 +107,8 @@ resource "aws_lambda_function" "road_feed_fetcher" {
 resource "aws_lambda_function_event_invoke_config" "road_feed_fetcher" {
   count                        = local.road_feed_dev_count
   function_name                = aws_lambda_function.road_feed_fetcher[0].function_name
-  maximum_retry_attempts       = 0
-  maximum_event_age_in_seconds = 60
+  maximum_retry_attempts       = 1
+  maximum_event_age_in_seconds = 240
 }
 
 resource "aws_cloudwatch_event_rule" "road_feed" {
@@ -121,7 +121,17 @@ resource "aws_cloudwatch_event_target" "road_feed" {
   for_each = local.road_feeds
   rule     = aws_cloudwatch_event_rule.road_feed[each.key].name
   arn      = aws_lambda_function.road_feed_fetcher[0].arn
-  input    = jsonencode({ feeds = [each.key] })
+
+  input_transformer {
+    input_paths    = { time = "$.time" }
+    input_template = "{\"feeds\":[\"${each.key}\"],\"time\":<time>}"
+  }
+
+  depends_on = [
+    aws_iam_role_policy.road_feed_fetcher,
+    aws_iam_role_policy_attachment.road_feed_fetcher_basic,
+    aws_lambda_function_event_invoke_config.road_feed_fetcher,
+  ]
 }
 
 resource "aws_lambda_permission" "road_feed" {
@@ -136,7 +146,7 @@ resource "aws_lambda_permission" "road_feed" {
 resource "aws_cloudwatch_metric_alarm" "road_feed_fetcher_errors" {
   count               = local.road_feed_dev_count
   alarm_name          = "road-feed-fetcher-errors"
-  alarm_description   = "road-feed-fetcher (v2/lambdas/fetcher/handler.py) lost a scheduled poll of a VDOT road feed: the poll failed, or Lambda could not run it. Logs: /aws/lambda/road-feed-fetcher."
+  alarm_description   = "road-feed-fetcher (v2/lambdas/fetcher/handler.py) lost a scheduled poll of a VDOT road feed: its retry failed too, or Lambda could not run it. Logs: /aws/lambda/road-feed-fetcher."
   namespace           = "AWS/Lambda"
   metric_name         = "AsyncEventsDropped"
   dimensions          = { FunctionName = aws_lambda_function.road_feed_fetcher[0].function_name }

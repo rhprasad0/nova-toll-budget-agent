@@ -32,7 +32,7 @@ STEP_KINDS = {
 GROUPS = {
     "Build and fix TollChat": "Work that starts from an issue, an alarm or an error in the logs.",
     "Keep it current": "Published toll rates, dependencies and security fixes.",
-    "Keep the data healthy": "The toll prices and toll documents TollChat answers from.",
+    "Keep the data healthy": "The toll prices and documents TollChat answers from, and the travel times it collects.",
     "Keep the factory safe": "Checks on the factory itself.",
 }
 DOERS = {
@@ -113,7 +113,7 @@ LANES = {
         ".github/workflows/factory-remediate.yml",
         "When a VDOT feed poll is lost",
         (
-            ("when", "A poll of a VDOT feed fails, and so does any retry"),
+            ("when", "A poll of a VDOT feed fails, and so does its retry"),
             ("bot", "The alarm app files an issue"),
             ("agent", "Assesses the outage from its logs and metrics"),
             ("agent", "If our code is at fault, the factory builds a fix"),

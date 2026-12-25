@@ -556,11 +556,6 @@ def test_backfill_needs_a_start_with_a_timezone(
 
 
 TOKEN_TRAVEL_TIMES = "super-secret-travel-times-token"
-TRAVEL_TIMES_URL = (
-    "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/travelTime/"
-    "travelTimeTMDD/current/travelTime_tmdd.xml"
-)
-
 LOST_MINUTES = ("0458", "0459", "2130", "2131")
 
 
@@ -577,27 +572,41 @@ def road_fetcher(monkeypatch: pytest.MonkeyPatch) -> Bucket:
     return bucket
 
 
-@pytest.mark.parametrize("event", [{}, {"feeds": ["travel-times"]}])
-def test_a_travel_times_poll_is_stored_compressed_and_unchanged(
-    monkeypatch: pytest.MonkeyPatch, road_fetcher: Bucket, event: dict[str, object]
+def test_a_poll_and_a_backfill_of_a_minute_store_the_same_file_compressed(
+    monkeypatch: pytest.MonkeyPatch, road_fetcher: Bucket
 ) -> None:
-    body = b"<segmentList>" + b"<segment/>" * 600_000 + b"</segmentList>"
+    body = b'<x lastUpdated="2026-12-17T23:59:13.8Z"/>' + b"<segment/>" * 600_000
     requests: list[str] = []
 
     def vdot(url: str, timeout: float | None = None) -> io.BytesIO:
-        requests.append(url)
+        requests.append(url.partition("/smarterRoads/")[2])
         return io.BytesIO(body)
 
     monkeypatch.setattr(handler.urllib.request, "urlopen", vdot)
+    key = "raw/feed=travel-times/date=2026-12-17/2359Z.xml.gz"
 
-    (key,) = handler.handler(event, None)["keys"]
+    for second in ("00", "59"):
+        due = {"feeds": ["travel-times"], "time": f"2026-12-18T00:00:{second}Z"}
+        road_fetcher.objects.clear()
+        assert handler.handler(due, None) == {"keys": [key]}
+    polled = road_fetcher.objects.pop(key)
+    minute = "2026-12-17T23:59:00+00:00"
+    window = {"start": minute, "end": minute}
+    assert handler.handler({"backfill": window}, Context())["filled"] == [key]
 
-    assert requests == [f"{TRAVEL_TIMES_URL}?token={TOKEN_TRAVEL_TIMES}"]
-    assert key.startswith("raw/feed=travel-times/date=")
-    assert key.endswith("Z.xml.gz")
-    assert list(road_fetcher.objects) == [key]
-    assert len(road_fetcher.objects[key]) < len(body)
-    assert gzip.decompress(road_fetcher.objects[key]) == body
+    assert road_fetcher.objects == {key: polled}
+    assert len(polled) < len(body) and gzip.decompress(polled) == body
+    assert set(requests) == {
+        "travelTime/travelTimeTMDD/archive/2026/12/17/23/"
+        f"travelTime_tmdd_20261217_2359.xml?token={TOKEN_TRAVEL_TIMES}"
+    }
+
+
+def test_a_poll_with_an_unusable_time_stores_nothing(road_fetcher: Bucket) -> None:
+    for time in ("soon", "2026-12-18T00:00:00", 5):
+        with pytest.raises(RuntimeError, match="time must be an ISO time"):
+            handler.handler({"feeds": ["travel-times"], "time": time}, None)
+    assert road_fetcher.objects == {}
 
 
 def test_backfill_fills_only_the_lost_minutes_of_a_day_longer_than_one_listing(

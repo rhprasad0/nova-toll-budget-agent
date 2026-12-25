@@ -23,10 +23,17 @@ def fetcher_module() -> ModuleType:
     return module
 
 
+def event_of(target: dict[str, Any]) -> dict[str, Any]:
+    (transformer,) = target["input_transformer"]
+    assert transformer["input_paths"] == {"time": "$.time"}
+    fired = json.dumps("2026-12-17T14:06:41Z")
+    return json.loads(transformer["input_template"].replace("<time>", fired))
+
+
 def scheduled(plan: Plan) -> dict[str, str]:
     prefix = "aws_cloudwatch_event_target.road_feed["
     return {
-        json.loads(target["input"])["feeds"][0]: address.removeprefix(prefix)[1:-2]
+        event_of(target)["feeds"][0]: address.removeprefix(prefix)[1:-2]
         for address, target in plan.items()
         if address.startswith(prefix)
     }
@@ -47,6 +54,8 @@ def test_every_scheduled_road_feed_can_be_polled_and_stored(
     }
     for feed, key in feeds.items():
         assert feed == key
+        target = plan[f'aws_cloudwatch_event_target.road_feed["{feed}"]']
+        assert event_of(target)["time"] == "2026-12-17T14:06:41Z"
         config = fetcher_module().FEEDS[feed]
         parameter = variables[config["token_param_env"]]
         assert any(
@@ -78,7 +87,9 @@ def test_one_lost_road_poll_starts_its_own_repair_and_silence_is_mailed(
     assert lost["dimensions"] == {"FunctionName": remediate.ROADS.fetcher}
     assert (lost["statistic"], lost["threshold"]) == ("Sum", 1)
     invoke = plan["aws_lambda_function_event_invoke_config.road_feed_fetcher[0]"]
-    assert invoke["maximum_retry_attempts"] == 0
+    assert invoke["maximum_retry_attempts"] == 1
+    assert invoke["maximum_event_age_in_seconds"] >= 180
+    assert (lost["period"], lost["treat_missing_data"]) == (300, "notBreaching")
     for feed in scheduled(plan):
         silent = plan[f'aws_cloudwatch_metric_alarm.road_feed_stale["{feed}"]']
         assert silent["dimensions"] == {"feed": feed}

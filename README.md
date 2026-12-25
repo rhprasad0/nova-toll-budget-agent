@@ -22,7 +22,7 @@
 
 ## A data pipeline that heals itself
 
-TollChat's prices come from two VDOT feeds that [a Lambda](v2/lambdas/fetcher/handler.py) polls every 5 and 6 minutes. VDOT's live files hold only the current prices, so a lost poll used to leave a permanent gap. In development, the pipeline now repairs itself. The travel times that [a second Lambda](infra/road-feeds.tf) stores every minute heal the same way, except that a failed poll gets no retry and no loader has to confirm the files:
+TollChat's prices come from two VDOT feeds that [a Lambda](v2/lambdas/fetcher/handler.py) polls every 5 and 6 minutes. VDOT's live files hold only the current prices, so a lost poll used to leave a permanent gap. In development, the pipeline now repairs itself. The travel times that [a second Lambda](infra/road-feeds.tf) stores every minute heal the same way, except that no loader has to confirm the files:
 
 ```mermaid
 flowchart TB

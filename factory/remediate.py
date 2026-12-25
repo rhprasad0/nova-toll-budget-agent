@@ -177,7 +177,6 @@ def collect(
         "window": {"start": start.isoformat(), "end": end.isoformat()},
         "fetcher": fetcher,
         "alarm_state": alarm_state(aws, pipeline.alarm),
-        "polls_lost_until_15_minutes_ago": lost,
         "last_successful_poll": {
             feed: f"{times[-1]:%Y-%m-%dT%H:%MZ}" if times else None
             for feed, times in successes.items()
@@ -195,6 +194,7 @@ def collect(
             ),
         },
         "error_lines": [line[:MAX_LINE] for line in errors[-MAX_LINES:]],
+        "polls_lost_until_15_minutes_ago": lost,
     }
 
 

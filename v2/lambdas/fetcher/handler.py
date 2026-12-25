@@ -3,6 +3,9 @@
 Poll VDOT SmarterRoads feeds and land raw payloads in S3. Each function polls
 only the feeds whose token parameter its environment names.
 
+- A feed with no live url is polled from its archive, for the minute before the
+  scheduled one. A late or retried poll then still stores the file it was due,
+  and a backfill stores the same one.
 - One attempt per feed per tick, no retries — WAF etiquette.
 - Each feed is fetched, uploaded, and metriced independently: one feed
   failing must never stop the other's PUT.
@@ -41,7 +44,7 @@ class FetchError(RuntimeError):
 
 
 class FeedConfig(TypedDict):
-    url: str
+    url: str | None
     archive_url: str
     token_param_env: str
     extension: str
@@ -111,10 +114,7 @@ FEEDS: dict[str, FeedConfig] = {
         "max_bytes": 5 * 1024 * 1024,
     },
     "travel-times": {
-        "url": (
-            "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
-            "travelTime/travelTimeTMDD/current/travelTime_tmdd.xml"
-        ),
+        "url": None,
         "archive_url": (
             "https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/"
             "travelTime/travelTimeTMDD/archive/{0:%Y/%m/%d/%H}/"
@@ -224,7 +224,11 @@ def _poll_feed(
     now: datetime,
     drill_id: str | None = None,
 ) -> str:
-    body = _fetch_feed(feed, cfg["url"], token)
+    if cfg["url"] is None:
+        now = now.replace(second=0, microsecond=0) - timedelta(minutes=1)
+        body = _fetch_archived_snapshot(feed, now, token)
+    else:
+        body = _fetch_feed(feed, cfg["url"], token)
     key = _s3_key(feed, now, cfg["extension"], cfg["tick_minutes"], drill_id)
     _put_raw(key, body)
     cast(CloudWatchClient, _client("cloudwatch")).put_metric_data(
@@ -289,7 +293,7 @@ def _holds_interval(feed: str, body: bytes, interval_end: datetime) -> bool:
 
 
 def _fetch_archived_snapshot(feed: str, tick: datetime, token: str) -> bytes:
-    """The archived file VDOT published in the minute of the poll at `tick`.
+    """The archived file VDOT published in the minute of `tick`.
 
     The archive is named in UTC and has a file for every minute. Its contents
     were last updated up to a minute either side of that name.
@@ -416,13 +420,20 @@ def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
     ):
         raise RuntimeError("drill_id must be 16 lowercase hexadecimal characters")
 
+    try:
+        due = datetime.fromisoformat((event or {}).get("time", now.isoformat()))
+        if due.tzinfo is None:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise RuntimeError("time must be an ISO time with a timezone") from None
+
     failed_feeds: list[str] = []
     keys: list[str] = []
     for feed in requested:
         cfg = FEEDS[feed]
         try:
             token = _load_token(feed)
-            keys.append(_poll_feed(feed, cfg, token, now, drill_id))
+            keys.append(_poll_feed(feed, cfg, token, due.astimezone(UTC), drill_id))
         except Exception as exc:
             # Messages and tracebacks can contain a token, including before lookup succeeds.
             logger.error("feed=%s poll failed: %s", feed, _reason(exc))
