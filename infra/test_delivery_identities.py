@@ -879,11 +879,11 @@ def main() -> None:
     development_shards = terraform_block(IAM, "locals", 1)
     assert "scheduler" not in development_delivery
     require(
-        "Statement = slice(local.development_delivery_policy_statements, 46, 54)",
+        "Statement = slice(local.development_delivery_policy_statements, 45, 53)",
         development_shards,
     )
     require(
-        "Statement = slice(local.development_delivery_policy_statements, 54, 62)",
+        "Statement = slice(local.development_delivery_policy_statements, 53, 61)",
         development_shards,
     )
 
@@ -1051,7 +1051,6 @@ def main() -> None:
         "ReadAgentCoreTraceFirehose",
         "ManageAgentCoreTraceSubscriptions",
         "ManageAgentCoreTraceFirehose",
-        "ManageAgentCoreTraceRuntimePolicy",
         "PassAgentCoreTraceLogsRole",
         "PassAgentCoreTraceFirehoseRole",
         "ManageAgentCoreTraceRetention",

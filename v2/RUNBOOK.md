@@ -93,11 +93,13 @@ after admission and leaves no release evidence. Production admission uses the
 earliest successful delivery run of the exact release commit and needs its
 evidence. It rejects a commit that was never delivered, so before publishing a
 release, dispatch a delivery on that `main` tip or tag a commit a nightly run
-delivered. If a delivery fails and nothing merges, the next night retries the
-same commit and fails at the retained release artifact. Re-run the failed run's
-jobs instead. Never use "Re-run all jobs" on a successful delivery: its build
-fails at the retained artifact, the run turns to failure, and that commit can
-neither deliver nor release until a new commit merges.
+delivered. If a delivery fails before promotion and nothing merges, re-run its
+failed jobs, dispatch a new run, or wait for the next night: a new run verifies
+and deploys the bundle the failed run kept instead of rebuilding it. If it failed
+after promotion, only re-running its failed jobs can finish it. Never use
+"Re-run all jobs" on a successful delivery: its build fails at the retained
+artifact, the run turns to failure, and that commit can neither deliver nor
+release until a new commit merges.
 
 ### Protected development migration workflow (#305 slice 3)
 

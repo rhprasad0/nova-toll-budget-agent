@@ -638,12 +638,6 @@ data "aws_iam_policy_document" "development_delivery" {
   }
 
   statement {
-    sid       = "ManageAgentCoreTraceRuntimePolicy"
-    actions   = ["iam:PutRolePolicy"]
-    resources = ["arn:aws:iam::${local.development_delivery_account_id}:role/nova-toll-v2-agentcore-runtime-dev"]
-  }
-
-  statement {
     sid       = "PassAgentCoreTraceLogsRole"
     actions   = ["iam:PassRole"]
     resources = [local.development_delivery_agentcore_trace_logs_role_arn]
@@ -985,23 +979,23 @@ locals {
     })
     trace = jsonencode({
       Version   = "2012-10-17"
-      Statement = slice(local.development_delivery_policy_statements, 19, 30)
+      Statement = slice(local.development_delivery_policy_statements, 19, 29)
     })
     storage = jsonencode({
       Version   = "2012-10-17"
-      Statement = slice(local.development_delivery_policy_statements, 30, 36)
+      Statement = slice(local.development_delivery_policy_statements, 29, 35)
     })
     data = jsonencode({
       Version   = "2012-10-17"
-      Statement = slice(local.development_delivery_policy_statements, 36, 46)
+      Statement = slice(local.development_delivery_policy_statements, 35, 45)
     })
     runtime = jsonencode({
       Version   = "2012-10-17"
-      Statement = slice(local.development_delivery_policy_statements, 46, 54)
+      Statement = slice(local.development_delivery_policy_statements, 45, 53)
     })
     edge = jsonencode({
       Version   = "2012-10-17"
-      Statement = slice(local.development_delivery_policy_statements, 54, 62)
+      Statement = slice(local.development_delivery_policy_statements, 53, 61)
     })
   }
 }
@@ -1635,7 +1629,6 @@ locals {
     "ReadAgentCoreTraceFirehose",
     "ManageAgentCoreTraceSubscriptions",
     "ManageAgentCoreTraceFirehose",
-    "ManageAgentCoreTraceRuntimePolicy",
     "PassAgentCoreTraceLogsRole",
     "PassAgentCoreTraceFirehoseRole",
     "ManageAgentCoreTraceRetention",

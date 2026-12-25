@@ -1087,7 +1087,10 @@ def prepare_resume(
     expected: dict[str, Any],
 ) -> None:
     run, _ = development_claim(claim)
-    pointer = resume_pointer(work, expected["release"], run)
+    try:
+        pointer = resume_pointer(work, expected["release"], run)
+    except checks.CheckFailure as error:
+        raise gate.Rejected("resume_record") from error
     resume_source(work, bundle, claim, pointer, actual, identity, expected)
     write(
         work / "context.json",
@@ -1606,7 +1609,7 @@ def main() -> int:
                 if str(error) in diagnostics.GATE_REASONS
                 else "gate_rejected"
             )
-            print(f"deployment_gate_reason={reason}", file=sys.stderr)
+            gate.report_rejection(error, reason)
     except (
         checks.CheckFailure,
         KeyError,

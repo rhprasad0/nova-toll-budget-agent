@@ -48,7 +48,7 @@ READ_PATHS = ("v2/infra", "v2/agent", "v2/analytics", "infra/account-contract.js
 Plan = dict[str, dict[str, Any]]
 
 
-def planned(tree: Path) -> Plan:
+def planned(tree: Path, environment: str = "development") -> Plan:
     """Return each planned resource's known values for the checkout at `tree`."""
     if not PROVIDERS.is_dir():
         raise SystemExit("Run: terraform -chdir=v2/infra init -backend=false")
@@ -86,7 +86,11 @@ def planned(tree: Path) -> Plan:
     events = [
         json.loads(line) for line in result.stdout.splitlines() if line[:1] == "{"
     ]
-    plans = [event["test_plan"] for event in events if event["type"] == "test_plan"]
+    plans = [
+        event["test_plan"]
+        for event in events
+        if event["type"] == "test_plan" and event["@testrun"] == environment
+    ]
     if result.returncode or len(plans) != 1:
         problems = [
             f"{item['summary']}: {item.get('detail', '')}"

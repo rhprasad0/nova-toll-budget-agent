@@ -370,29 +370,24 @@ def test_corpus_chunks_role_only_reads_gold_embeds_with_titan_and_connects_as_it
 
 
 def test_only_the_development_runtime_may_search_the_documents(
-    foundation_plans: dict[str, Plan],
+    development_plan: Plan,
+    production_plan: Plan,
 ) -> None:
-    development = foundation_plans["development"]
-    policy = development["aws_iam_role_policy.runtime_documents[0]"]
-    assert policy["role"] == "nova-toll-v2-agentcore-runtime-dev"
-    granted = statements(
-        development, "data.aws_iam_policy_document.runtime_documents[0]"
+    granted = policy(
+        development_plan,
+        'aws_iam_role_policy.runtime_documents["search-toll-documents"]',
     )
-    assert {sid: (s["actions"], s["resources"]) for sid, s in granted.items()} == {
+    assert {sid: (s["Action"], s["Resource"]) for sid, s in granted.items()} == {
         "EmbedQueriesWithTitan": (
-            ["bedrock:InvokeModel"],
-            [
-                "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0"
-            ],
+            "bedrock:InvokeModel",
+            "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0",
         ),
         "ConnectAsChunksReader": (
-            ["rds-db:connect"],
-            [
-                "arn:aws:rds-db:us-east-1:903859731897:dbuser:db-RESOURCE/corpus_chunks_reader"
-            ],
+            "rds-db:connect",
+            "arn:aws:rds-db:us-east-1:903859731897:dbuser:db-0/corpus_chunks_reader",
         ),
     }
-    assert not any("runtime_documents" in a for a in foundation_plans["production"])
+    assert not any("runtime_documents" in a for a in production_plan)
 
 
 def test_corpus_silver_role_reads_documents_and_writes_only_silver_tables(

@@ -3,9 +3,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from collections.abc import Mapping
 from pathlib import Path
 from textwrap import dedent
@@ -1364,7 +1366,7 @@ def test_slice2_delivery_diagnostics_keep_machine_outputs_and_fixed_labels() -> 
     assert "migrations-workflow.yml" not in delivery
 
 
-def test_retained_artifact_bootstrap_handles_jq_outcomes_without_public_errors(
+def test_retained_bundle_is_verified_before_a_new_run_deploys_it(
     tmp_path: Path,
 ) -> None:
     workflow = cast(dict[str, object], yaml.safe_load(DEVELOPMENT_DELIVERY_WORKFLOW))
@@ -1375,77 +1377,147 @@ def test_retained_artifact_bootstrap_handles_jq_outcomes_without_public_errors(
         next(
             step["run"]
             for step in steps
-            if step.get("name") == "Reject retained exact release artifact"
+            if step.get("name") == "Download and verify the retained release bundle"
         ),
     )
-    sha = "a" * 40
+    root = tmp_path / "checkout"
+    tracked = subprocess.run(
+        ["git", "ls-files", "v2/agent", "v2/analytics", "v2/db", "v2/scripts"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.splitlines()
+    for name in tracked:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO_ROOT / name, root / name)
+    for command in (
+        ["init", "--quiet"],
+        ["add", "--all"],
+        [
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.test",
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "--message=candidate",
+        ],
+    ):
+        subprocess.run(["git", "-C", str(root), *command], check=True)
+    sha = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    packages = ("loader", "publisher", "markets", "agentcore", "chat-proxy")
+    built = root / "v2/infra/build"
+    built.mkdir(parents=True)
+    for name in packages:
+        (built / f"{name}.zip").write_bytes(f"original {name}".encode())
+    subprocess.run(
+        [
+            sys.executable,
+            str(root / "v2/scripts/verify_release_bundle.py"),
+            "create",
+            "--root",
+            str(root),
+            "--release",
+            str(tmp_path / "release"),
+            "--commit",
+            sha,
+        ],
+        check=True,
+    )
+    shutil.rmtree(built)
+    archive = Path(
+        shutil.make_archive(str(tmp_path / "artifact"), "zip", tmp_path / "release")
+    )
+    with zipfile.ZipFile(archive) as original:
+        files = {
+            info.filename: original.read(info)
+            for info in original.infolist()
+            if not info.is_dir()
+        }
+    with zipfile.ZipFile(archive, "w") as output:
+        for name, content in files.items():
+            output.writestr(name, content)
+    mock_bin = tmp_path / "bin"
+    mock_bin.mkdir()
+    gh = mock_bin / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        'test "$*" = "api repos/rhprasad0/nova-toll-budget-agent/actions/artifacts/77/zip"\n'
+        'cat "$ARCHIVE"\n'
+    )
+    gh.chmod(0o700)
 
-    def run_case(
-        case: str, *, evaluation_error: bool = False
-    ) -> subprocess.CompletedProcess[str]:
-        root = tmp_path / case
-        mock_bin = root / "bin"
-        mock_bin.mkdir(parents=True)
-        curl = mock_bin / "curl"
-        curl.write_text(
-            "#!/usr/bin/env bash\n"
-            "if test \"$ARTIFACT_CASE\" = malformed; then printf 'not-json\\n';\n"
-            'elif test "$ARTIFACT_CASE" = retained; then printf \'{"artifacts":[{"name":"v2-development-release-%s","expired":false}]}\\n\' "$GITHUB_SHA";\n'
-            "else printf '{\"artifacts\":[]}\\n'; fi\n",
-            encoding="utf-8",
-        )
-        curl.chmod(0o700)
-        if evaluation_error:
-            jq = mock_bin / "jq"
-            jq.write_text(
-                "#!/usr/bin/env bash\n"
-                'count_file="$RUNNER_TEMP/jq-count"\n'
-                'count=0; test -e "$count_file" && count="$(<"$count_file")"\n'
-                'count=$((count + 1)); printf "%s" "$count" >"$count_file"\n'
-                'if test "$count" -eq 2; then printf "private-evaluation-error\\n" >&2; exit 2; fi\n'
-                "exit 0\n",
-                encoding="utf-8",
-            )
-            jq.chmod(0o700)
-        summary = root / "summary"
-        result = subprocess.run(
+    def reuse(digest: str) -> subprocess.CompletedProcess[str]:
+        shutil.rmtree(built, ignore_errors=True)
+        built.mkdir(parents=True)
+        return subprocess.run(
             ["bash", "-c", source],
-            cwd=REPO_ROOT,
+            cwd=root,
             env={
                 **os.environ,
                 "PATH": f"{mock_bin}:{os.environ['PATH']}",
-                "RUNNER_TEMP": str(root),
-                "GITHUB_STEP_SUMMARY": str(summary),
+                "RUNNER_TEMP": str(tmp_path),
+                "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
                 "GITHUB_REPOSITORY": "rhprasad0/nova-toll-budget-agent",
+                "GITHUB_WORKSPACE": str(root),
                 "GITHUB_SHA": sha,
                 "GH_TOKEN": "test-token",
-                "ARTIFACT_CASE": case,
+                "ARCHIVE": str(archive),
+                "RELEASE_ARTIFACT_ID": "77",
+                "RELEASE_ARTIFACT_DIGEST": digest,
             },
             capture_output=True,
             text=True,
             check=False,
         )
-        assert not (root / "release-artifacts.json").exists()
-        assert not (root / "release-artifacts.error").exists()
-        return result
 
-    no_match = run_case("no-match")
-    assert no_match.returncode == 0
-    assert "stage=retained-artifact status=pass" in no_match.stderr
+    digest = "sha256:" + hashlib.sha256(archive.read_bytes()).hexdigest()
+    accepted = reuse(digest)
+    assert accepted.returncode == 0, (
+        tmp_path / "development-artifact-reuse.log"
+    ).read_text()
+    for name in packages:
+        assert (built / f"{name}.zip").read_bytes() == f"original {name}".encode()
+    subprocess.run(
+        ["sha256sum", "--check", "--strict", "DEPLOYMENT_SHA256SUMS"],
+        cwd=built,
+        check=True,
+        capture_output=True,
+    )
 
-    retained = run_case("retained")
-    assert retained.returncode == 1
-    assert "reason=retained_artifact" in retained.stderr
+    rejected = reuse("sha256:" + "0" * 64)
+    assert rejected.returncode != 0
+    assert "stage=artifact-download status=fail" in rejected.stderr
+    assert not (built / "loader.zip").exists()
 
-    malformed = run_case("malformed")
-    assert malformed.returncode != 0
-    assert "reason=malformed_evidence" in malformed.stderr
-    assert "jq: parse error" not in malformed.stdout + malformed.stderr
+    with zipfile.ZipFile(archive, "w") as output:
+        for name, content in files.items():
+            output.writestr(
+                name, b"tampered" if name.endswith("loader.zip") else content
+            )
+    tampered = reuse("sha256:" + hashlib.sha256(archive.read_bytes()).hexdigest())
+    assert tampered.returncode != 0
+    assert not (built / "loader.zip").exists()
 
-    evaluation = run_case("evaluation", evaluation_error=True)
-    assert evaluation.returncode == 2
-    assert "reason=malformed_evidence" in evaluation.stderr
-    assert "private-evaluation-error" not in evaluation.stdout + evaluation.stderr
+
+def test_a_reused_bundle_is_never_rebuilt_or_uploaded_again() -> None:
+    workflow = cast(dict[str, Any], yaml.safe_load(DEVELOPMENT_DELIVERY_WORKFLOW))
+    steps = {step.get("name"): step for step in workflow["jobs"]["build"]["steps"]}
+    fresh = "steps.retained.outputs.artifact_id == ''"
+    assert steps["Build reviewed deployment packages"]["if"] == fresh
+    assert steps["Upload immutable release bundle"]["if"] == fresh
+    assert (
+        steps["Download and verify the retained release bundle"]["if"]
+        == "steps.retained.outputs.artifact_id != ''"
+    )
+    assert "if" not in steps["Verify reviewed manifest and write runtime evidence"]
 
 
 def test_development_delivery_plan_preflight_uses_shared_validator_and_exact_plan() -> (

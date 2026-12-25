@@ -10,6 +10,7 @@ import pytest
 from scripts import blue_green as gate
 from scripts import classify_deployment_error as diagnostics
 from scripts import release_blue_green as release
+from tests.test_blue_green import change, plan, previous, slot
 
 
 @pytest.mark.parametrize(
@@ -86,6 +87,77 @@ run_private_stage plan "$RUNNER_TEMP/out" "$RUNNER_TEMP/err" fail
     assert f"exit=7 reason={reason}" in result.stderr
     assert "private-secret" not in result.stdout + result.stderr
     assert str(tmp_path) not in result.stdout + result.stderr
+
+
+def test_a_rejected_plan_names_what_changed_but_no_value(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[2]
+    slots = previous()
+    document = plan(gate.desired(slots, slot("green", "release2")))
+    document["resource_drift"] = [
+        change(
+            "aws_iam_role.tollchat_runtime",
+            {"name": "private-value", "inline_policy": []},
+            {"name": "private-value", "inline_policy": [{"policy": "private-value"}]},
+        ),
+        change(
+            'aws_lambda_alias.tollchat_live["green"]',
+            {"function_version": "1", "description": "a"},
+            {"function_version": "2", "description": "private-value"},
+        ),
+        change('aws_s3_object.site["private-key: name"]', {"etag": "1"}, {"etag": "2"}),
+        change(
+            'aws_s3_object.site["x"]\nprivate-value', {"a": 1}, {"private-value": 2}
+        ),
+    ]
+    with pytest.raises(gate.Rejected, match="incomplete_or_drift") as rejected:
+        gate.validate_plan(document, slots, "prepare")
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source v2/scripts/run_private_stage.sh; run_private_stage plan "$RUNNER_TEMP/out" "$RUNNER_TEMP/err" '
+            '"$PYTHON" -c "$REPORT"',
+        ],
+        cwd=root,
+        env={
+            **os.environ,
+            "PYTHONPATH": "v2",
+            "PYTHON": sys.executable,
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "REPORT": "import sys\nfrom scripts import blue_green as gate\n"
+            "print('deployment_gate_detail=aws_iam_role.x: private value')\n"
+            "print('deployment_gate_detail=private-value')\n"
+            "print('deployment_gate_detail=aws_iam_role.' + 'private' * 30 + ': policy')\n"
+            f"gate.report_rejection(gate.Rejected('incomplete_or_drift', *{rejected.value.details!r}), 'incomplete_or_drift')\n"
+            "sys.exit(1)",
+        },
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    expected = [
+        "stage=plan detail=aws_iam_role.tollchat_runtime: inline_policy",
+        'stage=plan detail=aws_lambda_alias.tollchat_live["green"]: description, function_version',
+        "stage=plan detail=aws_s3_object.site[*]: etag",
+        "stage=plan detail=unknown_resource.unknown: a, unknown_field",
+    ]
+    for output in (result.stderr, (tmp_path / "summary").read_text()):
+        assert [line for line in output.splitlines() if "detail=" in line] == expected
+        assert "private" not in output
+    assert "reason=incomplete_or_drift" in result.stderr
+
+
+def test_a_change_outside_the_release_boundary_is_named() -> None:
+    slots = previous()
+    document = plan(
+        gate.desired(slots, slot("green", "release2")),
+        [change("aws_iam_role_policy.loader", {"policy": "a"}, {"policy": "b"})],
+    )
+    with pytest.raises(gate.Rejected, match="phase_boundary") as rejected:
+        gate.validate_plan(document, slots, "prepare")
+    assert rejected.value.details == ("aws_iam_role_policy.loader: policy",)
 
 
 @pytest.mark.parametrize(
