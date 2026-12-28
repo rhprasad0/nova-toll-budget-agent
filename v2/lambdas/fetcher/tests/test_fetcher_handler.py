@@ -442,7 +442,7 @@ def test_backfill_fills_exactly_the_lost_polls_from_the_archive(
 
     result = handler.handler({"backfill": WINDOW}, Context())
 
-    assert result == {"filled": LOST, "unfilled": {}, "pending": []}
+    assert result == {"filled": LOST, "unfilled": {}, "skipped": [], "pending": []}
     assert b"17/12/26 00:00:00" in bucket.objects[LOST[1]]
     assert b"2026-12-17T05:06:00Z" in bucket.objects[LOST[5]]
     assert handler.handler({"backfill": WINDOW}, Context())["filled"] == []
@@ -457,7 +457,7 @@ def test_a_dry_run_lists_the_gaps_and_fetches_nothing(
 
     result = handler.handler({"backfill": {**WINDOW, "dry_run": True}}, Context())
 
-    assert result == {"filled": [], "unfilled": {}, "pending": LOST}
+    assert result == {"filled": [], "unfilled": {}, "skipped": [], "pending": LOST}
     assert vdot.requests == []
     assert bucket.objects == before
 
@@ -494,7 +494,7 @@ def test_backfill_uses_the_next_i66_file_when_one_is_absent(
 
     result = handler.handler({"backfill": WINDOW}, Context())
 
-    assert result == {"filled": LOST, "unfilled": {}, "pending": []}
+    assert result == {"filled": LOST, "unfilled": {}, "skipped": [], "pending": []}
     assert b"2026-12-17T05:06:00Z" in bucket.objects[LOST[5]]
 
 
@@ -505,7 +505,12 @@ def test_backfill_stops_before_the_lambda_times_out(
         {"backfill": WINDOW}, Context(90_000, 90_000, 30_000, 0, 0, 0)
     )
 
-    assert result == {"filled": LOST[:2], "unfilled": {}, "pending": LOST[2:]}
+    assert result == {
+        "filled": LOST[:2],
+        "unfilled": {},
+        "skipped": [],
+        "pending": LOST[2:],
+    }
 
 
 def test_backfill_leaves_polls_that_may_still_be_retrying(
@@ -636,10 +641,35 @@ def test_backfill_fills_only_the_lost_minutes_of_a_day_longer_than_one_listing(
 
     assert result["filled"] == lost[:2] and result["pending"] == []
     assert result["unfilled"] == {
-        lost[2]: "travel-times archive file was not updated at 2026-12-17T21:30Z",
-        lost[3]: "travel-times fetch failed: HTTP 403",
+        lost[2]: "travel-times archive file was not updated at 2026-12-17T21:30Z"
     }
+    assert result["skipped"] == [lost[3]]
     assert b"04:57:41" in gzip.decompress(road_fetcher.objects[lost[0]])
+
+
+def test_a_minute_vdot_skipped_is_not_a_failed_poll_but_an_outage_is(
+    monkeypatch: pytest.MonkeyPatch,
+    road_fetcher: Bucket,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    status = 403
+
+    def vdot(url: str, timeout: float | None = None) -> io.BytesIO:
+        raise urllib.error.HTTPError(url, status, "no", Message(), None)
+
+    monkeypatch.setattr(handler.urllib.request, "urlopen", vdot)
+    due = {"feeds": ["travel-times"], "time": "2026-12-18T00:00:00Z"}
+    caplog.set_level("INFO")
+
+    assert handler.handler(due, None) == {"keys": []}
+    assert "poll skipped: travel-times fetch failed: HTTP 403" in caplog.text
+
+    for failure in (401, 404, 503):
+        status = failure
+        with pytest.raises(RuntimeError, match="poll failed for feed"):
+            handler.handler(due, None)
+    assert road_fetcher.objects == {}
+    assert TOKEN_TRAVEL_TIMES not in caplog.text
 
 
 def test_each_function_polls_only_the_feeds_it_holds_a_token_for(

@@ -11,7 +11,7 @@ You never backfill. Once polls succeed again, the workflow fetches every lost po
 ## Assess
 
 1. Read `v2/lambdas/fetcher/handler.py`, its Terraform in `infra/lambda.tf`, `infra/triggers.tf` and `infra/iam.tf`, or in `infra/road-feeds.tf` for `road-feed-fetcher`, and `git log` for them. `main` can be ahead of the deployed fetcher, which is applied by hand: compare `LastModified` with the commits.
-2. Say what failed from the error lines. `HTTP 5xx`, `TimeoutError` and connection errors are VDOT or the network. `HTTP 401` or `HTTP 403` on a live poll is usually the feed token. Throttles, or `ReservedConcurrentExecutions` of 0, mean Lambda was stopped from running it. An exception type raised by the handler itself, or a failure that starts at `LastModified`, is usually our code or a deploy.
+2. Say what failed from the error lines. `HTTP 5xx`, `TimeoutError` and connection errors are VDOT or the network. `HTTP 401` or `HTTP 403` on a live poll is usually the feed token. VDOT's travel-times archive skips some minutes and answers `HTTP 403` for them forever: the fetcher logs those polls as skipped, they never fire the alarm, and they stay in the lost polls with nothing to fix. Throttles, or `ReservedConcurrentExecutions` of 0, mean Lambda was stopped from running it. An exception type raised by the handler itself, or a failure that starts at `LastModified`, is usually our code or a deploy.
 3. See which feeds failed, whether polls are succeeding again, and whether failures are constant or scattered.
 
 ## Decide
