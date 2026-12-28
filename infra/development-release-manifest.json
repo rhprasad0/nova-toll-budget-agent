@@ -214,8 +214,8 @@
     "v2/uv.lock": "8ccc1b3c6ef1192c7fd128067298a0abf11c2a391eab1f698658544ae14b9a80"
   },
   "packages": {
-    "agentcore.zip": "56dfb7c48c2a7b62a9a4df23b564598705a0b1f1706307e098617a50e8733d06",
-    "chat-proxy.zip": "25848dc49a2283e9b3e517c5d1ef0cef41abf2f211b65d38c6152fa1dd926c19",
+    "agentcore.zip": "6715f0c34a106f64a028b8f0060149df7c7e76c85f640e893ba41272d7009cce",
+    "chat-proxy.zip": "47bc5adb2148ee7e175bf0f618984bc3e13af6b8178bab9756b54a11532d5cb1",
     "loader.zip": "cba006042b77dac2d34b9cb0cb0a89ebb921c4647ddab5bc5206c4ed4a67b2ae",
     "markets.zip": "da6ba36bdfadd882dbd5bb15bcd81956dbb3e7e4e2ecd0af3e11f057a7615535",
     "publisher.zip": "acd0e46af7b877b8451a7bca1301ac0e5dc2f19bdde4350c86a884a0b67e98da"
