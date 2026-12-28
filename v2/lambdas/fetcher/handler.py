@@ -7,7 +7,8 @@ only the feeds whose token parameter its environment names.
   scheduled one. A late or retried poll then still stores the file it was due,
   and a backfill stores the same one. That archive skips some minutes and
   answers HTTP 403 for them forever, so such a poll is skipped, not failed. A
-  rejected token answers the same, and shows as polls that stop succeeding.
+  rejected token answers the same, so a 403 is a skip only while one of the
+  minutes just before it is stored.
 - One attempt per feed per tick, no retries — WAF etiquette.
 - Each feed is fetched, uploaded, and metriced independently: one feed
   failing must never stop the other's PUT.
@@ -35,6 +36,7 @@ logger.setLevel(logging.INFO)
 
 TIMEOUT_SECONDS = 30
 ARCHIVE_DELAY = timedelta(minutes=15)
+MAX_SKIPPED_MINUTES = 5
 BACKFILL_RESERVE_MILLIS = 70_000
 I95_INTERVAL_END_COLUMN = 5
 LAST_UPDATED = re.compile(rb'lastUpdated="(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)')
@@ -47,6 +49,10 @@ class FetchError(RuntimeError):
 
 class ForbiddenError(FetchError):
     """VDOT answered HTTP 403: the file does not exist, or the token is rejected."""
+
+
+class SkippedError(FetchError):
+    """VDOT's archive has no file for this minute, and never will."""
 
 
 class FeedConfig(TypedDict):
@@ -213,10 +219,6 @@ def _fetch_feed(feed: str, url: str, token: str) -> bytes:
     return body
 
 
-def _skipped_by_vdot(feed: str, exc: Exception) -> bool:
-    return FEEDS[feed]["url"] is None and isinstance(exc, ForbiddenError)
-
-
 def _put_raw(key: str, body: bytes) -> None:
     if key.endswith(".gz"):
         body = gzip.compress(body, mtime=0)
@@ -310,7 +312,18 @@ def _fetch_archived_snapshot(feed: str, tick: datetime, token: str) -> bytes:
     The archive is named in UTC and has a file for most minutes. Its contents
     were last updated up to a minute either side of that name.
     """
-    body = _fetch_feed(feed, FEEDS[feed]["archive_url"].format(tick), token)
+    try:
+        body = _fetch_feed(feed, FEEDS[feed]["archive_url"].format(tick), token)
+    except ForbiddenError:
+        minute = timedelta(minutes=1)
+        before = _missing_ticks(
+            feed, tick - MAX_SKIPPED_MINUTES * minute, tick - minute
+        )
+        if len(before) == MAX_SKIPPED_MINUTES:
+            raise
+        raise SkippedError(
+            f"{feed} archive has no file for {tick:%Y-%m-%dT%H:%MZ}"
+        ) from None
     updated = LAST_UPDATED.search(body)
     if updated is None or abs(
         datetime.fromisoformat(f"{updated[1].decode()}+00:00") - tick
@@ -390,11 +403,10 @@ def _backfill(
                 continue
             try:
                 _put_raw(key, fetch_archived(feed, tick, _load_token(feed)))
+            except SkippedError as exc:
+                skipped.append(key)
+                logger.info("backfill skipped key=%s: %s", key, exc)
             except Exception as exc:
-                if _skipped_by_vdot(feed, exc):
-                    skipped.append(key)
-                    logger.info("backfill skipped key=%s: %s", key, exc)
-                    continue
                 unfilled[key] = _reason(exc)
                 logger.error("backfill failed key=%s: %s", key, unfilled[key])
             else:
@@ -457,10 +469,9 @@ def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
         try:
             token = _load_token(feed)
             keys.append(_poll_feed(feed, cfg, token, due.astimezone(UTC), drill_id))
+        except SkippedError as exc:
+            logger.info("feed=%s poll skipped: %s", feed, exc)
         except Exception as exc:
-            if _skipped_by_vdot(feed, exc):
-                logger.info("feed=%s poll skipped: %s", feed, exc)
-                continue
             # Messages and tracebacks can contain a token, including before lookup succeeds.
             logger.error("feed=%s poll failed: %s", feed, _reason(exc))
             failed_feeds.append(feed)

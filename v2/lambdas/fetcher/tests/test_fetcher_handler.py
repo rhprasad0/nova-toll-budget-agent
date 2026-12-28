@@ -653,22 +653,35 @@ def test_a_minute_vdot_skipped_is_not_a_failed_poll_but_an_outage_is(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     status = 403
+    cloudwatch = MagicMock()
+    handler._clients["cloudwatch"] = cloudwatch
 
     def vdot(url: str, timeout: float | None = None) -> io.BytesIO:
         raise urllib.error.HTTPError(url, status, "no", Message(), None)
 
     monkeypatch.setattr(handler.urllib.request, "urlopen", vdot)
-    due = {"feeds": ["travel-times"], "time": "2026-12-18T00:00:00Z"}
+    due = {"feeds": ["travel-times"], "time": "2026-12-18T00:03:00Z"}
+    recent = "raw/feed=travel-times/date=2026-12-17/2357Z.xml.gz"
+    stale = "raw/feed=travel-times/date=2026-12-17/2356Z.xml.gz"
     caplog.set_level("INFO")
 
+    road_fetcher.objects = {recent: b"live"}
     assert handler.handler(due, None) == {"keys": []}
-    assert "poll skipped: travel-times fetch failed: HTTP 403" in caplog.text
+    assert "poll skipped: travel-times archive has no file for 2026-12-18T00:02Z" in (
+        caplog.text
+    )
 
     for failure in (401, 404, 503):
         status = failure
         with pytest.raises(RuntimeError, match="poll failed for feed"):
             handler.handler(due, None)
-    assert road_fetcher.objects == {}
+
+    status = 403
+    road_fetcher.objects = {stale: b"live"}
+    with pytest.raises(RuntimeError, match="poll failed for feed"):
+        handler.handler(due, None)
+    assert road_fetcher.objects == {stale: b"live"}
+    cloudwatch.put_metric_data.assert_not_called()
     assert TOKEN_TRAVEL_TIMES not in caplog.text
 
 

@@ -175,6 +175,10 @@ class World:
                 for at, line in self.fetcher_lines
                 if startTime <= at.timestamp() * 1000 <= endTime
             ]
+        if filterPattern == '"poll skipped"':
+            line = "[INFO] feed=travel-times poll skipped: no file\n"
+            roads = self.pipeline is remediate.ROADS
+            return [{"events": [{"message": line}] if roads else []}]
         if logGroupName == "/aws/lambda/toll-fetcher":
             return [{"events": [{"message": "[ERROR] i66 fetch failed: HTTP 503\n"}]}]
         if logGroupName == "/aws/lambda/road-feed-fetcher":
@@ -354,6 +358,7 @@ def test_lost_travel_times_are_backfilled_without_waiting_for_a_loader(
         world.aws, world.pipeline, OPENED - remediate.LOOKBACK, world.now
     )
     assert found["fetcher"] == "road-feed-fetcher"
+    assert found["skipped_lines"] == ["[INFO] feed=travel-times poll skipped: no file"]
     assert found["polls_lost_until_15_minutes_ago"] == LOST_ROADS
 
     healed_at = world.now
@@ -390,6 +395,7 @@ def test_minutes_vdot_skipped_do_not_keep_the_issue_open(
     assert outcome == "healed" and "@" not in report
     assert "Backfilled 1 travel-times" in report and "no gap" not in report
     assert "skipped 1 of the missing minutes" in report
+    assert f"- `{LOST_ROADS[1]}`" in report
     outcome, report = world.heal()
     assert outcome == "healed" and "skipped 1 of the missing minutes" in report
 
@@ -402,11 +408,43 @@ def test_a_run_of_skipped_minutes_does_not_stop_the_backfill(
         f"raw/feed=travel-times/date=2026-12-17/14{at:02}Z.xml.gz" for at in range(10)
     }
     world.stored -= lost
-    world.skipped = {f"14{at:02}" for at in range(6)}
+    world.skipped = {f"14{at:02}" for at in range(5)}
     world.request_seconds = 10
 
     outcome, report = world.heal()
 
-    assert outcome == "healed" and "skipped 6 of the missing minutes" in report
+    assert outcome == "healed" and "skipped 5 of the missing minutes" in report
     missing = {key for key in lost if key not in world.stored}
     assert {key.rsplit("/", 1)[1][:4] for key in missing} == world.skipped
+
+
+def test_an_archive_that_refuses_everything_is_not_called_healed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = World(monkeypatch, remediate.ROADS)
+    world.stored -= {
+        f"raw/feed=travel-times/date=2026-12-17/14{at:02}Z.xml.gz" for at in range(30)
+    }
+    world.skipped = {f"14{at:02}" for at in range(60)}
+
+    outcome, report = world.heal()
+
+    assert outcome == "stuck" and report.startswith("@ryan ")
+    assert report.count("travel-times fetch failed: HTTP 403") == 25
+
+
+def test_a_fetcher_deployed_before_skips_still_reports_its_gaps(world: World) -> None:
+    reply: dict[str, Any] = {
+        "filled": [],
+        "unfilled": {LOST[0]: "HTTP 403"},
+        "pending": [],
+    }
+
+    def old_fetcher(event: object, context: object) -> dict[str, Any]:
+        return reply
+
+    world.fetcher.handler = old_fetcher
+
+    outcome, report = world.heal()
+
+    assert outcome == "stuck" and LOST[0] in report

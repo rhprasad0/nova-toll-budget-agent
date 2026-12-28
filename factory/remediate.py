@@ -176,6 +176,7 @@ def collect(
         start,
         end,
     )
+    skipped = log_lines(aws, pipeline.logs, '"poll skipped"', start, end)
     return {
         "window": {"start": start.isoformat(), "end": end.isoformat()},
         "fetcher": fetcher,
@@ -197,6 +198,7 @@ def collect(
             ),
         },
         "error_lines": [line[:MAX_LINE] for line in errors[-MAX_LINES:]],
+        "skipped_lines": [line[:MAX_LINE] for line in skipped[-MAX_LINES:]],
         "polls_lost_until_15_minutes_ago": lost,
     }
 
@@ -278,7 +280,8 @@ def heal(
     if skipped:
         report += (
             f" VDOT's archive skipped {len(skipped)} of the missing minutes, so "
-            "no file exists for them."
+            "no file exists for them.\n\n<details><summary>Skipped minutes</summary>"
+            f"\n\n{listed([f'`{key}`' for key in skipped])}\n\n</details>\n\n"
         )
     if problems:
         return "stuck", (
@@ -291,7 +294,7 @@ def heal(
         done = "The loader loaded" if pipeline.loader_logs else "The bucket holds"
         gap = "." if skipped else ", so the data has no gap."
         report += (
-            f" {done} every backfilled one{gap}\n\n"
+            f"{'' if skipped else ' '}{done} every backfilled one{gap}\n\n"
             f"<details><summary>Backfilled files</summary>\n\n{files}\n\n</details>"
         )
     return "healed", report
