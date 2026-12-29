@@ -173,8 +173,8 @@
     "v2/infra/variables.tf": "65db6e882eb25d4eed584b2975640d332b68e5f74458f762b7f0cf09568a3b0f",
     "v2/infra/versions.tf": "2ab98425acb9ee2e395ad5b947f9468817214395548180f6c6db9f64e52054c7",
     "v2/lambdas/chat_proxy/handler.mjs": "e3558bbe6c4bc2b6efb026e09ec4b6e87b44ee6d1e20c639638c7629df61300c",
-    "v2/lambdas/chat_proxy/package-lock.json": "d8e78423a60daea97d8817004e70d45139482e5620054fa1e904883a913a83bb",
-    "v2/lambdas/chat_proxy/package.json": "123565b53f1282fb14c5cd35253e33487aced635590b2d9c4d3265ff863dc405",
+    "v2/lambdas/chat_proxy/package-lock.json": "96bf9cd26a4784fc1ebacfd6ce50d941d8787f92cd4d519412041395417a2333",
+    "v2/lambdas/chat_proxy/package.json": "820f6cd2aca47b5216ddd901f18f328e6d785111a049912d470f84bf98cef772",
     "v2/lambdas/loader/_bounds.py": "43b5b930347b8773ca86a26aabf1560acaba418ec0994732dbc15e61e36eef5d",
     "v2/lambdas/loader/handler.py": "2c490f11eb538d8e6e39c689d503b18f47b5e4ddeec62a1458e88ff6e976aac5",
     "v2/lambdas/loader/parse_csv.py": "313d5d0843f9e884e7649dc66da3ebc5cdb015e2484899f4152d5ab9fb7b19ac",
@@ -211,11 +211,11 @@
     "v2/scripts/shared-package-compatibility.json": "ed5dee7fd2a8f49a50fb7ba123b34fc8fd82d2be7e0e9addab1cc98f1fda38c8",
     "v2/scripts/shared_packages.py": "12d82bbd2b49f2cdeb9d544bd01c05aeca11a8948734b993716222a077ccc3c8",
     "v2/scripts/verify_release_bundle.py": "cb73784deecf46df6eaf77a743319e35c8b0605447255ea44a7730b264e968c5",
-    "v2/uv.lock": "e22e5c909eea26463b7089c7999b77e4af5eb9e8613926eea1db8f5c8ea62774"
+    "v2/uv.lock": "8ccc1b3c6ef1192c7fd128067298a0abf11c2a391eab1f698658544ae14b9a80"
   },
   "packages": {
-    "agentcore.zip": "56dfb7c48c2a7b62a9a4df23b564598705a0b1f1706307e098617a50e8733d06",
-    "chat-proxy.zip": "25848dc49a2283e9b3e517c5d1ef0cef41abf2f211b65d38c6152fa1dd926c19",
+    "agentcore.zip": "6715f0c34a106f64a028b8f0060149df7c7e76c85f640e893ba41272d7009cce",
+    "chat-proxy.zip": "47bc5adb2148ee7e175bf0f618984bc3e13af6b8178bab9756b54a11532d5cb1",
     "loader.zip": "cba006042b77dac2d34b9cb0cb0a89ebb921c4647ddab5bc5206c4ed4a67b2ae",
     "markets.zip": "da6ba36bdfadd882dbd5bb15bcd81956dbb3e7e4e2ecd0af3e11f057a7615535",
     "publisher.zip": "acd0e46af7b877b8451a7bca1301ac0e5dc2f19bdde4350c86a884a0b67e98da"
