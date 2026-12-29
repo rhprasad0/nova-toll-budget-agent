@@ -7,7 +7,7 @@
 [How the factory works](#how-the-factory-works) · [Self-healing data pipeline](#a-data-pipeline-that-heals-itself) ·
 [What runs without me](#what-runs-without-me) ·
 [Factory controls](#factory-controls) · [Factory dashboard](https://factory.tollchat.ai/) ·
-[TollChat live demo](https://tollchat.ai/) · [RAG](#answers-from-documents-rag) · [Engineering evidence](#engineering-evidence) ·
+[TollChat live demo](https://tollchat.ai/) · [Toll markets](#toll-markets) · [RAG](#answers-from-documents-rag) · [Engineering evidence](#engineering-evidence) ·
 [Technical guide](v2/README.md)
 
 ## How the factory works
@@ -73,7 +73,7 @@ These lanes find work on their own. The first six can file an issue that the sam
 - **Daily CVE fixes.** [A workflow](.github/workflows/factory-cves.yml) runs Trivy against `main`. For a fixable HIGH or CRITICAL vulnerability it files a `[cves]` work order, and the dispatcher merges the fix once required CI, including [the Trivy scan](.github/workflows/trivy.yml), passes.
 - **Monthly document research.** [A workflow](.github/workflows/factory-corpus.yml) has an agent in the corpus sandbox search Exa, the publishers' sitemaps and the toll agencies' meeting pages for public toll documents TollChat does not track yet. It follows news stories only to the official documents behind them. It writes nothing to the data lake: the dispatcher checks its list of URLs against the allowed publishers and opens a pull request that edits only [`sources.json`](v2/corpus/sources.json), which I merge.
 - **Monthly document refresh.** [A workflow](.github/workflows/factory-corpus-refresh.yml) runs [`refresh.py`](v2/corpus/refresh.py), which fetches every URL in [`sources.json`](v2/corpus/sources.json) again and makes the development data lake match. A page whose text changed gets a new version, a new URL gets its first, and one dropped from the list is marked superseded. The silver audit then quarantines the new versions, and the quarantine agent completes their catalogs. No agent does the fetching. When a URL stays broken, the job files an issue and [heals itself](#the-documents-heal-themselves-too).
-- **Daily silver audit.** [A workflow](.github/workflows/factory-corpus-silver.yml) audits every document in the development data lake with [`silver.py`](v2/corpus/silver.py). Documents whose catalog is complete go to `silver.documents`, and the rest go to `silver.quarantine` with their problems. Both tables are written on an Iceberg branch and published only once the audit passes. The commuter documents that are not superseded are then promoted to `gold.documents`, ready for retrieval, and production receives read-only replicas of `silver.documents` and `gold.documents`.
+- **Daily silver audit.** [A workflow](.github/workflows/factory-corpus-silver.yml) audits every document in the development data lake with [`silver.py`](v2/corpus/silver.py). Documents whose catalog is complete go to `silver.documents`, and the rest go to `silver.quarantine` with their problems. Both tables are written to audit copies first and published only once the audit passes. The commuter documents that are not superseded are then promoted to `gold.documents`, ready for retrieval, and production receives read-only replicas of `silver.documents` and `gold.documents`.
 - **Quarantine repair.** When the silver audit quarantines a document for catalog problems, [a workflow](.github/workflows/factory-corpus-quarantine.yml) has an agent in the corpus sandbox read the document and rewrite its catalog, then audits again. That audit publishes nothing if any other document changed, and posts an issue for any document still quarantined. When the agent's grader is not satisfied, the workflow posts an issue naming the documents, because the audit checks that a catalog is complete, not that it is right.
 - **Factory Sync.** When a merge changes an agent, environment or vault, [a workflow](.github/workflows/factory-sync.yml) applies [`main.tf`](factory/main.tf) so the running agents match `main`.
 
@@ -124,6 +124,18 @@ Follow the hypotheses, baseline comparisons, measured results, costs, limitation
 
 ![TollChat showing an annual commute estimate beside a map of supported Northern Virginia toll routes](v2/agent/assets/tollchat-annual-commute-example.png)
 
+### Toll markets
+
+**[Open the toll markets page](https://dev.tollchat.ai/)**: the development homepage charts I-95/I-395 Express and I-66 Inside the Beltway tolls like a market, with candlesticks, the trips furthest from their usual price, and the hours that cost most. It is not in production yet.
+
+![The toll markets page: price cards for two directions each of I-95 and I-66 above a candlestick chart of I-95 southbound tolls, with the TollChat chat panel beside it](v2/docs/assets/tollchat-toll-markets.png)
+
+*The development homepage on December 29, 2026, showing 1-hour candles. Prices are for the longest trip in each direction.*
+
+- **The analysis is in SQL.** The `pricing.markets_*` views in [`analysis.sql`](v2/db/analysis.sql) turn the stored VDOT toll polls into candles, rolling averages, a usual price for each time of the week from the last 12 weeks, top movers and counts of polls received against expected.
+- **The page only displays it.** [A Lambda](v2/lambdas/markets/handler.py) reads the views every 5 minutes, checks the result against [a data contract](v2/markets/contract.py) and publishes one JSON file, which the browser draws.
+- **The views are tested on PostgreSQL.** [The tests](v2/tests/test_markets_views.py) cover I-95 lanes closed in one direction, I-66's toll hours, daylight saving days and missing prices.
+
 ### Answers from documents (RAG)
 
 **[Try it](https://dev.tollchat.ai/#dock)**: choose "Document search (RAG)" in the chat panel. **[How it works](https://dev.tollchat.ai/assets/rag.html)** follows one question through the pipeline and shows the measured results.
@@ -144,7 +156,8 @@ flowchart LR
 
 - **Built on a maintained library.** The factory [finds, refreshes and audits the documents](#the-documents-heal-themselves-too); [`chunks.py`](v2/corpus/chunks.py) splits and embeds the approved ones.
 - **A narrow tool.** [`search_toll_documents`](v2/agent_tools/search_toll_documents.py) can only read, treats document text as untrusted, and leaves pricing working if search fails. Pricing tools still own current prices.
-- **Search and answers are measured separately.** One eval checks [whether search finds the right passage](v2/eval/document_retrieval.py), and another checks [whether the real agent's answer is right and links its source](v2/eval/document_answers.py). Both run in Phoenix on a small question set, so they show the approach works rather than how accurate it is.
+- **Search and answers are measured separately.** One eval checks [whether search finds the right passage](v2/eval/document_retrieval.py), and another checks [whether the real agent's answer is right and links its source](v2/eval/document_answers.py). Both run in Phoenix.
+- **Measured results.** On a 10-question test on December 24, 2026, 9 of 10 answers agreed with the written facts, as judged by a second model. On the eight questions the library can answer, 8 of 8 answers linked an expected source, and searching with the user's exact words found the right document for 6 of 8. It was one run of a small test, so it shows the approach works rather than how accurate it is.
 
 ## Engineering evidence
 
