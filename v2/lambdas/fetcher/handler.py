@@ -5,7 +5,10 @@ only the feeds whose token parameter its environment names.
 
 - A feed with no live url is polled from its archive, for the minute before the
   scheduled one. A late or retried poll then still stores the file it was due,
-  and a backfill stores the same one.
+  and a backfill stores the same one. That archive skips some minutes and
+  answers HTTP 403 for them forever, so such a poll is skipped, not failed. A
+  rejected token answers the same, so a 403 is a skip only while one of the
+  minutes just before it is stored.
 - One attempt per feed per tick, no retries — WAF etiquette.
 - Each feed is fetched, uploaded, and metriced independently: one feed
   failing must never stop the other's PUT.
@@ -33,6 +36,7 @@ logger.setLevel(logging.INFO)
 
 TIMEOUT_SECONDS = 30
 ARCHIVE_DELAY = timedelta(minutes=15)
+MAX_SKIPPED_MINUTES = 5
 BACKFILL_RESERVE_MILLIS = 70_000
 I95_INTERVAL_END_COLUMN = 5
 LAST_UPDATED = re.compile(rb'lastUpdated="(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)')
@@ -41,6 +45,14 @@ _DRILL_ID = re.compile(r"[a-f0-9]{16}\Z")
 
 class FetchError(RuntimeError):
     """A failure whose message is safe to log."""
+
+
+class ForbiddenError(FetchError):
+    """VDOT answered HTTP 403: the file does not exist, or the token is rejected."""
+
+
+class SkippedError(FetchError):
+    """VDOT's archive has no file for this minute, and never will."""
 
 
 class FeedConfig(TypedDict):
@@ -199,7 +211,9 @@ def _fetch_feed(feed: str, url: str, token: str) -> bytes:
         with urllib.request.urlopen(full_url, timeout=TIMEOUT_SECONDS) as resp:
             body = resp.read(max_bytes + 1)
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise FetchError(f"{feed} fetch failed: {_reason(exc)}") from None
+        forbidden = isinstance(exc, urllib.error.HTTPError) and exc.code == 403
+        error = ForbiddenError if forbidden else FetchError
+        raise error(f"{feed} fetch failed: {_reason(exc)}") from None
     if len(body) > max_bytes:
         raise FetchError(f"{feed} fetch failed: response exceeded {max_bytes} byte cap")
     return body
@@ -295,10 +309,21 @@ def _holds_interval(feed: str, body: bytes, interval_end: datetime) -> bool:
 def _fetch_archived_snapshot(feed: str, tick: datetime, token: str) -> bytes:
     """The archived file VDOT published in the minute of `tick`.
 
-    The archive is named in UTC and has a file for every minute. Its contents
+    The archive is named in UTC and has a file for most minutes. Its contents
     were last updated up to a minute either side of that name.
     """
-    body = _fetch_feed(feed, FEEDS[feed]["archive_url"].format(tick), token)
+    try:
+        body = _fetch_feed(feed, FEEDS[feed]["archive_url"].format(tick), token)
+    except ForbiddenError:
+        minute = timedelta(minutes=1)
+        before = _missing_ticks(
+            feed, tick - MAX_SKIPPED_MINUTES * minute, tick - minute
+        )
+        if len(before) == MAX_SKIPPED_MINUTES:
+            raise
+        raise SkippedError(
+            f"{feed} archive has no file for {tick:%Y-%m-%dT%H:%MZ}"
+        ) from None
     updated = LAST_UPDATED.search(body)
     if updated is None or abs(
         datetime.fromisoformat(f"{updated[1].decode()}+00:00") - tick
@@ -346,7 +371,8 @@ def _backfill(
     """Fill the polls missing from S3 between start and end from VDOT's archive.
 
     Returns the keys filled, the keys the archive could not fill with the
-    reason, and the keys still pending because time ran out or it was a dry run.
+    reason, the keys of minutes the archive skipped, and the keys still pending
+    because time ran out or it was a dry run.
     """
     try:
         window = cast(dict[str, Any], request)
@@ -362,6 +388,7 @@ def _backfill(
     end = min(end, now - ARCHIVE_DELAY).astimezone(UTC)
     filled: list[str] = []
     unfilled: dict[str, str] = {}
+    skipped: list[str] = []
     pending: list[str] = []
     for feed in feeds:
         fetch_archived = (
@@ -376,13 +403,21 @@ def _backfill(
                 continue
             try:
                 _put_raw(key, fetch_archived(feed, tick, _load_token(feed)))
+            except SkippedError as exc:
+                skipped.append(key)
+                logger.info("backfill skipped key=%s: %s", key, exc)
             except Exception as exc:
                 unfilled[key] = _reason(exc)
                 logger.error("backfill failed key=%s: %s", key, unfilled[key])
             else:
                 filled.append(key)
                 logger.info("backfill succeeded key=%s", key)
-    return {"filled": filled, "unfilled": unfilled, "pending": pending}
+    return {
+        "filled": filled,
+        "unfilled": unfilled,
+        "skipped": skipped,
+        "pending": pending,
+    }
 
 
 def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
@@ -434,6 +469,8 @@ def handler(event: dict[str, Any] | None, context: object) -> dict[str, Any]:
         try:
             token = _load_token(feed)
             keys.append(_poll_feed(feed, cfg, token, due.astimezone(UTC), drill_id))
+        except SkippedError as exc:
+            logger.info("feed=%s poll skipped: %s", feed, exc)
         except Exception as exc:
             # Messages and tracebacks can contain a token, including before lookup succeeds.
             logger.error("feed=%s poll failed: %s", feed, _reason(exc))

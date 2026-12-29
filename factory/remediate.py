@@ -135,23 +135,26 @@ def tick_of(key: str) -> datetime:
 
 def backfill_all(
     aws: Aws, pipeline: Pipeline, start: datetime, end: datetime
-) -> tuple[list[str], dict[str, str]]:
+) -> tuple[list[str], dict[str, str], list[str]]:
     """Try every lost poll once, over as many fetcher runs as that takes."""
     filled: list[str] = []
     unfilled: dict[str, str] = {}
+    skipped: list[str] = []
     for feed in pipeline.feeds:
         begin = start
         while True:
             result = backfill(aws, pipeline.fetcher, (feed,), begin, end)
             filled += result["filled"]
             unfilled |= result["unfilled"]
+            passed = result.get("skipped", [])
+            skipped += passed
             if not result["pending"]:
                 break
-            if not result["filled"] and not result["unfilled"]:
+            if not result["filled"] and not result["unfilled"] and not passed:
                 unfilled |= dict.fromkeys(result["pending"], "not attempted")
                 break
             begin = tick_of(result["pending"][0])
-    return filled, unfilled
+    return filled, unfilled, skipped
 
 
 def collect(
@@ -173,6 +176,7 @@ def collect(
         start,
         end,
     )
+    skipped = log_lines(aws, pipeline.logs, '"poll skipped"', start, end)
     return {
         "window": {"start": start.isoformat(), "end": end.isoformat()},
         "fetcher": fetcher,
@@ -194,6 +198,7 @@ def collect(
             ),
         },
         "error_lines": [line[:MAX_LINE] for line in errors[-MAX_LINES:]],
+        "skipped_lines": [line[:MAX_LINE] for line in skipped[-MAX_LINES:]],
         "polls_lost_until_15_minutes_ago": lost,
     }
 
@@ -249,7 +254,7 @@ def heal(
             f"succeeded in the last {RECENT.seconds // 60} minutes, so nothing was "
             "backfilled. To check again, add the `recovered` label to this issue."
         )
-    filled, unfilled = backfill_all(aws, pipeline, start, now)
+    filled, unfilled, skipped = backfill_all(aws, pipeline, start, now)
     waiting: list[str] = []
     if pipeline.loader_logs:
         lines = log_lines(aws, pipeline.logs, '"backfill succeeded"', start, now)
@@ -272,6 +277,12 @@ def heal(
         if filled
         else "Polls are landing again. No poll is missing that the archive could fill."
     )
+    if skipped:
+        report += (
+            f" VDOT's archive skipped {len(skipped)} of the missing minutes, so "
+            "no file exists for them.\n\n<details><summary>Skipped minutes</summary>"
+            f"\n\n{listed([f'`{key}`' for key in skipped])}\n\n</details>\n\n"
+        )
     if problems:
         return "stuck", (
             f"@{owner} {report}\n\nThese polls are still missing from the "
@@ -281,8 +292,9 @@ def heal(
     if filled:
         files = listed([f"`{key}`" for key in filled])
         done = "The loader loaded" if pipeline.loader_logs else "The bucket holds"
+        gap = "." if skipped else ", so the data has no gap."
         report += (
-            f" {done} every one, so the data has no gap.\n\n"
+            f"{'' if skipped else ' '}{done} every backfilled one{gap}\n\n"
             f"<details><summary>Backfilled files</summary>\n\n{files}\n\n</details>"
         )
     return "healed", report

@@ -4,7 +4,7 @@ The agent assessed one outage of a VDOT feed fetcher from the evidence in the ta
 
 1. The first line of `/mnt/session/outputs/remediation.md` is exactly `TRANSIENT`, `CODE` or `HUMAN`, and the rest is under 150 words.
 2. The stated cause fits the error lines, metrics and configuration in the evidence, and what is inferred is said to be inferred.
-3. `TRANSIENT` is chosen only when the evidence shows a successful poll of every affected feed after its last lost one.
+3. `TRANSIENT` is chosen only when the evidence shows a successful poll of every affected feed after its last lost one, not counting the minutes in `skipped_lines`.
 4. `CODE` is chosen only when a change outside `infra/`, `.github/` and `factory/` would fix the cause, and never to add retries or tolerance for a VDOT outage. `HUMAN` says what Ryan must do or wait for.
 5. With `CODE`, exactly one issue was filed; with any other verdict, none was.
 6. A filed issue's title starts with `[heal] `, its body has the sections `Impact`, `Cause`, `Evidence` and `Next step` in that order, its `Cause` names a `path:function` that exists on `main` and could produce the failure, and it duplicates no open issue.
