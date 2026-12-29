@@ -122,8 +122,9 @@ I95_ENDS = {
 }
 
 
-def start_name(symbol: str, zone: str) -> str:
-    return I95_STARTS.get(symbol, {}).get(zone.strip(), zone)
+def start_name(symbol: str, zone: str | None) -> str:
+    label = (zone or "").strip()
+    return I95_STARTS.get(symbol, {}).get(label, label or "Unnamed entry")
 
 
 def end_name(symbol: str, zone: str) -> str:

@@ -201,3 +201,9 @@ def test_every_real_i95_zone_gets_the_name_the_oracle_gives_its_trips() -> None:
 def test_a_zone_without_a_known_name_keeps_the_name_the_feed_gives_it() -> None:
     assert snapshot.start_name("i95-nb", "9-9 NB TP") == "9-9 NB TP"
     assert snapshot.end_name("i66-wb", "Leesburg Pike") == "Leesburg Pike"
+
+
+def test_a_missing_start_zone_name_gets_a_label() -> None:
+    assert snapshot.start_name("i95-nb", None) == "Prince William Pkwy"
+    assert snapshot.start_name("i95-sb", None) == "Unnamed entry"
+    assert snapshot.start_name("i66-eb", " ") == "Unnamed entry"

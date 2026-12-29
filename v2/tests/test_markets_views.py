@@ -48,6 +48,7 @@ def i95(
     status: str = "NORTHBOUND_OPEN",
     delay: int = 5,
     benchmark: tuple[str, str] = ("A", "C"),
+    unnamed: str | None = None,
 ) -> None:
     moment = at(end)
     for number, ((origin, destination), price) in enumerate(prices.items()):
@@ -66,7 +67,7 @@ def i95(
                 corridor,
                 od_pair,
                 ZONES[origin],
-                origin,
+                None if origin == unnamed else origin,
                 ZONES[destination],
                 destination,
                 Decimal(price),
@@ -408,6 +409,30 @@ def test_the_stretches_follow_travel_order_not_zone_numbers(
     ]
     assert rows(connection, "SELECT value FROM pricing.markets_ticks") == [
         (Decimal("3.50"),)
+    ]
+
+
+def test_a_trip_without_a_start_zone_name_still_reaches_the_snapshot(
+    connection: psycopg.Connection[Any],
+) -> None:
+    i95(
+        connection,
+        "2026-12-16T13:05:00Z",
+        {("A", "C"): "6.00", ("C", "B"): "2.50", ("A", "B"): "3.50"},
+        benchmark=("A", "B"),
+        unnamed="A",
+    )
+    document: Any = snapshot.build_snapshot(connection, at("2026-12-16T13:10:00Z"))
+    assert [
+        (stretch["from"], stretch["to"], stretch["price"])
+        for stretch in document["symbols"][0]["stretches"]
+    ] == [("Prince William Pkwy", "C", 6.0), ("C", "B", 2.5)]
+    assert sorted(
+        (mover["from"], mover["to"], mover["price"]) for mover in document["movers"]
+    ) == [
+        ("C", "B", 2.5),
+        ("Prince William Pkwy", "B", 3.5),
+        ("Prince William Pkwy", "C", 6.0),
     ]
 
 
