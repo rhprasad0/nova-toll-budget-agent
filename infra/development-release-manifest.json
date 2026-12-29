@@ -183,7 +183,7 @@
     "v2/lambdas/publisher/costs.py": "61b82090f88090b0f5742dee2674c8ebc3ce2c38712f9e7dce0b8f2765783abf",
     "v2/markets/__init__.py": "638376c26eb102ce2f9d6cc587b0dab5b8c87c867210a4c21ecdbb697aa1d13d",
     "v2/markets/contract.py": "7e44769efdd0887af7d5f6052d1ba2ddeba753db1730a6d4c4b081c4c308ed3a",
-    "v2/markets/snapshot.py": "c2c3be2e0cf4436235c6a2048e749df302f6b98bbc2e4f1762f910bf1cdb36ab",
+    "v2/markets/snapshot.py": "56b879de082efd747c3c566d15f533026d060bfc63171ff51ba8aa34bcd211a3",
     "v2/pyproject.toml": "1d8ce2c519787dc5cb860e215685fef357cd4ebc8614a0fa20b5870a030109be",
     "v2/scripts/adopt_production_baseline.py": "77d574fc0bab36483224a5f8187cb80f107509e80290ab3cac9a2990f52c6737",
     "v2/scripts/blue_green.py": "f7e2ab9be2b48ea0f50b96adf5661a412cb21f75bddf66e0ab87285f1218c653",
@@ -217,7 +217,7 @@
     "agentcore.zip": "6715f0c34a106f64a028b8f0060149df7c7e76c85f640e893ba41272d7009cce",
     "chat-proxy.zip": "47bc5adb2148ee7e175bf0f618984bc3e13af6b8178bab9756b54a11532d5cb1",
     "loader.zip": "cba006042b77dac2d34b9cb0cb0a89ebb921c4647ddab5bc5206c4ed4a67b2ae",
-    "markets.zip": "da6ba36bdfadd882dbd5bb15bcd81956dbb3e7e4e2ecd0af3e11f057a7615535",
+    "markets.zip": "69e3c2c2cfd2a288a99d2028b8c7153d797010f68aff162a7b35aa7088971bc8",
     "publisher.zip": "acd0e46af7b877b8451a7bca1301ac0e5dc2f19bdde4350c86a884a0b67e98da"
   },
   "mutations": [
