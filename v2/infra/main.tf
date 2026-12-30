@@ -388,7 +388,7 @@ import {
 }
 
 resource "aws_iam_role_policy" "runtime_documents" {
-  for_each = toset(local.is_development ? ["search-toll-documents"] : [])
+  for_each = toset(["search-toll-documents"])
   name     = each.key
   role     = aws_iam_role.tollchat_runtime.id
   policy = jsonencode({

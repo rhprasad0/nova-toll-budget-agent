@@ -1,9 +1,8 @@
-"""Agent-facing search over public toll documents, in development only."""
+"""Agent-facing search over public toll documents."""
 
 from __future__ import annotations
 
 import logging
-import os
 from typing import Annotated, Any, cast
 
 import psycopg
@@ -18,7 +17,6 @@ from agent_tools import validate_toll_route as route_validation
 logger = logging.getLogger(__name__)
 _DATABASE = "tollchat_documents"
 _DATABASE_USER = "corpus_chunks_reader"
-_DEVELOPMENT_DATABASE = "nova_toll_development"
 _EMBEDDING = Config(
     connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 2}
 )
@@ -81,11 +79,6 @@ TOOL_CONTRACT = {
     "invalidInput": _INVALID_INPUT,
     "operationErrorTemplate": _SAFE_ERROR,
 }
-
-
-def enabled() -> bool:
-    """Production has no document store, so only development registers the tool."""
-    return os.environ.get("DB_NAME") == _DEVELOPMENT_DATABASE
 
 
 def connect() -> psycopg.Connection[Any]:

@@ -143,7 +143,12 @@ def test_document_search_input_and_output_are_redacted() -> None:
             "gen_ai.tool.name": "search_toll_documents",
             "gen_ai.tool.call.arguments": json.dumps({"query": f"Fees for {PII}"}),
             "gen_ai.tool.call.result": json.dumps(
-                {"passages": [{"text": f"Write to {PII} about fees"}]}
+                {
+                    "passages": [
+                        {"text": f"Write to {PII} about fees. ".ljust(2_000, "x")}
+                        for _ in range(5)
+                    ]
+                }
             ),
         },
         start_time=1,
@@ -153,8 +158,30 @@ def test_document_search_input_and_output_are_redacted() -> None:
     RedactingExporter(capture, Guardrail(), "guardrail", "1").export([searched])
     wire = b"".join(capture.wire)
     assert PII.encode() not in wire
-    assert wire.count(b"{EMAIL}") == 2
+    assert wire.count(b"{EMAIL}") == 6
+    assert OMITTED.encode() not in wire
     assert b"search_toll_documents" in wire
+
+
+def test_a_long_chats_log_record_is_redacted_message_by_message() -> None:
+    searches = [
+        {"role": "tool", "content": f"{turn} Write to {PII}. ".ljust(15_000, "x")}
+        for turn in range(20)
+    ]
+    records = [
+        ReadableLogRecord(
+            LogRecord(body={"input": {"messages": searches[:count]}}, timestamp=1),
+            Resource({}),
+        )
+        for count in (19, 20)
+    ]
+    capture, client = LogCapture(), Guardrail()
+    RedactingExporter(capture, client, "guardrail", "1").export(records)
+    wire = b"".join(capture.wire)
+    assert PII.encode() not in wire
+    assert OMITTED.encode() not in wire
+    assert wire.count(b"{EMAIL}") == 39
+    assert len(client.calls) < 30
 
 
 def test_large_static_agent_metadata_is_compacted_before_redaction() -> None:
@@ -185,7 +212,7 @@ def test_large_static_agent_metadata_is_compacted_before_redaction() -> None:
     assert OMITTED.encode() not in wire
     assert PII.encode() not in wire and b"{EMAIL}" in wire
     assert all(
-        len(call["content"][0]["text"]["text"]) <= 10_000 for call in client.calls
+        len(call["content"][0]["text"]["text"]) <= 100_000 for call in client.calls
     )
     assert original.attributes is not None
     assert original.attributes["system_prompt"] == system_prompt
@@ -231,7 +258,7 @@ def test_timeout_size_budget_and_cache_do_not_return_raw_content() -> None:
     assert redactor.text(PII) == OMITTED
     assert redactor.text(PII) == OMITTED
     assert client.apply_guardrail.call_count == 1
-    assert redactor.text("a" * 10001) == OMITTED
+    assert redactor.text("a" * 100_001) == OMITTED
     redactor.deadline = 0
     assert redactor.text("new private text") == OMITTED
     assert client.apply_guardrail.call_count == 1

@@ -236,8 +236,6 @@ const { chromium } = require('playwright');
       await page.locator('#reset').click(); await ready(page);
       await page.getByRole('link', { name: 'See how the RAG works' }).click();
       await page.waitForURL(origin + '/assets/rag.html');
-      await page.goto(origin); await ready(page);
-      assert.equal(await page.getByText('Document search (RAG)').count(), 0, 'The production homepage has no demo until its agent has the tool');
     });
     await marketsFlow('markets-demo-link-lands-on-the-chat', { width: 390, height: 844 }, async page => {
       markets.hold = new Promise(resolve => { releaseMarkets = () => resolve(); });

@@ -31,8 +31,11 @@ are scanned. Deployment resource metadata, random session UUIDs, token counts,
 and the three system-prompt version/hash fields remain useful for diagnosis.
 The original in-memory records are never modified.
 
-Each batch has a bounded, ephemeral cache and a 30-second budget. Text over
-10,000 characters, malformed responses, timeouts, denied access, and exhausted
+JSON over 100,000 characters, such as the log record of a long chat, is scanned
+one item at a time instead of together.
+
+Each batch has a bounded, ephemeral cache and a 30-second budget. A single text
+over 100,000 characters, malformed responses, timeouts, denied access, and exhausted
 budgets produce an omission marker. There is no raw fallback. Requests have
 five-second connect/read timeouts and no retry. Guardrail calls suppress their
 own instrumentation. Ordinary console messages and exceptions become static

@@ -235,8 +235,6 @@ def main(
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repetitions", type=int, default=1)
     args = parser.parse_args(argv)
-    if not documents.enabled():
-        raise SystemExit("Set the development runtime's DB_* variables.")
     client = phoenix or importlib.import_module("phoenix.client").Client()
     dataset = client.datasets.get_dataset(dataset=DATASET_NAME)
     ran = client.experiments.run_experiment(
@@ -248,7 +246,6 @@ def main(
         experiment_name=EXPERIMENT_NAME,
         experiment_metadata={
             "prompt": toll_agent.SYSTEM_PROMPT_VERSION,
-            "documents_prompt": toll_agent.DOCUMENTS_PROMPT_VERSION,
         },
         repetitions=args.repetitions,
         timeout=TASK_TIMEOUT_SECONDS,
