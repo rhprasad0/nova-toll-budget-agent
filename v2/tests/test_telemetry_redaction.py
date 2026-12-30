@@ -163,6 +163,27 @@ def test_document_search_input_and_output_are_redacted() -> None:
     assert b"search_toll_documents" in wire
 
 
+def test_a_long_chats_log_record_is_redacted_message_by_message() -> None:
+    searches = [
+        {"role": "tool", "content": f"{turn} Write to {PII}. ".ljust(15_000, "x")}
+        for turn in range(20)
+    ]
+    records = [
+        ReadableLogRecord(
+            LogRecord(body={"input": {"messages": searches[:count]}}, timestamp=1),
+            Resource({}),
+        )
+        for count in (19, 20)
+    ]
+    capture, client = LogCapture(), Guardrail()
+    RedactingExporter(capture, client, "guardrail", "1").export(records)
+    wire = b"".join(capture.wire)
+    assert PII.encode() not in wire
+    assert OMITTED.encode() not in wire
+    assert wire.count(b"{EMAIL}") == 39
+    assert len(client.calls) < 30
+
+
 def test_large_static_agent_metadata_is_compacted_before_redaction() -> None:
     original = span()
     system_prompt = "source-controlled system prompt " * 1_000

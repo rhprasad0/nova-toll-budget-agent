@@ -1,5 +1,5 @@
 TollChat privacy notice
-Effective October 14, 2026
+Effective December 30, 2026
 
 Who operates TollChat
 
@@ -53,6 +53,8 @@ OpenAI receives prompts, conversation context, and responses to provide the AI p
 Anthropic is a second model provider. When OpenAI is unavailable, TollChat sends the same prompts, conversation context, and responses to Anthropic through its API to answer instead, and Anthropic's own data retention and abuse-monitoring practices apply to that content. See https://www.anthropic.com/legal/privacy.
 
 We accepted OpenAI's standard abuse monitoring as a tradeoff to keep TollChat free to use. See https://developers.openai.com/api/docs/guides/your-data.
+
+When you ask about toll rules, fees, or past toll decisions, the AI writes a search query based on your question. TollChat sends that query to Amazon Titan Text Embeddings through Amazon Bedrock to find matching passages in its library of official documents.
 
 The map loads styles and tiles directly from OpenFreeMap. OpenFreeMap states that it keeps anonymized request logs without IP addresses and may temporarily record IP addresses for up to 30 days during a security incident. See https://openfreemap.org/privacy/.
 

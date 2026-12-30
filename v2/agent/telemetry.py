@@ -221,6 +221,8 @@ class Redactor:
         if isinstance(value, (dict, list, tuple)):
             try:
                 encoded = json.dumps(value, ensure_ascii=False)
+                if len(encoded) > MAX_TEXT:
+                    return self.parts(cast(object, value))
                 masked = self.text(encoded)
                 return (
                     cast(AnyValue, json.loads(masked)) if masked != OMITTED else OMITTED
@@ -233,6 +235,14 @@ class Redactor:
             masked = self.text(str(value))
             return value if masked == str(value) else masked
         return OMITTED
+
+    def parts(self, value: object) -> AnyValue:
+        if isinstance(value, dict):
+            return {
+                self.text(str(key)): self.value(item)
+                for key, item in cast(dict[object, object], value).items()
+            }
+        return [self.value(item) for item in cast(Sequence[object], value)]
 
     def attributes(
         self, attributes: Mapping[str, AnyValue] | None
