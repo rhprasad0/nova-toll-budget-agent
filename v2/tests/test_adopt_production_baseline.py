@@ -2120,3 +2120,27 @@ SELECT md5(jsonb_build_object(
     )
     assert remaining.returncode == 0, remaining.stderr
     assert remaining.stdout.strip() == "t"
+
+    monkeypatch.setattr(runner, "PRODUCTION_MAX_MIGRATION_NUMBER", 40)
+    markets = runner.run_production()
+    assert markets["before"] == {"pricing": "1.5.0", "oracle": "1.16.0"}
+    assert markets["after"] == {"pricing": "1.7.0", "oracle": "1.16.1"}
+    assert markets["applied"] == [
+        "v2/db/migrations/038_upgrade_oracle_1_16_0_to_1_16_1.sql",
+        "v2/db/migrations/039_upgrade_pricing_1_5_0_to_1_6_0.sql",
+        "v2/db/migrations/040_upgrade_pricing_1_6_0_to_1_7_0.sql",
+    ]
+    assert runner.run_production()["applied"] == []
+    granted = run_psql(
+        "--username",
+        "postgres",
+        "--dbname",
+        "nova_toll",
+        "--tuples-only",
+        "--no-align",
+        input_sql="SELECT has_table_privilege('pricing_reader', 'pricing.markets_pipeline', 'SELECT') "
+        "AND has_function_privilege('pricing_caller', "
+        "'oracle.get_priced_route_distance_miles(jsonb)', 'EXECUTE');",
+    )
+    assert granted.returncode == 0, granted.stderr
+    assert granted.stdout.strip() == "t"

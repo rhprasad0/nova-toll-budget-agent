@@ -228,6 +228,69 @@ def test_local_and_public_tool_progress_agree(
 
 
 @pytest.mark.parametrize(
+    ("first", "retry", "expected"),
+    [
+        (["success", "success"], "success", ["completed", "running", "completed"]),
+        (["error", "success"], "error", ["completed", "running", "completed"]),
+        (["error", "error"], "success", ["failed", "running", "completed"]),
+        (["error", "error"], "error", ["failed", "running", "failed"]),
+    ],
+)
+def test_document_searches_in_one_turn_share_one_activity_row(
+    first: list[str], retry: str, expected: list[str]
+) -> None:
+    def use(tool_id: str, name: str) -> dict[str, object]:
+        query = {"query": f"private {tool_id}"}
+        return {"toolUse": {"toolUseId": tool_id, "name": name, "input": query}}
+
+    def result(tool_id: str, status: str, text: str = "private") -> dict[str, object]:
+        content = [{"text": text}]
+        return {
+            "toolResult": {"toolUseId": tool_id, "status": status, "content": content}
+        }
+
+    search, price = "search_toll_documents", "get_current_toll_price"
+    contents = [
+        [use("i66", search), use("price-1", price), use("i95", search)],
+        [use("i66-again", search)],
+        [result("price-1", "success")],
+        [result("i66-again", "error", _DUPLICATE_TOOL_MESSAGE)],
+        [result("i66", first[0])],
+        [result("i95", first[1])],
+        [use("reworded", search), use("price-2", price)],
+        [result("reworded", retry), result("price-2", "error")],
+    ]
+    events: list[dict[str, object]] = [
+        {"message": {"content": content}} for content in contents
+    ]
+
+    async def local_updates() -> list[dict[str, object]]:
+        app = DevChat(lambda: StreamingAgent(events))
+        return [
+            update
+            async for event in app.stream("browser", "Motorcycle rate?")
+            for update in cast(list[dict[str, object]], event.get("tool_updates", []))
+        ]
+
+    public = collect(
+        TollChatRuntime(lambda: StreamingAgent(events)), {"prompt": "Motorcycle rate?"}
+    )
+    updates = [event for event in public if event["type"] == "tool"]
+    assert updates == [
+        {"type": "tool", **update} for update in asyncio.run(local_updates())
+    ]
+    rows: dict[object, list[object]] = {}
+    for update in updates:
+        rows.setdefault((update["index"], update["label"]), []).append(update["status"])
+    assert rows == {
+        (0, "Searching toll documents"): ["running", *expected],
+        (1, "Checking current toll price"): ["running", "completed"],
+        (2, "Checking current toll price"): ["running", "failed"],
+    }
+    assert "private" not in str(public)
+
+
+@pytest.mark.parametrize(
     "message", [None, [], {}, {"content": None}, {"content": "bad"}]
 )
 def test_activity_updates_ignore_malformed_messages(message: object) -> None:
