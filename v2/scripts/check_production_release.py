@@ -28,6 +28,7 @@ LISTENER_WORKFLOW = ".github/workflows/v2-production-release.yml"
 DEVELOPMENT_WORKFLOW = ".github/workflows/v2-development-delivery.yml"
 DEVELOPMENT_EVENTS = ("push", "schedule", "workflow_dispatch")
 PRODUCTION_ENVIRONMENT = "production-release"
+PUBLISHER_ID = 91573985
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_BUNDLE_BYTES = 512 * 1024 * 1024
 MAX_JSON_BYTES = 64 * 1024
@@ -234,6 +235,8 @@ def _listener_event(listener_run: int) -> tuple[dict[str, Any], dict[str, Any]]:
     run = _run(listener_run)
     _workflow(run, LISTENER_WORKFLOW, "release", 1)
     artifact = _artifacts(listener_run, f"v2-production-release-{listener_run}-1")
+    if _mapping(run.get("actor")).get("id") != PUBLISHER_ID:
+        raise AdmissionError("publisher")
     event = _single_json(artifact, "release-event.json")
     if set(event) != {"action", "repository", "release"}:
         raise AdmissionError("malformed")
@@ -672,39 +675,6 @@ def revalidate(admission: dict[str, Any]) -> dict[str, Any]:
     return admission
 
 
-def verify_cutover_environment() -> dict[str, str]:
-    """Require the fixed human reviewer before preparing or promoting production."""
-    environment = _mapping(api("GET", "environments/production-cutover"))
-    reviewers = [
-        rule
-        for rule in environment.get("protection_rules", [])
-        if rule.get("type") == "required_reviewers"
-    ]
-    if (
-        environment.get("name") != "production-cutover"
-        or environment.get("can_admins_bypass") is not False
-        or len(reviewers) != 1
-        or reviewers[0].get("prevent_self_review") is not False
-        or [
-            (entry.get("type"), entry.get("reviewer", {}).get("id"))
-            for entry in reviewers[0].get("reviewers", [])
-        ]
-        != [("User", 91573985)]
-        or environment.get("deployment_branch_policy")
-        != {"protected_branches": False, "custom_branch_policies": True}
-    ):
-        raise AdmissionError("cutover_protection")
-    policies = _mapping(
-        api("GET", "environments/production-cutover/deployment-branch-policies")
-    )
-    if [
-        (policy.get("name"), policy.get("type"))
-        for policy in policies.get("branch_policies", [])
-    ] != [("main", "branch")]:
-        raise AdmissionError("cutover_protection")
-    return {"cutover_protection": "verified"}
-
-
 def recovery_admission(
     claim_id: str,
     record_version: str,
@@ -1075,8 +1045,6 @@ def _parser() -> argparse.ArgumentParser:
     revalidate_command = commands.add_parser("revalidate")
     revalidate_command.add_argument("--admission", type=Path, required=True)
     revalidate_command.add_argument("--output", type=Path, required=True)
-    cutover = commands.add_parser("cutover-environment")
-    cutover.add_argument("--output", type=Path, required=True)
     recovery = commands.add_parser("recovery-admission")
     recovery.add_argument("--claim-id", required=True)
     recovery.add_argument("--record-version", required=True)
@@ -1118,9 +1086,7 @@ def main(argv: Iterable[str] | None = None) -> int:
                     args.admission, restore_recovery_archive(admission, args.directory)
                 )
             return 0
-        if args.command == "cutover-environment":
-            result = verify_cutover_environment()
-        elif args.command == "recovery-admission":
+        if args.command == "recovery-admission":
             result = recovery_admission(
                 args.claim_id,
                 args.record_version,
