@@ -223,12 +223,13 @@ class Redactor:
                 encoded = json.dumps(value, ensure_ascii=False)
                 if len(encoded) > MAX_TEXT:
                     return self.parts(cast(object, value))
-                masked = self.text(encoded)
-                return (
-                    cast(AnyValue, json.loads(masked)) if masked != OMITTED else OMITTED
-                )
             except (TypeError, ValueError, RecursionError):
                 return OMITTED
+            masked = self.text(encoded)
+            try:
+                return cast(AnyValue, json.loads(masked))
+            except ValueError:
+                return masked
         if value is None or isinstance(value, bool):
             return value
         if isinstance(value, (int, float)):
@@ -293,7 +294,7 @@ class Redactor:
             # One request preserves context and covers dynamic keys as well as values.
             masked = self.value(content)
             result.update(
-                masked if isinstance(masked, dict) else {"redacted.content": OMITTED}
+                masked if isinstance(masked, dict) else {"redacted.content": masked}
             )
         return result
 

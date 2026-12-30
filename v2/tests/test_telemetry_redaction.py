@@ -251,6 +251,21 @@ def test_fail_closed_for_malformed_responses(response: dict[str, object]) -> Non
     assert Redactor(client, "id", "1").text(PII) == OMITTED
 
 
+def test_masking_that_breaks_the_json_keeps_the_masked_text() -> None:
+    client = Mock()
+
+    def mask(**request: Unpack[GuardrailRequest]) -> dict[str, object]:
+        text = request["content"][0]["text"]["text"].replace(PII + "\\", "{EMAIL}")
+        return {"action": "GUARDRAIL_INTERVENED", "outputs": [{"text": text}]}
+
+    client.apply_guardrail.side_effect = mask
+    passage = json.dumps({"text": "Motorcycles ride free.", "contact": PII})
+    safe = Redactor(client, "id", "1").attributes({"message": passage})
+    kept = str(safe["redacted.content"])
+    assert "Motorcycles ride free." in kept and "{EMAIL}" in kept
+    assert PII not in kept
+
+
 def test_timeout_size_budget_and_cache_do_not_return_raw_content() -> None:
     client = Mock()
     client.apply_guardrail.side_effect = TimeoutError(PII)
