@@ -19,15 +19,11 @@ MIGRATION_WORKFLOW = ROOT / ".github/workflows/v2-production-migrations.yml"
 KMS = "arn:aws:kms:us-east-1:920534282028:key/8fc1450b-0b5c-4afe-8c0a-cb150aab5da7"
 
 
-def test_production_cutover_requires_a_separate_human_gate_after_preparation() -> None:
+def test_production_promotes_only_a_successfully_prepared_candidate() -> None:
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
     assert jobs["prepare"]["with"]["phase"] == "prepare-production"
-    approval = jobs["approve-cutover"]
-    assert approval["needs"] == "prepare"
-    assert approval["environment"] == "production-cutover"
-    assert approval["permissions"] == {}
-    assert "approve-cutover" in jobs["migrate"]["needs"]
-    assert "needs.approve-cutover.result == 'success'" in jobs["migrate"]["if"]
+    assert "prepare" in jobs["migrate"]["needs"]
+    assert jobs["migrate"]["if"] == "needs.prepare.result == 'success'"
     assert jobs["migrate"]["with"]["phase"] == "promote-production"
     assert (
         jobs["migrate"]["with"]["prepared"] == "${{ needs.prepare.outputs.prepared }}"
@@ -51,7 +47,7 @@ def test_production_cutover_requires_a_separate_human_gate_after_preparation() -
     protection = next(
         i
         for i, step in enumerate(steps)
-        if "cutover-environment" in step.get("run", "")
+        if "production-environment" in step.get("run", "")
     )
     first_credentials = next(
         i for i, step in enumerate(steps) if "role-to-assume" in step.get("with", {})

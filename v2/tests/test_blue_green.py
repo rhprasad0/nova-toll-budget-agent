@@ -1072,7 +1072,7 @@ def test_complete_release_state_machine(
         "shared_preparation_failure",
     }:
         assert status == 0
-        assert result["deployment"] == "awaiting_approval"
+        assert result["deployment"] == "prepared"
         assert result["active"] == "blue"
         assert applied == ["prepare"]
         assert not probe_calls

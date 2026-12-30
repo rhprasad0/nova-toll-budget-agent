@@ -957,7 +957,7 @@ def test_actual_cutover_shell_resumes_without_reapplying_preparation(
         "candidate": env["CANDIDATE"],
         "claim_id": 15,
         "result": {
-            "deployment": "awaiting_approval",
+            "deployment": "prepared",
             "recovery_record": {"version_id": "prepared-version"},
         },
         "migration": {"status": "ok"},

@@ -73,8 +73,7 @@ Candidate validation includes the fixed Greenway public-session canary:
 it requires one exact current-price call, a correlated successful result, a
 grounded amount, the required disclaimer, and completion within 60 seconds.
 Only its bounded, candidate-bound record reaches delivery evidence; raw stream
-and provider data stay private. Production then waits for separate
-`production-cutover` approval while the active slot serves ordinary traffic.
+and provider data stay private. The active slot serves ordinary traffic meanwhile.
 Fresh validation gates a new routing-only plan before promotion. Post-cutover
 observation attempts one restoration after two consecutive probe failures.
 See the [blue-green delivery procedure](runbooks/blue-green-deployments.md).
@@ -366,20 +365,17 @@ planner validates the exact candidate bundle and revalidates mutable release
 evidence before planner OIDC credentials, then creates one encrypted,
 versioned, checksummed candidate/state-bound saved plan valid for 24 hours.
 
-Reviewer approval of the protected `production` job occurs after that plan is
-saved and before the reusable job can access environment secrets or credentials.
-That job again revalidates admission/candidate and the exact saved plan/state
+Publishing the release is the only approval, and admission accepts only Ryan's.
+Once the plan is saved, the `production` job again revalidates admission/candidate and the exact saved plan/state
 before migration credentials and fixed migration, re-assumes the deploy role,
 then repeats exact plan/state validation before applying that same plan to the
 inactive slot. Candidate checks cover readiness, the bounded canary, credential
 rejection, trace redaction, sessions, assets, and actual release identity.
 
 The candidate remains running while ordinary traffic stays on the active slot.
-A separate `production-cutover` approval is required before promotion. After
-approval, the protected job revalidates the prepared record and unchanged state,
+Promotion then starts on its own. The job revalidates the prepared record and unchanged state,
 runs fresh candidate checks, and gates a new routing-only plan. It does not
-rerun migrations or reapply preparation. The existing `production` environment
-may also require approval for the resumed job. Both phases require
+rerun migrations or reapply preparation. Both phases require
 `PRODUCTION_BLUE_GREEN_BOOTSTRAPPED == 'true'`.
 
 After promotion, five probes run one minute apart. Two consecutive failures
@@ -387,7 +383,7 @@ trigger one recovery attempt; deployment and recovery outcomes are reported
 separately. A failed guard stops every later stage it protects; it never
 authorizes a direct, arbitrary, stale, or caller-selected plan/apply. Terminal
 evidence remains sanitized. Follow the [blue-green runbook](runbooks/blue-green-deployments.md)
-for candidate testing, approval, observation, and protected recovery.
+for candidate testing, observation, and protected recovery.
 
 Terraform uploads both application packages to versioned S3 keys and pins the
 resulting object version IDs in Lambda and AgentCore. Do not apply an unsaved
@@ -451,7 +447,7 @@ automatic saved-plan routing restoration attempt; a recovered release still
 reports deployment failure. After the observation window, cancellation, or runner
 loss, dispatch `v2-production-recovery.yml` from `main` with the original
 `claim_id`, exact `record_version`, and reviewed `expected_state_sha256`.
-Review and approve its protected `production` job. Follow the
+Dispatching it starts recovery; no approval follows. Follow the
 [blue-green recovery procedure](runbooks/blue-green-deployments.md).
 Recovery restores application routing, not databases or shared infrastructure.
 
@@ -470,7 +466,7 @@ rollback.
 ## Production release checks
 
 Production planning admits the exact successful development artifact and records
-one durable release claim. Protected human approval, exact saved-plan and state
+one durable release claim. Publication by Ryan, exact saved-plan and state
 verification, fixed-target migration checks, and canary checks remain required.
 Private holdout evaluation is no longer a production admission requirement; the
 former environment and qualification workflows are retired. A replacement approach
