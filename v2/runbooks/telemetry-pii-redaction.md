@@ -32,7 +32,7 @@ and the three system-prompt version/hash fields remain useful for diagnosis.
 The original in-memory records are never modified.
 
 Each batch has a bounded, ephemeral cache and a 30-second budget. Text over
-10,000 characters, malformed responses, timeouts, denied access, and exhausted
+100,000 characters, malformed responses, timeouts, denied access, and exhausted
 budgets produce an omission marker. There is no raw fallback. Requests have
 five-second connect/read timeouts and no retry. Guardrail calls suppress their
 own instrumentation. Ordinary console messages and exceptions become static

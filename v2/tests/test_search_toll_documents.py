@@ -60,7 +60,6 @@ def stored(
         opened["titan"] = config
         return embed
 
-    monkeypatch.setenv("DB_NAME", "nova_toll_development")
     monkeypatch.setattr(route_validation, "connect_as", connect_as)
     monkeypatch.setattr(document_search, "titan", titan)
     return opened

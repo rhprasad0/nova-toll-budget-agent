@@ -66,7 +66,7 @@ class GuardrailClient(Protocol):
 type Telemetry = ReadableSpan | ReadableLogRecord
 
 OMITTED = "[CONTENT OMITTED: redaction unavailable]"
-MAX_TEXT = 10_000
+MAX_TEXT = 100_000
 BATCH_SECONDS = 30
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 # These resource values are deployment metadata, never invocation input.
