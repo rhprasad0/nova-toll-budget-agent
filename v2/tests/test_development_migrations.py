@@ -87,12 +87,12 @@ def test_production_migration_gate_matches_cap() -> None:
         )
     schemas, _ = runner._registry()
     migrations: Any = runner._production_migrations(
-        (*runner._migration_candidates(schemas), _migration(number=38))
+        (*runner._migration_candidates(schemas), _migration(number=41))
     )
     assert migrations[-1].path == (
-        "v2/db/migrations/037_upgrade_pricing_1_4_0_to_1_5_0.sql"
+        "v2/db/migrations/040_upgrade_pricing_1_6_0_to_1_7_0.sql"
     )
-    assert all(migration.number <= 37 for migration in migrations)
+    assert all(migration.number <= 40 for migration in migrations)
     versions = {migration.schema: migration.target for migration in migrations}
 
     wrapper = (SCRIPTS / "run_production_migrations_workflow.sh").read_text()
