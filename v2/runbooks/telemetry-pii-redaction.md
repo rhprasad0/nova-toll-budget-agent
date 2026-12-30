@@ -32,7 +32,8 @@ and the three system-prompt version/hash fields remain useful for diagnosis.
 The original in-memory records are never modified.
 
 JSON over 100,000 characters, such as the log record of a long chat, is scanned
-one item at a time instead of together.
+one item at a time instead of together. When masking breaks the JSON, the masked text
+is kept whole under `redacted.content`.
 
 Each batch has a bounded, ephemeral cache and a 30-second budget. A single text
 over 100,000 characters, malformed responses, timeouts, denied access, and exhausted
