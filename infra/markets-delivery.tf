@@ -1,10 +1,11 @@
 locals {
-  markets_delivery_name     = "tollchat-v2-markets-publisher-dev"
-  markets_delivery_role     = "arn:aws:iam::${local.development_delivery_account_id}:role/${local.markets_delivery_name}"
-  markets_delivery_function = "arn:aws:lambda:us-east-1:${local.development_delivery_account_id}:function:${local.markets_delivery_name}"
-  markets_delivery_rule     = "arn:aws:events:us-east-1:${local.development_delivery_account_id}:rule/${local.markets_delivery_name}"
-  markets_delivery_log      = "arn:aws:logs:us-east-1:${local.development_delivery_account_id}:log-group:/aws/lambda/${local.markets_delivery_name}"
-  markets_delivery_alarm    = "arn:aws:cloudwatch:us-east-1:${local.development_delivery_account_id}:alarm:${local.markets_delivery_name}-errors"
+  markets_delivery_account  = var.environment == "production" ? local.production_delivery_account_id : local.development_delivery_account_id
+  markets_delivery_name     = "tollchat-v2-markets-publisher${var.environment == "production" ? "" : "-dev"}"
+  markets_delivery_role     = "arn:aws:iam::${local.markets_delivery_account}:role/${local.markets_delivery_name}"
+  markets_delivery_function = "arn:aws:lambda:us-east-1:${local.markets_delivery_account}:function:${local.markets_delivery_name}"
+  markets_delivery_rule     = "arn:aws:events:us-east-1:${local.markets_delivery_account}:rule/${local.markets_delivery_name}"
+  markets_delivery_log      = "arn:aws:logs:us-east-1:${local.markets_delivery_account}:log-group:/aws/lambda/${local.markets_delivery_name}"
+  markets_delivery_alarm    = "arn:aws:cloudwatch:us-east-1:${local.markets_delivery_account}:alarm:${local.markets_delivery_name}-errors"
 
   markets_plan_statements = [
     { Sid = "ReadMarketsRole", Effect = "Allow", Action = ["iam:GetRole", "iam:GetRolePolicy", "iam:ListAttachedRolePolicies", "iam:ListRolePolicies", "iam:ListRoleTags"], Resource = local.markets_delivery_role },
@@ -24,4 +25,23 @@ locals {
   ])
   markets_plan_policy     = jsonencode({ Version = "2012-10-17", Statement = local.markets_plan_statements })
   markets_delivery_policy = jsonencode({ Version = "2012-10-17", Statement = local.markets_delivery_statements })
+}
+
+resource "aws_iam_role_policy" "production_markets_delivery" {
+  count = var.environment == "production" ? 1 : 0
+  name  = "nova-toll-v2-markets-delivery"
+  role  = aws_iam_role.production_deploy[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(local.markets_plan_statements, [
+      { Sid = "UpdateMarketsCode", Effect = "Allow", Action = ["lambda:UpdateFunctionCode"], Resource = local.markets_delivery_function },
+    ])
+  })
+}
+
+resource "aws_iam_role_policy" "production_markets_plan" {
+  count  = var.environment == "production" ? 1 : 0
+  name   = "nova-toll-v2-markets-plan"
+  role   = aws_iam_role.production_planner[0].id
+  policy = local.markets_plan_policy
 }

@@ -260,7 +260,7 @@ def evidence(
     )
     require(set(hashes) >= PACKAGES, "shared_package_evidence")
     names = set(PACKAGES)
-    if environment == "development" and MARKETS_PACKAGE in hashes:
+    if MARKETS_PACKAGE in hashes:
         names.add(MARKETS_PACKAGE)
     require(
         all(re.fullmatch(r"[0-9a-f]{64}", hashes[name]) for name in names),
