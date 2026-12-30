@@ -125,7 +125,10 @@ def rendered_development_delivery_policies() -> tuple[
         root = Path(directory)
         (root / "main.tf").write_text(configuration, encoding="utf-8")
         (root / "markets-delivery.tf").write_text(
-            (FOUNDATION_ROOT / "markets-delivery.tf").read_text(), encoding="utf-8"
+            top_level_terraform_block(
+                (FOUNDATION_ROOT / "markets-delivery.tf").read_text(), "locals", 0
+            ),
+            encoding="utf-8",
         )
         # Only AWS is required here; unrelated entries make readonly init fail.
         (root / ".terraform.lock.hcl").write_text(
@@ -299,7 +302,10 @@ def _terraform_rendered_development_plan_policies() -> tuple[
         root = Path(directory)
         (root / "main.tf").write_text(configuration, encoding="utf-8")
         (root / "markets-delivery.tf").write_text(
-            (FOUNDATION_ROOT / "markets-delivery.tf").read_text(), encoding="utf-8"
+            top_level_terraform_block(
+                (FOUNDATION_ROOT / "markets-delivery.tf").read_text(), "locals", 0
+            ),
+            encoding="utf-8",
         )
         # Only AWS is required here; unrelated entries make readonly init fail.
         (root / ".terraform.lock.hcl").write_text(

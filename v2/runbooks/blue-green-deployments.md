@@ -48,8 +48,8 @@ Lambda ARN/version, runtime ARN/version/endpoint, and runtime-emitted release ID
 | Recover | Fresh gated Terraform plan restores retained public/private routing; verify both streamed answers and retained assets | Report recovery separately; deployment remains failed |
 | Complete | Record active/previous identities and keep the previous slot | After observation, cancellation or runner loss, use manual recovery |
 
-Preparation admits verified code-only updates to the fixed loader
-and cost Lambdas, plus the existing reviewed billing changes and
+Preparation admits verified code-only updates to the fixed loader,
+cost and markets Lambdas, plus the existing reviewed billing changes and
 the pinned annotation-only CloudFront transition in either environment.
 Other active-slot, primary-routing, IAM, network, scheduled-job and shared
 configuration changes require a separate infrastructure review.

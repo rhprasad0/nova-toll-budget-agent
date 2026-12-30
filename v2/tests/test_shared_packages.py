@@ -219,23 +219,26 @@ def test_package_faults_fail_closed(environment: str, fault: str) -> None:
         assert development_validate(document, evidence)["status"] == "rejected"
 
 
-def test_the_markets_package_is_development_evidence_only() -> None:
-    hashes = dict.fromkeys(
-        shared_packages.PACKAGES | {shared_packages.MARKETS_PACKAGE}, "1" * 64
-    )
-    development = shared_packages.evidence(
-        "development", shared_packages.ACCOUNTS["development"], "a" * 40, hashes
-    )
-    production = shared_packages.evidence(
-        "production", shared_packages.ACCOUNTS["production"], "a" * 40, hashes
-    )
-    assert shared_packages.MARKETS_PACKAGE in development["packages"]
-    assert set(production["packages"]) == shared_packages.PACKAGES
-    assert (
-        shared_packages.identities(development)["markets"]["name"]
-        == "tollchat-v2-markets-publisher-dev"
-    )
-    assert set(shared_packages.identities(production)) == set(shared_packages.FUNCTIONS)
+@pytest.mark.parametrize(
+    ("environment", "name"),
+    [
+        ("development", "tollchat-v2-markets-publisher-dev"),
+        ("production", "tollchat-v2-markets-publisher"),
+    ],
+)
+def test_the_markets_package_is_evidence_when_the_release_holds_it(
+    environment: str, name: str
+) -> None:
+    hashes = dict.fromkeys(shared_packages.PACKAGES, "1" * 64)
+    account = shared_packages.ACCOUNTS[environment]
+    earlier = shared_packages.evidence(environment, account, "a" * 40, hashes)
+    assert set(earlier["packages"]) == shared_packages.PACKAGES
+    assert set(shared_packages.identities(earlier)) == set(shared_packages.FUNCTIONS)
+
+    hashes[shared_packages.MARKETS_PACKAGE] = "2" * 64
+    current = shared_packages.evidence(environment, account, "a" * 40, hashes)
+    assert shared_packages.MARKETS_PACKAGE in current["packages"]
+    assert shared_packages.identities(current)["markets"]["name"] == name
 
 
 def test_readbacks_include_earlier_success_and_do_not_invoke_handlers(

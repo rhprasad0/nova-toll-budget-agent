@@ -948,9 +948,9 @@ def token(jar: http.cookiejar.CookieJar) -> str:
     return value
 
 
-def homepage(production: bool, paths: Collection[str]) -> str:
-    """The page served at /: the toll markets in development, the chat elsewhere."""
-    if not production and "v2/agent/markets.html" in paths:
+def homepage(paths: Collection[str]) -> str:
+    """The page served at /; releases built before the markets page serve the chat."""
+    if "v2/agent/markets.html" in paths:
         return "markets.html"
     return "dev_chat.html"
 
@@ -964,7 +964,7 @@ def smoke(values: dict[str, Any]) -> None:
 
     jar = http.cookiejar.CookieJar()
     mapping = {
-        "/": "v2/agent/" + homepage(profile_production, values["hashes"]),
+        "/": "v2/agent/" + homepage(values["hashes"]),
         "/chat.mjs": "v2/agent/public_chat.mjs",
     }
     for name in ("faq.html", "privacy.txt", "terms.txt"):

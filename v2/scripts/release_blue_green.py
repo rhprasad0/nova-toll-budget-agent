@@ -244,7 +244,7 @@ def prepare_descriptor(bundle: Path, previous: dict[str, Any]) -> dict[str, Any]
                 else artifact["ChecksumSHA256"],
             }
         )
-    homepage = checks.homepage(environment == "production", hashes)
+    homepage = checks.homepage(hashes)
     with tempfile.TemporaryDirectory() as temporary:
         for relative in sorted(hashes):
             if relative.startswith("v2/agent/assets/"):

@@ -1,5 +1,5 @@
 locals {
-  markets_count = local.is_production ? 0 : 1
+  markets_count = 1
   markets_name  = "tollchat-v2-markets-publisher${local.suffix}"
   markets_key   = "releases/live/markets.json"
   markets_zip   = var.markets_package_path != "" ? var.markets_package_path : data.archive_file.placeholder.output_path
