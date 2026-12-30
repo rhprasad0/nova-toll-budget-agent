@@ -76,11 +76,23 @@ _DUPLICATE_TOOL_MESSAGE = (
     "Use its previous result and continue."
 )
 
+_SEARCH_LABEL = "Searching toll documents"
 _TOOL_LABELS = {
     "get_current_toll_price": "Checking current toll price",
     "get_annual_toll_ballpark": "Calculating annual toll-commute affordability",
-    "search_toll_documents": "Searching toll documents",
+    "search_toll_documents": _SEARCH_LABEL,
 }
+
+
+def _activity_rows(
+    activities: Mapping[str, Mapping[str, object]],
+) -> dict[object, dict[str, object]]:
+    rows: dict[object, dict[str, object]] = {}
+    for status in ("running", "completed", "failed"):
+        for call in activities.values():
+            if call["status"] == status:
+                rows.setdefault(call["index"], dict(call))
+    return dict(sorted(rows.items(), key=lambda row: cast(int, row[0])))
 
 
 def activity_updates(
@@ -92,7 +104,7 @@ def activity_updates(
     content = cast(Mapping[object, object], message).get("content", [])
     if not isinstance(content, Sequence):
         return []
-    events: list[dict[str, object]] = []
+    before = _activity_rows(activities)
     for block in cast(Sequence[object], content):
         if not isinstance(block, Mapping):
             continue
@@ -102,30 +114,42 @@ def activity_updates(
             use = cast(Mapping[str, object], tool_use)
             tool_id = use.get("toolUseId")
             if isinstance(tool_id, str) and tool_id not in activities:
-                activity: dict[str, object] = {
-                    "index": len(activities),
-                    "label": _TOOL_LABELS.get(
-                        str(use.get("name")), "Checking toll data"
-                    ),
+                label = _TOOL_LABELS.get(str(use.get("name")), "Checking toll data")
+                index: object = len({call["index"] for call in activities.values()})
+                if label == _SEARCH_LABEL:
+                    index = next(
+                        (
+                            call["index"]
+                            for call in activities.values()
+                            if call["label"] == label
+                        ),
+                        index,
+                    )
+                activities[tool_id] = {
+                    "index": index,
+                    "label": label,
                     "status": "running",
                 }
-                activities[tool_id] = activity
-                events.append(dict(activity))
             continue
         tool_result = data.get("toolResult")
         if isinstance(tool_result, Mapping):
             result = cast(Mapping[str, object], tool_result)
             tool_id = result.get("toolUseId")
             if isinstance(tool_id, str) and tool_id in activities:
-                activity = activities[tool_id]
-                activity["status"] = (
+                duplicate = result.get("content") == [{"text": _DUPLICATE_TOOL_MESSAGE}]
+                if duplicate and activities[tool_id]["label"] == _SEARCH_LABEL:
+                    del activities[tool_id]
+                    continue
+                activities[tool_id]["status"] = (
                     "failed"
-                    if result.get("status") == "error"
-                    and result.get("content") != [{"text": _DUPLICATE_TOOL_MESSAGE}]
+                    if result.get("status") == "error" and not duplicate
                     else "completed"
                 )
-                events.append(dict(activity))
-    return events
+    return [
+        row
+        for index, row in _activity_rows(activities).items()
+        if row != before.get(index)
+    ]
 
 
 class _Model(BaseModel):
