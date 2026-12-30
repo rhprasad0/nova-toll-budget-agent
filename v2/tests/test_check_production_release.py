@@ -26,6 +26,44 @@ else:
     release = _module("check_production_release.py")
 
 
+@pytest.mark.parametrize(
+    ("policy", "branches", "accepted"),
+    [
+        ("custom", [("main", "branch")], True),
+        (None, [("main", "branch")], False),
+        ("custom", [], False),
+        ("custom", [("*", "branch")], False),
+        ("custom", [("main", "tag")], False),
+        ("custom", [("main", "branch"), ("dev", "branch")], False),
+    ],
+)
+def test_production_environment_allows_only_main(
+    monkeypatch: pytest.MonkeyPatch,
+    policy: str | None,
+    branches: list[tuple[str, str]],
+    accepted: bool,
+) -> None:
+    responses: dict[str, dict[str, Any]] = {
+        "environments/production": {
+            "deployment_branch_policy": policy
+            and {"protected_branches": False, "custom_branch_policies": True}
+        },
+        "environments/production/deployment-branch-policies": {
+            "branch_policies": [{"name": n, "type": t} for n, t in branches]
+        },
+    }
+
+    def api(_method: str, path: str) -> dict[str, Any]:
+        return responses[path]
+
+    monkeypatch.setattr(release, "api", api)
+    if accepted:
+        release.verify_production_environment()
+        return
+    with pytest.raises(release.AdmissionError, match="environment_protection"):
+        release.verify_production_environment()
+
+
 def test_stable_tag_rejects_prerelease_suffixes() -> None:
     assert release.TAG.fullmatch("v1.2.3")
     assert not release.TAG.fullmatch("v1.2.3-rc.1")
@@ -290,17 +328,17 @@ def test_claim_paginates_before_one_validated_create(
 
 
 @pytest.mark.parametrize(
-    "field,value",
+    ("field", "value", "reason"),
     [
-        ("head_branch", "v1.2.3"),
-        ("head_branch", "main"),
-        ("head_repository", {"full_name": "evil/fork"}),
-        ("actor", {"id": 123}),
-        ("actor", None),
+        ("head_branch", "v1.2.3", None),
+        ("head_branch", "main", "provenance"),
+        ("head_repository", {"full_name": "evil/fork"}, "provenance"),
+        ("actor", {"id": 123}, "publisher"),
+        ("actor", None, "malformed"),
     ],
 )
 def test_listener_event_accepts_only_ryans_release_of_the_tag(
-    monkeypatch: pytest.MonkeyPatch, field: str, value: object
+    monkeypatch: pytest.MonkeyPatch, field: str, value: object, reason: str | None
 ) -> None:
     run: dict[str, object] = {
         "repository": {"full_name": release.REPOSITORY},
@@ -337,10 +375,10 @@ def test_listener_event_accepts_only_ryans_release_of_the_tag(
         "_single_json",
         _callback_8,
     )
-    if value == "v1.2.3":
+    if reason is None:
         assert release._listener_event(1)[1] == {"tag_name": "v1.2.3"}
         return
-    with pytest.raises(release.AdmissionError):
+    with pytest.raises(release.AdmissionError, match=reason):
         release._listener_event(1)
 
 

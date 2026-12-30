@@ -138,6 +138,7 @@ jobs:
             exit "$status"
           }
           trap step_exit EXIT
+          run_private_stage release-verification "$RUNNER_TEMP/environment-protection.out" "$RUNNER_TEMP/environment-protection.err" python3 trusted/v2/scripts/check_production_release.py production-environment --output "$RUNNER_TEMP/environment-protection.json"
           run_private_stage release-verification "$RUNNER_TEMP/production-revalidation.out" "$RUNNER_TEMP/production-revalidation.err" python3 trusted/v2/scripts/check_production_release.py revalidate --admission "$RUNNER_TEMP/admission.json" --output "$RUNNER_TEMP/revalidated.json"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

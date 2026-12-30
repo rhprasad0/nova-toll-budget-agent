@@ -675,6 +675,23 @@ def revalidate(admission: dict[str, Any]) -> dict[str, Any]:
     return admission
 
 
+def verify_production_environment() -> dict[str, str]:
+    """Require the main-only policy that guards the AWS delivery roles."""
+    environment = _mapping(api("GET", "environments/production"))
+    policies = _mapping(
+        api("GET", "environments/production/deployment-branch-policies")
+    )
+    if environment.get("deployment_branch_policy") != {
+        "protected_branches": False,
+        "custom_branch_policies": True,
+    } or [
+        (policy.get("name"), policy.get("type"))
+        for policy in policies.get("branch_policies", [])
+    ] != [("main", "branch")]:
+        raise AdmissionError("environment_protection")
+    return {"environment_protection": "verified"}
+
+
 def recovery_admission(
     claim_id: str,
     record_version: str,
@@ -1045,6 +1062,8 @@ def _parser() -> argparse.ArgumentParser:
     revalidate_command = commands.add_parser("revalidate")
     revalidate_command.add_argument("--admission", type=Path, required=True)
     revalidate_command.add_argument("--output", type=Path, required=True)
+    environment = commands.add_parser("production-environment")
+    environment.add_argument("--output", type=Path, required=True)
     recovery = commands.add_parser("recovery-admission")
     recovery.add_argument("--claim-id", required=True)
     recovery.add_argument("--record-version", required=True)
@@ -1086,7 +1105,9 @@ def main(argv: Iterable[str] | None = None) -> int:
                     args.admission, restore_recovery_archive(admission, args.directory)
                 )
             return 0
-        if args.command == "recovery-admission":
+        if args.command == "production-environment":
+            result = verify_production_environment()
+        elif args.command == "recovery-admission":
             result = recovery_admission(
                 args.claim_id,
                 args.record_version,

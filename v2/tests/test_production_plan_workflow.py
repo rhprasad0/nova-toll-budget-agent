@@ -44,6 +44,15 @@ def test_production_promotes_only_a_successfully_prepared_candidate() -> None:
             .endswith("production-migrations")
         ):
             assert step["if"] == "inputs.phase == 'prepare-production'"
+    protection = next(
+        i
+        for i, step in enumerate(steps)
+        if "production-environment" in step.get("run", "")
+    )
+    first_credentials = next(
+        i for i, step in enumerate(steps) if "role-to-assume" in step.get("with", {})
+    )
+    assert protection < first_credentials
 
 
 def test_release_claim_uses_development_admission_directly() -> None:

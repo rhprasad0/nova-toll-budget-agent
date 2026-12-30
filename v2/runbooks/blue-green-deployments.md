@@ -172,7 +172,8 @@ No job waits for approval. Release admission accepts only a release that
 `PUBLISHER_ID` in [check_production_release.py](../scripts/check_production_release.py)
 published, so an app or workflow token that can create releases cannot start one.
 The `production` environment has no required reviewers, but keep its deployment
-policy restricted to `main`: the AWS delivery roles trust that environment.
+policy restricted to `main`: the AWS delivery roles trust that environment, and
+delivery stops before obtaining credentials if the policy changes.
 
 After preparation, the promotion job revalidates the release claim, artifact and checkout,
 loads the exact S3 version of the prepared record, and requires an unchanged state
