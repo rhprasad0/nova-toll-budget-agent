@@ -86,7 +86,7 @@ cleanup_databases() {
     dropdb --if-exists "$database"
   done
   psql --dbname postgres --set ON_ERROR_STOP=1 --command \
-    "DROP ROLE IF EXISTS pricing_loader_writer_development, pricing_reader_development, oracle_owner_development, tollchat_agent_development, pricing_caller_development, pricing_owner_development, schema_migrator_development, loader_writer"
+    "DROP ROLE IF EXISTS pricing_loader_writer_development, pricing_reader_development, oracle_owner_development, tollchat_agent_development, pricing_caller_development, pricing_owner_development, schema_migrator_development, loader_writer, eval_writer"
 }
 
 cleanup() {
@@ -541,8 +541,9 @@ test "$(psql --dbname "$development_db" --tuples-only --no-align --command \
 test "$(psql --dbname "$development_db" --tuples-only --no-align --command \
   'SELECT count(*) FROM tollchat_migration.schema_history WHERE NOT is_baseline')" = "$partial_history_before"
 
-psql --dbname "$development_db" --set ON_ERROR_STOP=1 --command \
-  "SET ROLE pricing_owner_development; UPDATE pricing.schema_version SET version = '1.3.0' WHERE singleton; RESET ROLE;"
+dropdb "$development_db"
+psql --dbname postgres --set ON_ERROR_STOP=1 --command \
+  "DROP ROLE pricing_loader_writer_development, pricing_reader_development, oracle_owner_development, tollchat_agent_development, pricing_caller_development, pricing_owner_development, schema_migrator_development"
 
 createdb --template template0 "$bootstrap_db"
 psql --dbname "$bootstrap_db" \
@@ -604,6 +605,10 @@ if [[ -n "$base_ref" && "$base_ref" != "0000000000000000000000000000000000000000
     if [[ "$installed_version" != "$previous_version" ]]; then
       echo "$migration starts at $installed_version, expected $previous_version" >&2
       exit 1
+    fi
+
+    if [[ "$schema_name:$target_version" == "pricing:1.4.0" ]]; then
+      psql --dbname postgres --set ON_ERROR_STOP=1 --command 'CREATE ROLE eval_writer'
     fi
 
     if [[ "$schema_name:$target_version" == "oracle:1.7.1" ]]; then
@@ -898,6 +903,8 @@ SQL
         "$migration_source_dir/$migration_db-connections.json"
     fi
   done
+  dropdb --if-exists "$migration_db"
+  psql --dbname postgres --set ON_ERROR_STOP=1 --command 'DROP ROLE IF EXISTS eval_writer'
 fi
 
 psql --dbname "$bootstrap_db" --set ON_ERROR_STOP=1 <<'SQL'
