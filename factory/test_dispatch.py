@@ -1442,6 +1442,16 @@ def corpus_heal(
     )
 
 
+def refresh_issue(opened: str, url: str) -> dict[str, Any]:
+    return {
+        "number": 900,
+        "title": dispatch.REFRESH_TITLE,
+        "createdAt": f"{opened}T09:30:00Z",
+        "body": json.dumps({"broken": [{"url": url}]}, indent=1),
+        "comments": [],
+    }
+
+
 @pytest.fixture
 def tracked_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "v2/corpus").mkdir(parents=True)
@@ -1536,14 +1546,53 @@ def test_an_open_refresh_issue_is_not_assessed_again_and_tags_ryan_weekly(
     tmp_path: Path, opened: str, tagged: bool
 ) -> None:
     client, github = FakeClient([]), FakeGitHub()
-    found = {"number": 900, "title": dispatch.REFRESH_TITLE}
-    github.open_issues = [{**found, "createdAt": f"{opened}T09:30:00Z"}]
+    github.open_issues = [refresh_issue(opened, SCC_OLD)]
     assert corpus_heal(client, github, tmp_path) is None
     assert client.created == [] and github.created == []
     assert [f"@{OWNER}" in body for _, body, _ in github.posted] == [True] * tagged
     github.posted.clear()
     assert corpus_heal(client, github, tmp_path, scheduled=False) is None
     assert github.posted == []
+
+
+@pytest.mark.usefixtures("tracked_sources")
+@pytest.mark.parametrize(
+    ("opened", "scheduled", "tagged"),
+    [
+        ("2027-01-07", True, False),
+        ("2027-01-02", True, True),
+        ("2027-01-02", False, False),
+    ],
+)
+def test_a_page_that_breaks_while_the_issue_is_open_is_assessed_there_once(
+    tmp_path: Path, opened: str, scheduled: bool, tagged: bool
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = changes_report([MOVE], "SOURCES\n\nIt moved.")
+    outsider = {
+        "author": {"login": "someone"},
+        "body": f'"url": {json.dumps(SCC_OLD)}',
+    }
+    found = refresh_issue(opened, VDOT_FAQ)
+    github.open_issues = [{**found, "comments": [outsider]}]
+    outcome = {"tracked": 2, "broken": [{"url": VDOT_FAQ}, *BROKEN["broken"]]}
+
+    corpus_heal(client, github, tmp_path, outcome, scheduled)
+
+    assert github.created == []
+    (created,) = client.created
+    kickoff = created["initial_events"][0]["description"]
+    assert SCC_OLD in kickoff and VDOT_FAQ not in kickoff
+    (_, evidence, _), (_, report, _) = github.posted
+    assert SCC_OLD in evidence and (f"@{OWNER}" in evidence) is tagged
+    assert "It moved." in report
+    assert (tmp_path / "proposal.json").exists()
+
+    github.posted.clear()
+    own = {"author": {"login": BOT.removesuffix("[bot]")}, "body": evidence}
+    github.open_issues = [{**found, "comments": [outsider, own]}]
+    corpus_heal(client, github, tmp_path, outcome, scheduled=False)
+    assert len(client.created) == 1 and github.posted == []
 
 
 def test_a_healthy_refresh_closes_the_open_issue_and_is_otherwise_silent(
