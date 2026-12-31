@@ -33,6 +33,7 @@ GROUPS = {
     "Build and fix TollChat": "Work that starts from an issue, an alarm or an error in the logs.",
     "Keep it current": "Published toll rates, dependencies and security fixes.",
     "Keep the data healthy": "The toll prices and documents TollChat answers from, and the travel times it collects.",
+    "Watch the spend": "What TollChat costs to run on AWS.",
     "Keep the factory safe": "Checks on the factory itself.",
 }
 DOERS = {
@@ -250,6 +251,26 @@ LANES = {
         group="Keep the data healthy",
         doer="agent",
     ),
+    "finops": Lane(
+        "FinOps report",
+        "Each month, reports what the development and production AWS accounts cost in a public issue; an agent explains what needs attention and ranks what could cost less.",
+        ".github/workflows/factory-finops.yml",
+        "Fifth of every month",
+        (
+            (
+                "when",
+                "Fifth of every month, once most of last month's bill has settled",
+            ),
+            ("bot", "Totals both AWS accounts' spend from Cost Explorer"),
+            ("agent", "Explains the changes and ranks what could cost less"),
+            ("check", "A rubric grades the report"),
+            ("check", "Rejects a report that holds a private detail"),
+            ("ship", "Posts the month's [finops] issue"),
+            ("human", "Ryan decides what to change"),
+        ),
+        group="Watch the spend",
+        doer="agent",
+    ),
     "guard": Lane(
         "Guard",
         "On every factory pull request, checks that the factory changed no protected path, wrote no closing keyword and committed no secret.",
@@ -291,6 +312,7 @@ PREFIXES = {
     "[bug] ": "bug",
     "[heal] ": "remediate",
     "[refresh] ": "refresh",
+    "[finops] ": "finops",
     **{f"{ALARM_PREFIX}{name}": "remediate" for name in REMEDIATED_ALARMS},
     ALARM_PREFIX: "alarm",
 }
@@ -317,8 +339,8 @@ def session_lane(metadata: dict[str, str], lanes: dict[int, str]) -> str:
     role = metadata.get("role") or ""
     if role.startswith("rate"):
         return "rates"
-    if role == "remediate":
-        return "remediate"
+    if role in ("remediate", "finops"):
+        return role
     if role.startswith("log"):
         return "bug"
     if role == "corpus-remediate":

@@ -1,4 +1,4 @@
-"""The nightly log scan's role, read from root infra/'s development plan."""
+"""The factory workflows' AWS roles, read from root infra/'s plans."""
 
 import json
 from typing import Any
@@ -66,3 +66,29 @@ def test_the_remediation_role_can_only_read_and_invoke_the_fetchers(
         f"arn:aws:lambda:us-east-1:903859731897:function:{pipeline.fetcher}"
         for pipeline in (remediate.TOLLS, remediate.ROADS)
     ]
+
+
+def test_the_finops_role_only_reads_billing_in_each_account(
+    foundation_development_plan: dict[str, dict[str, Any]],
+    foundation_production_plan: dict[str, dict[str, Any]],
+) -> None:
+    claims = "token.actions.githubusercontent.com"
+    for plan in (foundation_development_plan, foundation_production_plan):
+        policy = json.loads(plan["aws_iam_role_policy.factory_finops"]["policy"])
+        (statement,) = policy["Statement"]
+        assert (statement["Effect"], statement["Action"]) == (
+            "Allow",
+            "ce:GetCostAndUsage",
+        )
+        (trust,) = plan["data.aws_iam_policy_document.factory_finops_assume"][
+            "statement"
+        ]
+        assert {c["variable"]: c["values"] for c in trust["condition"]} == {
+            f"{claims}:aud": ["sts.amazonaws.com"],
+            f"{claims}:sub": [
+                "repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"
+            ],
+            f"{claims}:job_workflow_ref": [
+                "rhprasad0/nova-toll-budget-agent/.github/workflows/factory-finops.yml@refs/heads/main"
+            ],
+        }

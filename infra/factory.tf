@@ -1,6 +1,7 @@
 # AWS access for the local factory's thin client (v2/plans/FACTORY-SPEC.md, AWS
 # credentials). Development only. The machine presents an X.509 certificate to IAM
 # Roles Anywhere and gets one-hour credentials for this role; it holds no access key.
+# Only the FinOps report's billing reader, below, exists in production too.
 locals {
   factory_count = var.environment == "development" ? 1 : 0
   # The one end-entity certificate the CA issues; its key never leaves the thin client.
@@ -182,6 +183,56 @@ resource "aws_iam_role_policy" "factory_log_scan" {
         Resource = "*"
       },
     ]
+  })
+}
+
+data "aws_iam_policy_document" "factory_finops_assume" {
+  statement {
+    sid     = "GitHubFactoryFinopsWorkflow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:rhprasad0@91573985/nova-toll-budget-agent@1306930324:environment:factory"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:job_workflow_ref"
+      values   = ["rhprasad0/nova-toll-budget-agent/.github/workflows/factory-finops.yml@refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "factory_finops" {
+  name                 = "nova-toll-factory-finops"
+  assume_role_policy   = data.aws_iam_policy_document.factory_finops_assume.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy" "factory_finops" {
+  name = "read-account-billing"
+  role = aws_iam_role.factory_finops.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "ReadAccountBilling"
+      Effect   = "Allow"
+      Action   = "ce:GetCostAndUsage"
+      Resource = "*"
+    }]
   })
 }
 

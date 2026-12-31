@@ -1249,6 +1249,7 @@ def test_a_lost_toll_poll_goes_to_the_remediation_agent_and_comes_back_when_it_c
         ("rate-check-aaa", "rates"),
         ("log-triage", "bug"),
         ("remediate", "remediate"),
+        ("finops", "finops"),
     ],
 )
 def test_agent_sessions_land_on_their_lanes(role: str, lane: str) -> None:

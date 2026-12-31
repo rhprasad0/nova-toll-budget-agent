@@ -281,6 +281,7 @@ class FakeGitHub:
         self.polls = 0
         self.authored: list[list[dict[str, Any]]] = [[]]
         self.authors: list[str] = []
+        self.titled: dict[str, list[int]] = {}
         self.labeled: list[tuple[int, str, str]] = []
         self.open_issues: list[dict[str, Any]] = []
         self.created: list[tuple[str, str, str]] = []
@@ -324,6 +325,10 @@ class FakeGitHub:
             for c in checks
             if c["bucket"] == "fail"
         ]
+
+    def issues_titled(self, author: str, title: str) -> list[int]:
+        assert author == "app/tollchat-factory"
+        return self.titled.get(title, [])
 
     def comment(self, number: int, body: str, token: str | None) -> int:
         self.posted.append((number, body, token))
@@ -1106,6 +1111,106 @@ def test_a_log_triage_that_misses_its_rubric_fails_and_names_what_it_filed() -> 
     with pytest.raises(SystemExit, match=r"max_iterations_reached.*#42"):
         log_triage(client, github)
     assert github.labeled == []
+
+
+FINOPS_REPORT = """## What needs attention
+
+RDS cost $26.20 in `infra/rds.tf`, as @someone said in a fix that closes #12.
+
+## What could cost less
+
+1. Nothing yet.
+
+## What these figures cannot show
+
+CPU use."""
+
+
+def finops(client: FakeClient, github: FakeGitHub) -> int:
+    return dispatch.run_finops(
+        client=client,
+        github=github,
+        tokens=FakeTokens(),
+        lock=TRIAGE_LOCK,
+        repo=REPO,
+        figures='{"months": ["2026-10", "2026-11"]}',
+        tables="## AWS spend in 2026-11",
+        factory_login=BOT,
+        budget_cents=500,
+        minutes=40,
+        clock=FakeClock(),  # type: ignore[arg-type]
+    )
+
+
+def test_finops_posts_one_unlabelled_issue_under_the_tables() -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = FINOPS_REPORT
+    finops(client, github)
+    ((title, body, _),) = github.created
+    assert title == "[finops] AWS spend, 2026-11"
+    assert body.startswith("## AWS spend in 2026-11\n\n## What needs attention")
+    assert "@someone" not in body and "closes #12" not in body
+    assert github.labeled == [] and client.archived == ["sesn_1"]
+    (created,) = client.created
+    assert (created["agent"], created["environment_id"]) == ("toll_finops", "toll_read")
+
+
+def test_finops_reports_a_month_once() -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.titled = {"[finops] AWS spend, 2026-11": [77]}
+    with pytest.raises(SystemExit, match="#77 already reports on 2026-11"):
+        finops(client, github)
+    assert client.created == [] and github.created == []
+
+
+@pytest.mark.parametrize(
+    ("private", "kind"),
+    [
+        ("account 903859731897", "an account ID"),
+        ("bucket nova-toll-corpus-903859731897", "an account ID"),
+        ("arn:aws:iam::x:role/y", "an ARN"),
+        ("vpc-0a1b2c3d4e5f67890", "a resource ID"),
+        ("key 1b2c3d4e-0000-4000-8000-0123456789ab", "a resource ID"),
+        ("distribution E1A2B3C4D5E6F7", "a resource ID"),
+        ("db.abc.us-east-1.rds.amazonaws.com", "an AWS hostname"),
+        ("someone@example.com", "an email address"),
+        ("10.20.0.4", "an IP address"),
+        ("2600:1f18:1:2::5", "an IP address"),
+        ("AKIA" + "ABCDEFGHIJKLMNOP", "a key"),
+    ],
+)
+def test_finops_never_posts_or_prints_a_private_detail(
+    private: str, kind: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = f"{FINOPS_REPORT}\n\n{private}"
+    with pytest.raises(SystemExit) as stopped:
+        finops(client, github)
+    assert kind in str(stopped.value) and private not in str(stopped.value)
+    assert private not in capsys.readouterr().out
+    assert github.created == []
+
+
+def test_ordinary_report_text_is_not_private() -> None:
+    text = (
+        "`USE1-VpcEndpoint-Hours` rose $1,234.56 (1234.5 hours at $0.01) after "
+        "`actions/checkout@v7.0.1` and 0d39d5e2; see "
+        "https://aws.amazon.com/rds/pricing/ and `infra/rds.tf:42` at 09:17:00. "
+        "`USE1-InstanceUsage:db.t4g.micro`, `USE1-PublicIPv4:InUseAddress`"
+    )
+    assert dispatch.private_details(text) == []
+
+
+@pytest.mark.parametrize(
+    ("message", "rubric"),
+    [(FINOPS_REPORT, "max_iterations_reached"), ("Here it is.", "satisfied")],
+)
+def test_finops_posts_nothing_unfinished(message: str, rubric: str) -> None:
+    client, github = FakeClient([phase("idle_1")], rubric=rubric), FakeGitHub()
+    client.messages["sesn_1"] = message
+    with pytest.raises(SystemExit):
+        finops(client, github)
+    assert github.created == []
 
 
 def remediate(client: FakeClient, github: FakeGitHub) -> int | None:
