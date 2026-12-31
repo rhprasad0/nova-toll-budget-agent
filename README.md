@@ -4,11 +4,19 @@
 
 **[Factory dashboard](https://factory.tollchat.ai/)**: what each automation ran this month and whether an agent or a script does it, diagrams of how each one works and how the data heals itself, and what the factory spent, refreshed daily from GitHub and Anthropic.
 
-[How the factory works](#how-the-factory-works) · [Self-healing data pipeline](#a-data-pipeline-that-heals-itself) ·
-[What runs without me](#what-runs-without-me) ·
-[Factory controls](#factory-controls) · [Factory dashboard](https://factory.tollchat.ai/) ·
-[TollChat live demo](https://tollchat.ai/) · [Toll markets](#toll-markets) · [RAG](#answers-from-documents-rag) · [Engineering evidence](#engineering-evidence) ·
-[Technical guide](v2/README.md)
+**[TollChat live demo](https://tollchat.ai/)**: live toll prices and an agent that answers questions about them, from priced routes and official toll documents.
+
+[![TollChat in production: toll price cards and a candlestick chart of I-95 northbound tolls, beside an agent answer about riding free with an E-ZPass Flex that links two official pages](v2/docs/assets/tollchat-toll-markets.png)](https://tollchat.ai/)
+
+*[tollchat.ai](https://tollchat.ai/) on December 31, 2026. The agent searched the toll documents and linked its sources.*
+
+**Built with:** Python, SQL, JavaScript, Terraform and GitHub Actions; Claude Managed Agents for the factory; Strands Agents on Amazon Bedrock AgentCore for TollChat; PostgreSQL with PostGIS and pgvector; Apache Iceberg on S3 Tables; AWS Lambda, CloudFront and WAF; Phoenix for evals.
+
+**The factory:** [How it works](#how-the-factory-works) · [Self-healing data pipeline](#a-data-pipeline-that-heals-itself) · [What runs without me](#what-runs-without-me) · [Controls](#factory-controls)
+
+**The product:** [Toll markets](#toll-markets) · [RAG](#answers-from-documents-rag) · [Architecture and safety](#architecture-and-safety) · [Blue-green deployments](#blue-green-deployments-and-conversation-cutover) · [Engineering evidence](#engineering-evidence) · [Technical guide](v2/README.md)
+
+Built by [Ryan Prasad](https://github.com/rhprasad0).
 
 ## How the factory works
 
@@ -122,15 +130,9 @@ Each row links a claim to its implementation and a way to inspect it. These cont
 **[Experiment journal: how I test and improve the agent](v2/journal/EXPERIMENT_JOURNAL.md)**
 Follow the hypotheses, baseline comparisons, measured results, costs, limitations, and decisions behind changes to TollChat.
 
-![TollChat showing an annual commute estimate beside a map of supported Northern Virginia toll routes](v2/agent/assets/tollchat-annual-commute-example.png)
-
 ### Toll markets
 
-**[Open the toll markets page](https://dev.tollchat.ai/)**: the development homepage charts I-95/I-395 Express and I-66 Inside the Beltway tolls like a market, with candlesticks, the trips furthest from their usual price, and the hours that cost most. It is not in production yet.
-
-![The toll markets page: price cards for two directions each of I-95 and I-66 above a candlestick chart of I-95 southbound tolls, with the TollChat chat panel beside it](v2/docs/assets/tollchat-toll-markets.png)
-
-*The development homepage on December 29, 2026, showing 1-hour candles. Prices are for the longest trip in each direction.*
+**[Open the toll markets page](https://tollchat.ai/)**: the homepage charts I-95/I-395 Express and I-66 Inside the Beltway tolls like a market, with candlesticks, the trips furthest from their usual price, and the hours that cost most. Prices are for the longest trip in each direction.
 
 - **The analysis is in SQL.** The `pricing.markets_*` views in [`analysis.sql`](v2/db/analysis.sql) turn the stored VDOT toll polls into candles, rolling averages, a usual price for each time of the week from the last 12 weeks, top movers and counts of polls received against expected.
 - **The page only displays it.** [A Lambda](v2/lambdas/markets/handler.py) reads the views every 5 minutes, checks the result against [a data contract](v2/markets/contract.py) and publishes one JSON file, which the browser draws.
