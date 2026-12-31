@@ -60,7 +60,7 @@ flowchart TB
 
 ### The documents heal themselves too
 
-The toll rules, orders and notices TollChat answers from are refreshed each month by [a workflow](.github/workflows/factory-corpus-refresh.yml) with no agent in it. A page that fails is tried again after 20 minutes, and TollChat keeps its stored copy meanwhile. If it still fails, the job files an issue, and a [remediation agent](factory/agents/corpus-remediate.md), graded by [its rubric](factory/rubrics/corpus-remediate.md), decides once what to do:
+The toll rules, orders and notices TollChat answers from are refreshed each month by [a workflow](.github/workflows/factory-corpus-refresh.yml) with no agent in it. A page that fails is tried again after 20 minutes, and TollChat keeps its stored copy meanwhile. If it still fails, the job files an issue, and a [remediation agent](factory/agents/corpus-remediate.md), graded by [its rubric](factory/rubrics/corpus-remediate.md), decides once for each broken page what to do:
 
 - **The publisher is down.** The job runs again every day until the page is back.
 - **The page moved or is gone.** The dispatcher opens a pull request that edits only [`sources.json`](v2/corpus/sources.json). It merges that itself only when required CI passes and [`refresh.py`](v2/corpus/refresh.py) finds the same content at the new address. I merge any other.

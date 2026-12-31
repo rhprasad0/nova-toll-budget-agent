@@ -36,8 +36,9 @@ merges.
 
 `corpus-heal` follows each corpus refresh. When a tracked URL stayed broken or the
 refresh crashed, it files one `[refresh]` issue and has the corpus remediation agent
-assess it once in the read environment; while that issue stays open it only tags Ryan
-once a week, and it closes the issue once every URL refreshes again. A `SOURCES`
+assess it once in the read environment. While that issue stays open, a URL or a
+crash it has not reported yet gets its own assessment there and the rest only tag Ryan
+once a week. It closes the issue once every URL refreshes again. A `SOURCES`
 verdict carries a list of changes, which `corpus-sources` opens as a pull request and,
 when the workflow found that every change only moves a page to an address serving the
 same content, merges once required CI passes. Any other list waits for Ryan.
@@ -420,7 +421,9 @@ class GhCli:
         ).stdout
 
     def issue(self, number: int) -> dict[str, Any]:
-        fields = "number,title,body,state,author,closedByPullRequestsReferences"
+        fields = (
+            "number,title,body,state,author,comments,closedByPullRequestsReferences"
+        )
         return json.loads(self.gh("issue", "view", str(number), "--json", fields))
 
     def open_pull_requests(self, issue: dict[str, Any]) -> list[str]:
@@ -1569,6 +1572,10 @@ def inert(text: str) -> str:
     return CLOSING.sub(lambda match: match[0].replace("#", "# "), broken)
 
 
+def left_broken(run_url: str, evidence: str) -> str:
+    return f"[This run]({run_url}) left this broken:\n\n```json\n{clip(evidence)}\n```"
+
+
 def run_corpus_heal(
     *,
     client: Sdk,
@@ -1607,29 +1614,54 @@ def run_corpus_heal(
         outcome if outcome is not None else {"crashed": log.splitlines()[-LOG_LINES:]},
         indent=1,
     )
-    state = f"[This run]({run_url}) left this broken:\n\n```json\n{clip(evidence)}\n```"
+    still_broken: list[dict[str, Any]] = outcome["broken"] if outcome else []
     if is_open:
-        write_outputs(issue=str(is_open["number"]))
+        issue: int = is_open["number"]
+        write_outputs(issue=str(issue))
+        found = github.issue(issue)
+        reported = "\n".join(
+            [
+                found["body"],
+                *(
+                    comment["body"]
+                    for comment in found["comments"]
+                    if comment["author"]["login"] == factory_login.removesuffix("[bot]")
+                ),
+            ]
+        )
         opened = datetime.fromisoformat(is_open["createdAt"])
         days = (now.date() - opened.date()).days
         if scheduled and days and days % REFRESH_NUDGE_DAYS == 0:
             github.comment(
-                is_open["number"],
+                issue,
                 f"@{repo.split('/')[0]} this has been broken for {days} days and "
-                f"needs you. {state}",
+                f"needs you. {left_broken(run_url, evidence)}",
                 tokens.refresh(),
             )
-        return None
-    issue = github.create_issue(
-        REFRESH_TITLE,
-        f"The corpus refresh could not bring every document in `{SOURCES}` up to "
-        "date. TollChat keeps the stored copies. The remediation agent posts its "
-        "assessment below, the refresh runs again every day while this issue is "
-        f"open, and it closes the issue once every document refreshes.\n\n{state}",
-        tokens.refresh(),
-    )
-    write_outputs(issue=str(issue))
-    still_broken: list[dict[str, Any]] = outcome["broken"] if outcome else []
+        if outcome is None:
+            if '"crashed":' in reported:
+                return None
+        else:
+            still_broken = [
+                page
+                for page in still_broken
+                if f'"url": {json.dumps(page["url"])}' not in reported
+            ]
+            if not still_broken:
+                return None
+            evidence = json.dumps({**outcome, "broken": still_broken}, indent=1)
+        github.comment(issue, left_broken(run_url, evidence), tokens.refresh())
+    else:
+        issue = github.create_issue(
+            REFRESH_TITLE,
+            f"The corpus refresh could not bring every document in `{SOURCES}` up to "
+            "date. TollChat keeps the stored copies. The remediation agent posts its "
+            "assessment below, the refresh runs again every day while this issue is "
+            "open, and it closes the issue once every document refreshes.\n\n"
+            + left_broken(run_url, evidence),
+            tokens.refresh(),
+        )
+        write_outputs(issue=str(issue))
     return run_remediation(
         client=client,
         github=github,

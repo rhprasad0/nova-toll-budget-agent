@@ -1442,6 +1442,27 @@ def corpus_heal(
     )
 
 
+def open_refresh(
+    github: FakeGitHub,
+    opened: str,
+    *urls: str,
+    comments: tuple[tuple[str, str], ...] = (),
+) -> None:
+    github.open_issues = [
+        {
+            "number": 900,
+            "title": dispatch.REFRESH_TITLE,
+            "createdAt": f"{opened}T09:30:00Z",
+        }
+    ]
+    github.issue_data = {
+        "body": json.dumps({"broken": [{"url": url} for url in urls]}, indent=1),
+        "comments": [
+            {"author": {"login": login}, "body": body} for login, body in comments
+        ],
+    }
+
+
 @pytest.fixture
 def tracked_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "v2/corpus").mkdir(parents=True)
@@ -1536,14 +1557,85 @@ def test_an_open_refresh_issue_is_not_assessed_again_and_tags_ryan_weekly(
     tmp_path: Path, opened: str, tagged: bool
 ) -> None:
     client, github = FakeClient([]), FakeGitHub()
-    found = {"number": 900, "title": dispatch.REFRESH_TITLE}
-    github.open_issues = [{**found, "createdAt": f"{opened}T09:30:00Z"}]
+    open_refresh(github, opened, SCC_OLD)
     assert corpus_heal(client, github, tmp_path) is None
     assert client.created == [] and github.created == []
     assert [f"@{OWNER}" in body for _, body, _ in github.posted] == [True] * tagged
     github.posted.clear()
     assert corpus_heal(client, github, tmp_path, scheduled=False) is None
     assert github.posted == []
+
+
+@pytest.mark.usefixtures("tracked_sources")
+@pytest.mark.parametrize(
+    ("opened", "scheduled", "tagged"),
+    [
+        ("2027-01-07", True, False),
+        ("2027-01-02", True, True),
+        ("2027-01-02", False, False),
+    ],
+)
+def test_a_page_that_breaks_while_the_issue_is_open_is_assessed_there_once(
+    tmp_path: Path, opened: str, scheduled: bool, tagged: bool
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = changes_report([MOVE], "SOURCES\n\nIt moved.")
+    outsider = ("someone", f'"url": {json.dumps(SCC_OLD)}')
+    open_refresh(github, opened, VDOT_FAQ, comments=(outsider,))
+    outcome = {"tracked": 2, "broken": [{"url": VDOT_FAQ}, *BROKEN["broken"]]}
+
+    corpus_heal(client, github, tmp_path, outcome, scheduled)
+
+    assert github.created == []
+    (created,) = client.created
+    kickoff = created["initial_events"][0]["description"]
+    assert SCC_OLD in kickoff and VDOT_FAQ not in kickoff
+    *reminder, evidence, report = [body for _, body, _ in github.posted]
+    assert [f"@{OWNER}" in body and VDOT_FAQ in body for body in reminder] == [
+        True
+    ] * tagged
+    assert SCC_OLD in evidence and VDOT_FAQ not in evidence
+    assert "It moved." in report
+    assert (tmp_path / "proposal.json").exists()
+
+    github.posted.clear()
+    own = (BOT.removesuffix("[bot]"), evidence)
+    open_refresh(github, opened, VDOT_FAQ, comments=(outsider, own))
+    corpus_heal(client, github, tmp_path, outcome, scheduled=False)
+    assert len(client.created) == 1 and github.posted == []
+
+
+def test_pages_past_the_clip_are_reported_once_the_agent_has_seen_them(
+    tmp_path: Path,
+) -> None:
+    client = FakeClient([phase("idle_1")])
+    client.messages["sesn_1"] = "HUMAN\n\nThe host is gone."
+    pages = [{"url": f"https://x.gov/{n}", "error": "e" * 190} for n in range(300)]
+    outcome: dict[str, Any] = {"tracked": 300, "broken": pages}
+    bot, comments = BOT.removesuffix("[bot]"), ()
+    sessions: list[int] = []
+    for _ in range(3):
+        github = FakeGitHub()
+        open_refresh(github, "2027-01-07", comments=comments)
+        client.phases = {"sesn_1": [phase("idle_1")]}
+        corpus_heal(client, github, tmp_path, outcome)
+        comments = (*comments, *((bot, body) for _, body, _ in github.posted))
+        sessions.append(len(client.created))
+    assert sessions == [1, 2, 2]
+
+
+def test_a_crash_while_the_issue_is_open_is_assessed_there_once(tmp_path: Path) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = "HUMAN\n\nAWS refused the role."
+    open_refresh(github, "2027-01-07", SCC_OLD)
+    corpus_heal(client, github, tmp_path, None)
+    evidence, _ = [body for _, body, _ in github.posted]
+    assert len(client.created) == 1 and "KeyError: 'ETag'" in evidence
+    github.posted.clear()
+    own = (BOT.removesuffix("[bot]"), evidence)
+    open_refresh(github, "2027-01-07", SCC_OLD, comments=(own,))
+    assert corpus_heal(client, github, tmp_path, None) is None
+    assert len(client.created) == 1 and github.posted == []
 
 
 def test_a_healthy_refresh_closes_the_open_issue_and_is_otherwise_silent(
