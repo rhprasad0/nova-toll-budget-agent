@@ -34,7 +34,7 @@ jobs:
         run: |
           due=true
           if [[ "$EVENT" == schedule && "$(date -u +%d)" != 02 ]]; then
-            due="$(gh issue list --state open --author "app/${FACTORY_GITHUB_LOGIN%\[bot\]}" --limit 200 --json title --jq 'any(.title | startswith("[refresh] "))')"
+            due="$(gh issue list --state open --search "author:app/${FACTORY_GITHUB_LOGIN%\[bot\]}" --limit 200 --json title --jq 'any(.title | startswith("[refresh] "))')"
           fi
           echo "due=$due" >>"$GITHUB_OUTPUT"
 
