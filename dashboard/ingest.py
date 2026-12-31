@@ -211,6 +211,23 @@ def _github_pages(
         page += 1
 
 
+def _github_issues(github: Api, repo: str) -> list[dict[str, Any]]:
+    rows: dict[int, dict[str, Any]] = {}
+    since, page = _rfc3339(EARLIEST), 1
+    while True:
+        body = github(
+            "GET",
+            f"/repos/{repo}/issues?state=all&sort=updated&direction=asc"
+            f"&since={since}&per_page={GITHUB_PAGE}&page={page}",
+            None,
+        )
+        rows.update((row["number"], row) for row in body)
+        if len(body) < GITHUB_PAGE:
+            return list(rows.values())
+        latest = body[-1]["updated_at"]
+        since, page = (since, page + 1) if latest == since else (latest, 1)
+
+
 def _optional_timestamp(value: object) -> datetime | None:
     return _timestamp(value) if isinstance(value, str) else None
 
@@ -251,9 +268,7 @@ def fetch_github(
             _timestamp(row["created_at"]),
             _optional_timestamp(row.get("closed_at")),
         )
-        for row in _github_pages(
-            github, f"/repos/{repo}/issues?state=all&since={_rfc3339(EARLIEST)}"
-        )
+        for row in _github_issues(github, repo)
         if "pull_request" not in row
     ]
     pulls: list[tuple[Any, ...]] = []

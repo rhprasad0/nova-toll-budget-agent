@@ -8,7 +8,7 @@ import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Generator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -627,6 +627,28 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
         if path == "/v1/sessions"
     }
     assert since == {"2026-10-09T00:00:00Z"}
+
+
+@pytest.mark.live
+def test_ingest_reads_more_issues_than_github_pages_by_number(database: str) -> None:
+    import psycopg
+
+    start = datetime(2026, 9, 1, tzinfo=UTC)
+    issues = [
+        issue(
+            number,
+            f"issue {number}",
+            RYAN,
+            f"{start + timedelta(minutes=0 if number <= 150 else number):%Y-%m-%dT%H:%M:%SZ}",
+        )
+        for number in range(1, 1206)
+    ]
+    result = ingest(database, make_fake(), github=FakeGitHub(REPO, issues, []))
+    assert result.issues == 1205
+    with psycopg.connect(database) as connection:
+        assert connection.execute(
+            "SELECT count(*) FROM dashboard.github_issue"
+        ).fetchone() == (1205,)
 
 
 @pytest.mark.live
