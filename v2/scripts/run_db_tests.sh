@@ -86,7 +86,7 @@ cleanup_databases() {
     dropdb --if-exists "$database"
   done
   psql --dbname postgres --set ON_ERROR_STOP=1 --command \
-    "DROP ROLE IF EXISTS pricing_loader_writer_development, pricing_reader_development, oracle_owner_development, tollchat_agent_development, pricing_caller_development, pricing_owner_development, schema_migrator_development, loader_writer, eval_writer"
+    "DROP ROLE IF EXISTS pricing_loader_writer_development, pricing_reader_development, oracle_owner_development, tollchat_agent_development, pricing_caller_development, pricing_owner_development, schema_migrator_development, loader_writer, eval_writer, report_publisher"
 }
 
 cleanup() {
@@ -904,7 +904,7 @@ SQL
     fi
   done
   dropdb --if-exists "$migration_db"
-  psql --dbname postgres --set ON_ERROR_STOP=1 --command 'DROP ROLE IF EXISTS eval_writer'
+  psql --dbname postgres --set ON_ERROR_STOP=1 --command 'DROP ROLE IF EXISTS eval_writer, report_publisher'
 fi
 
 psql --dbname "$bootstrap_db" --set ON_ERROR_STOP=1 <<'SQL'

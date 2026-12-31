@@ -151,7 +151,7 @@ database() {
     --event "$event" --ref "${GITHUB_REF:-}" --base "$base" --head "${GITHUB_SHA:-HEAD}")}"
   export DATABASE_PROFILE
   if [[ "$DATABASE_PROFILE" == full ]]; then
-    base="$(printf '0%.0s' {1..40})"
+    base=0000000000000000000000000000000000000000
   fi
   step database_contracts
 }
