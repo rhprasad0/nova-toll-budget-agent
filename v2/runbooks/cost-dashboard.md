@@ -18,7 +18,9 @@ admin key with cost-read access. For development, provision this in account
 of chat, local files, Terraform, and application credentials. Only the cost role
 receives parameter read and scoped decryption permission; delivery and planning
 roles cannot read the key. Production consumes only development's AWS feed and
-collects OpenAI directly once. Do not enable Cost Explorer.
+collects OpenAI directly once. Do not enable Cost Explorer
+for this; the factory's monthly FinOps report ([`finops.py`](../../factory/finops.py))
+queries its API with its own role in each account.
 
 Keep both schedules off the hour: OpenAI's costs endpoint has returned HTTP 429
 to on-the-hour refreshes. See the [experiment journal](../journal/pages/2026-10-12.md)

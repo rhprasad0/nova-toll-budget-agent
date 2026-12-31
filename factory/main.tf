@@ -128,6 +128,14 @@ locals {
       web         = false
       github      = []
     }
+    finops = {
+      name        = "tollchat-finops"
+      description = "Each month, explains TollChat's AWS spend in both accounts from billing figures and the repository and ranks what could cost less, changing nothing."
+      prompt      = "finops"
+      effort      = "high"
+      web         = true
+      github      = []
+    }
     rate-review = {
       name        = "tollchat-rate-review"
       description = "Independently re-reads the publisher's figures behind one rate issue and approves it or sends findings back, without changing anything."

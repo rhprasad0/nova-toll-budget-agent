@@ -1,0 +1,75 @@
+name: factory-finops
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: "0 14 5 * *"
+  workflow_dispatch:
+    inputs:
+      month:
+        description: Closed month to report on, as YYYY-MM; last month when empty
+        default: ""
+
+concurrency:
+  group: factory-finops
+  cancel-in-progress: false
+
+jobs:
+  report:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: factory
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      issues: read
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      FACTORY_APP_CLIENT_ID: ${{ vars.FACTORY_APP_CLIENT_ID }}
+      FACTORY_GITHUB_LOGIN: ${{ vars.FACTORY_GITHUB_LOGIN }}
+      MONTH: ${{ inputs.month }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
+          python-version: "3.13"
+      - name: Read the lock from the state branch
+        run: |
+          git fetch --quiet --depth=1 origin factory-state
+          git show FETCH_HEAD:claude-lock.json >factory/claude-lock.json
+      - name: Assume the development billing reader
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::903859731897:role/nova-toll-factory-finops
+          aws-region: us-east-1
+      - name: Collect development spend
+        run: uv run --locked --script factory/finops.py collect --environment development --month "$MONTH" --output "$RUNNER_TEMP/development.json"
+      - name: Assume the production billing reader
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::920534282028:role/nova-toll-factory-finops
+          aws-region: us-east-1
+      - name: Collect production spend
+        run: uv run --locked --script factory/finops.py collect --environment production --month "$MONTH" --output "$RUNNER_TEMP/production.json"
+      - name: Total the accounts
+        run: |
+          uv run --locked --script factory/finops.py report \
+            "$RUNNER_TEMP/development.json" "$RUNNER_TEMP/production.json" \
+            --figures "$RUNNER_TEMP/figures.json" --tables "$RUNNER_TEMP/tables.md"
+      - name: Write and post the report
+        env:
+          FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+        run: |
+          uv run --locked --script factory/dispatch.py --repo "$GH_REPO" finops \
+            --figures "$RUNNER_TEMP/figures.json" --tables "$RUNNER_TEMP/tables.md"

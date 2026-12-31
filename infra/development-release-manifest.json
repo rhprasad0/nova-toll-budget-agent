@@ -26,7 +26,7 @@
     "infra/delivery_plan_validator.py": "e28a1f81941b473929106bfc0b678d8019d0107a9d8a3dc408a4211ca98f9817",
     "infra/development-tracing.tf": "cc7fc94b2c18c2162fb7da5f5a6848a167f94988117beb80848b1dafbc5ed4cd",
     "infra/factory-dashboard.tf": "471f45c19f50ac64eb58bb51a570fb56e1d59a494a9333ec643f809dc3e86f3b",
-    "infra/factory.tf": "df25fb1051ea3d24d27f45f39c3db77e67c51ce1441419a51064457f50535c44",
+    "infra/factory.tf": "bb7f49d4afa8f679bc3027c0e4d57fe8982753b81c548e288b1e22bfed77e6e6",
     "infra/iam.tf": "d6aafbce826e4e077b19970800e55af78591b10c88400ac9ecfafa3fc3298841",
     "infra/kms.tf": "75cc656020e2231fc88d3ccbcc4ceec135223e22d29a4f0cecfdd630984ad57a",
     "infra/lambda-stub/handler.py": "d86cf7746868e087960da8c551496bcf21aa71d79baf4d910e60fb3f43a05868",
