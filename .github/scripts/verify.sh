@@ -150,6 +150,9 @@ database() {
   DATABASE_PROFILE="${DATABASE_PROFILE:-$(python3 v2/scripts/select_db_test_profile.py \
     --event "$event" --ref "${GITHUB_REF:-}" --base "$base" --head "${GITHUB_SHA:-HEAD}")}"
   export DATABASE_PROFILE
+  if [[ "$DATABASE_PROFILE" == full ]]; then
+    base=0000000000000000000000000000000000000000
+  fi
   step database_contracts
 }
 
