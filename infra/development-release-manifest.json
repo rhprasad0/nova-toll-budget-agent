@@ -25,7 +25,7 @@
     "infra/data.tf": "e8e443e33a9d908f405eec54fa6bee2075fa8c228e293d734d1b0a5fc0428bc1",
     "infra/delivery_plan_validator.py": "e28a1f81941b473929106bfc0b678d8019d0107a9d8a3dc408a4211ca98f9817",
     "infra/development-tracing.tf": "cc7fc94b2c18c2162fb7da5f5a6848a167f94988117beb80848b1dafbc5ed4cd",
-    "infra/factory-dashboard.tf": "e5d7b97fb7f5c1755a38d9043aefbeef42968374df6b75d958e323de9b5528e0",
+    "infra/factory-dashboard.tf": "471f45c19f50ac64eb58bb51a570fb56e1d59a494a9333ec643f809dc3e86f3b",
     "infra/factory.tf": "df25fb1051ea3d24d27f45f39c3db77e67c51ce1441419a51064457f50535c44",
     "infra/iam.tf": "d6aafbce826e4e077b19970800e55af78591b10c88400ac9ecfafa3fc3298841",
     "infra/kms.tf": "75cc656020e2231fc88d3ccbcc4ceec135223e22d29a4f0cecfdd630984ad57a",
