@@ -28,6 +28,7 @@ def test_ci_workers_use_separate_targets_and_fail_if_either_fails(
     runner.write_text(
         "#!/usr/bin/env bash\nset -eu\n"
         'echo "worker=$DB_CONTRACT_IDENTITY"\n'
+        'echo "base=$1"\n'
         'if [[ "$DB_CONTRACT_IDENTITY" == retained ]]; then\n'
         '  test "$PGHOST:$PGPORT:$POSTGRES_CONTAINER_ID" = retained-host:5433:retained\n'
         '  exit "$RETAINED_EXIT"\n'
@@ -56,6 +57,8 @@ def test_ci_workers_use_separate_targets_and_fail_if_either_fails(
     assert bool(result.returncode) == bool(
         candidate_exit or (profile == "full" and retained_exit)
     ), result.stderr
+    bases = {line for line in result.stdout.splitlines() if line.startswith("base=")}
+    assert bases == {"base=" + ("0" * 40 if profile == "full" else "base")}
     workers = sorted(
         line for line in result.stdout.splitlines() if line.startswith("worker=")
     )
