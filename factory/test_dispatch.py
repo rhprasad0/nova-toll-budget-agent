@@ -1126,7 +1126,10 @@ RDS cost $26.20 in `infra/rds.tf`, as @someone said in a fix that closes #12.
 CPU use."""
 
 
-def finops(client: FakeClient, github: FakeGitHub) -> int:
+FINOPS_TABLES = "## AWS spend in 2026-11"
+
+
+def finops(client: FakeClient, github: FakeGitHub, tables: str = FINOPS_TABLES) -> int:
     return dispatch.run_finops(
         client=client,
         github=github,
@@ -1134,7 +1137,7 @@ def finops(client: FakeClient, github: FakeGitHub) -> int:
         lock=TRIAGE_LOCK,
         repo=REPO,
         figures='{"months": ["2026-10", "2026-11"]}',
-        tables="## AWS spend in 2026-11",
+        tables=tables,
         factory_login=BOT,
         budget_cents=500,
         minutes=40,
@@ -1144,7 +1147,7 @@ def finops(client: FakeClient, github: FakeGitHub) -> int:
 
 def test_finops_posts_one_unlabelled_issue_under_the_tables() -> None:
     client, github = FakeClient([phase("idle_1")]), FakeGitHub()
-    client.messages["sesn_1"] = FINOPS_REPORT
+    client.messages["sesn_1"] = f"Here is the report:\n\n{FINOPS_REPORT}"
     finops(client, github)
     ((title, body, _),) = github.created
     assert title == "[finops] AWS spend, 2026-11"
@@ -1189,6 +1192,14 @@ def test_finops_never_posts_or_prints_a_private_detail(
     assert kind in str(stopped.value) and private not in str(stopped.value)
     assert private not in capsys.readouterr().out
     assert github.created == []
+
+
+@pytest.mark.parametrize("tables", ["account 903859731897", "x" * 40000])
+def test_finops_pays_for_no_session_on_tables_it_cannot_post(tables: str) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    with pytest.raises(SystemExit, match="no session started"):
+        finops(client, github, tables)
+    assert client.created == []
 
 
 def test_ordinary_report_text_is_not_private() -> None:

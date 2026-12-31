@@ -88,7 +88,7 @@ def test_a_report_totals_both_accounts_across_pages() -> None:
         RDS: ["0.00", "10.00", "13.01"],
         "Other AWS services": ["0.00", "0.00", "2.00"],
     }
-    assert "| Both | $0.00 | $15.00 | $19.01 | +$4.00 |" in tables
+    assert "| Both | $0.00 | $15.00 | $19.01 | +$4.01 |" in tables
     assert "| Production | $0.00 | $5.00 | $4.00 | -$1.00 |" in tables
     assert "marks 2026-11 as estimated" in tables
     assert "USE1-Backup" not in tables

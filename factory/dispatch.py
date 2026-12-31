@@ -1557,6 +1557,10 @@ def run_finops(
     posted = github.issues_titled(app_author(factory_login), title)
     if posted:
         raise SystemExit(f"#{posted[0]} already reports on {month}.")
+    if found := private_details(tables):
+        raise SystemExit(f"The tables hold {', '.join(found)}; no session started.")
+    if max(len(figures), len(tables)) > BODY_LIMIT // 2:
+        raise SystemExit("The figures are too long to report; no session started.")
     session, _, session_id, rubric, filed = file_issues(
         client=client,
         github=github,
@@ -1573,10 +1577,12 @@ def run_finops(
     report = final_message(client, session_id)
     archive(client, session_id)
     summarize_filing("finops", session, session_id, rubric, filed)
-    if not report.startswith(FINOPS_HEADING):
-        raise SystemExit(f"The report does not start with {FINOPS_HEADING!r}.")
+    start = report.find(FINOPS_HEADING)
+    if start < 0:
+        raise SystemExit(f"Nothing was posted: the report has no {FINOPS_HEADING!r}.")
+    report = report[start:]
     body = f"{tables}\n\n{inert(report)}"
-    if found := private_details(f"{tables}\n\n{report}"):
+    if found := private_details(report):
         raise SystemExit(f"Nothing was posted: the report holds {', '.join(found)}.")
     if len(body) > BODY_LIMIT:
         raise SystemExit("Nothing was posted: the report is too long for an issue.")

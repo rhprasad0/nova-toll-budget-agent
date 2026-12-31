@@ -129,7 +129,7 @@ def dollars(amount: Decimal) -> str:
 
 
 def change(amounts: list[Decimal]) -> str:
-    moved = rounded(amounts[-1] - amounts[-2])
+    moved = rounded(amounts[-1]) - rounded(amounts[-2])
     return dollars(moved) if moved <= 0 else f"+{dollars(moved)}"
 
 
