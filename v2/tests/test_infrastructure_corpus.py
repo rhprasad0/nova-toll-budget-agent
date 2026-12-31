@@ -3,6 +3,8 @@
 import json
 from typing import Any
 
+import pytest
+
 from tests.infrastructure_support import REPO_ROOT
 
 CATALOG = json.loads((REPO_ROOT / "v2/corpus/catalog.schema.json").read_text())
@@ -306,14 +308,15 @@ def test_development_silver_tables_hold_every_catalog_field_and_keep_a_year_of_s
 
 
 def test_each_corpus_role_trusts_only_its_own_workflow_on_main(
-    foundation_development_plan: Plan,
+    foundation_plans: dict[str, Plan],
 ) -> None:
-    for name, environment, workflow in (
-        ("silver", "factory", "factory-corpus-silver"),
-        ("refresh", "factory", "factory-corpus-refresh"),
-        ("chunks", "development", "v2-development-corpus-chunks"),
+    for account, name, environment, workflow in (
+        ("development", "silver", "factory", "factory-corpus-silver"),
+        ("development", "refresh", "factory", "factory-corpus-refresh"),
+        ("development", "chunks", "development", "v2-development-corpus-chunks"),
+        ("production", "chunks", "production", "v2-production-corpus-chunks"),
     ):
-        trust = foundation_development_plan[
+        trust = foundation_plans[account][
             f'data.aws_iam_policy_document.corpus_workflow_assume["{name}"]'
         ]
         (statement,) = trust["statement"]
@@ -331,14 +334,21 @@ def test_each_corpus_role_trusts_only_its_own_workflow_on_main(
         }
 
 
+@pytest.mark.parametrize(
+    ("environment", "account", "bucket"),
+    [
+        ("development", "903859731897", DEV_BUCKET),
+        ("production", "920534282028", PROD_BUCKET),
+    ],
+)
 def test_corpus_chunks_role_only_reads_gold_embeds_with_titan_and_connects_as_its_writer(
-    foundation_plans: dict[str, Plan],
+    foundation_plans: dict[str, Plan], environment: str, account: str, bucket: str
 ) -> None:
-    development = foundation_plans["development"]
-    role = development["aws_iam_role.corpus_chunks[0]"]
+    planned = foundation_plans[environment]
+    role = planned["aws_iam_role.corpus_chunks[0]"]
     assert role["name"] == "nova-toll-corpus-chunks"
-    assert "aws_iam_role_policy.corpus_chunks[0]" in development
-    granted = statements(development, "data.aws_iam_policy_document.corpus_chunks[0]")
+    assert "aws_iam_role_policy.corpus_chunks[0]" in planned
+    granted = statements(planned, "data.aws_iam_policy_document.corpus_chunks[0]")
     assert {sid: s["actions"] for sid, s in granted.items()} == {
         "ReadDocuments": ["s3:GetObjectVersion"],
         "FindGoldDocuments": ["s3tables:GetNamespace", "s3tables:GetTableBucket"],
@@ -351,7 +361,7 @@ def test_corpus_chunks_role_only_reads_gold_embeds_with_titan_and_connects_as_it
         "EmbedWithTitan": ["bedrock:InvokeModel"],
         "ConnectAsChunksWriter": ["rds-db:connect"],
     }
-    assert granted["ReadDocuments"]["resources"] == [f"{DEV_BUCKET}/documents/*"]
+    assert granted["ReadDocuments"]["resources"] == [f"{bucket}/documents/*"]
     assert len(granted["ReadGoldDocuments"]["resources"]) == 1
     assert len(granted["FindGoldDocuments"]["resources"]) == 1
     (decrypts,) = granted["DecryptWithCorpusKey"]["condition"]
@@ -359,22 +369,24 @@ def test_corpus_chunks_role_only_reads_gold_embeds_with_titan_and_connects_as_it
         "StringLike",
         "kms:EncryptionContext:aws:s3:arn",
     )
-    assert DEV_BUCKET in decrypts["values"] and len(decrypts["values"]) == 2
+    assert bucket in decrypts["values"] and len(decrypts["values"]) == 2
     assert granted["EmbedWithTitan"]["resources"] == [
         "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0"
     ]
     assert granted["ConnectAsChunksWriter"]["resources"] == [
-        "arn:aws:rds-db:us-east-1:903859731897:dbuser:db-RESOURCE/corpus_chunks_writer"
+        f"arn:aws:rds-db:us-east-1:{account}:dbuser:db-RESOURCE/corpus_chunks_writer"
     ]
-    assert not any("corpus_chunks" in a for a in foundation_plans["production"])
 
 
-def test_only_the_development_runtime_may_search_the_documents(
-    development_plan: Plan,
-    production_plan: Plan,
+@pytest.mark.parametrize(
+    ("plan_name", "account"),
+    [("development_plan", "903859731897"), ("production_plan", "920534282028")],
+)
+def test_the_runtime_may_only_embed_queries_and_read_the_chunks(
+    request: pytest.FixtureRequest, plan_name: str, account: str
 ) -> None:
     granted = policy(
-        development_plan,
+        request.getfixturevalue(plan_name),
         'aws_iam_role_policy.runtime_documents["search-toll-documents"]',
     )
     assert {sid: (s["Action"], s["Resource"]) for sid, s in granted.items()} == {
@@ -384,10 +396,9 @@ def test_only_the_development_runtime_may_search_the_documents(
         ),
         "ConnectAsChunksReader": (
             "rds-db:connect",
-            "arn:aws:rds-db:us-east-1:903859731897:dbuser:db-0/corpus_chunks_reader",
+            f"arn:aws:rds-db:us-east-1:{account}:dbuser:db-0/corpus_chunks_reader",
         ),
     }
-    assert not any("runtime_documents" in a for a in production_plan)
 
 
 def test_corpus_silver_role_reads_documents_and_writes_only_silver_tables(

@@ -590,11 +590,13 @@ resource "aws_s3_bucket_replication_configuration" "corpus" {
 }
 
 data "aws_iam_policy_document" "corpus_workflow_assume" {
-  for_each = local.corpus_dev_count == 1 ? {
-    silver  = { environment = "factory", workflow = "factory-corpus-silver" }
-    refresh = { environment = "factory", workflow = "factory-corpus-refresh" }
-    chunks  = { environment = "development", workflow = "v2-development-corpus-chunks" }
-  } : {}
+  for_each = merge(
+    local.corpus_dev_count == 1 ? {
+      silver  = { environment = "factory", workflow = "factory-corpus-silver" }
+      refresh = { environment = "factory", workflow = "factory-corpus-refresh" }
+    } : {},
+    { chunks = { environment = var.environment, workflow = "v2-${var.environment}-corpus-chunks" } },
+  )
   statement {
     sid     = "GitHubCorpus${title(each.key)}Workflow"
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -770,14 +772,14 @@ resource "aws_iam_role_policy" "corpus_refresh" {
 }
 
 resource "aws_iam_role" "corpus_chunks" {
-  count                = local.corpus_dev_count
+  count                = 1
   name                 = "nova-toll-corpus-chunks"
   assume_role_policy   = data.aws_iam_policy_document.corpus_workflow_assume["chunks"].json
   max_session_duration = 3600
 }
 
 data "aws_iam_policy_document" "corpus_chunks" {
-  count = local.corpus_dev_count
+  count = 1
   statement {
     sid       = "ReadDocuments"
     actions   = ["s3:GetObjectVersion"]
@@ -791,7 +793,7 @@ data "aws_iam_policy_document" "corpus_chunks" {
   statement {
     sid       = "ReadGoldDocuments"
     actions   = ["s3tables:GetTable", "s3tables:GetTableMetadataLocation", "s3tables:GetTableData"]
-    resources = [aws_s3tables_table.gold_documents[0].arn]
+    resources = local.corpus_dev_count == 1 ? [aws_s3tables_table.gold_documents[0].arn] : ["${aws_s3tables_table_bucket.lakehouse.arn}/table/*"]
   }
   statement {
     sid       = "DecryptWithCorpusKey"
@@ -816,7 +818,7 @@ data "aws_iam_policy_document" "corpus_chunks" {
 }
 
 resource "aws_iam_role_policy" "corpus_chunks" {
-  count  = local.corpus_dev_count
+  count  = 1
   name   = "load-gold-into-pgvector"
   role   = aws_iam_role.corpus_chunks[0].id
   policy = data.aws_iam_policy_document.corpus_chunks[0].json

@@ -180,7 +180,6 @@ def test_production_release_plan_workflows_keep_trust_before_credentials_and_app
         "claim",
         "planner",
         "prepare",
-        "approve-cutover",
         "migrate",
         "release-result",
     }

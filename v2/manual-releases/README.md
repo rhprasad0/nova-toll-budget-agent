@@ -59,28 +59,26 @@ migration workflow.
 Stop if any check fails. Correct the source through a reviewed PR, complete
 its development delivery, then choose the new verified commit for release.
 
-## 3. Publish and review preparation
+## 3. Publish
 
 Confirm the separately reviewed production blue-green bootstrap is complete and
 `PRODUCTION_BLUE_GREEN_BOOTSTRAPPED` is enabled. Publish a stable GitHub Release
 with the chosen tag pointing to the exact verified commit, not a draft or prerelease.
 
-Wait for `v2-production-plan` to verify the candidate and save its preparation
-plan. Require a zero-change foundation plan and review every application action.
-Stop on unexplained actions or replacements. The saved plan is valid for 24 hours.
-Approve the protected `production` job only after reviewing it. Automation
+Publishing is the only approval, so first require a zero-change foundation plan.
+`v2-production-plan` then verifies the candidate, saves and gates its preparation
+plan, which rejects unexpected actions and replacements, and continues without
+pausing. Automation
 revalidates the release, runs fixed compatible migrations, applies that exact
 plan to the inactive slot, and validates the candidate. Ordinary traffic stays
 on the active slot.
 
-## 4. Approve cutover and observe
+## 4. Observe cutover
 
-Inspect the preparation evidence and test the candidate using the
-[blue-green procedure](../runbooks/blue-green-deployments.md#production-cutover-approval).
-Approve the separate `production-cutover` gate only when the candidate is ready.
-The resumed protected job may also require `production` approval. It revalidates
+A validated candidate is promoted automatically. The promotion job revalidates
 the prepared record and state, runs fresh checks, and gates a new routing-only
-plan before switching traffic; it does not rerun migrations or preparation.
+plan before switching traffic; it does not rerun migrations or preparation. See the
+[blue-green procedure](../runbooks/blue-green-deployments.md#production-cutover).
 
 Confirm post-cutover observation and final release evidence report success.
 Delivery retains the previous slot and a private, versioned recovery record.
@@ -97,7 +95,7 @@ After the observation window, cancellation, or runner loss, follow the
 [protected recovery procedure](../runbooks/blue-green-deployments.md).
 Dispatch `v2-production-recovery.yml` from `main` with the original numeric
 `claim_id`, exact private recovery `record_version`, and reviewed
-`expected_state_sha256`; approve its protected `production` environment.
+`expected_state_sha256`. Dispatching it starts recovery; no approval follows.
 
 ## Fixed production role prerequisite
 

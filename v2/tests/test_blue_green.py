@@ -644,10 +644,11 @@ def test_scorecard_is_uploaded_to_the_immutable_release(
     [
         ("development", True, b"markets page"),
         ("development", False, b"chat page"),
-        ("production", True, b"chat page"),
+        ("production", True, b"markets page"),
+        ("production", False, b"chat page"),
     ],
 )
-def test_the_homepage_is_the_markets_page_in_development_only(
+def test_the_homepage_is_the_markets_page_when_the_release_holds_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     environment: str,
@@ -1072,7 +1073,7 @@ def test_complete_release_state_machine(
         "shared_preparation_failure",
     }:
         assert status == 0
-        assert result["deployment"] == "awaiting_approval"
+        assert result["deployment"] == "prepared"
         assert result["active"] == "blue"
         assert applied == ["prepare"]
         assert not probe_calls

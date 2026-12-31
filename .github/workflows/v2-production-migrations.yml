@@ -138,7 +138,7 @@ jobs:
             exit "$status"
           }
           trap step_exit EXIT
-          run_private_stage release-verification "$RUNNER_TEMP/cutover-protection.out" "$RUNNER_TEMP/cutover-protection.err" python3 trusted/v2/scripts/check_production_release.py cutover-environment --output "$RUNNER_TEMP/cutover-protection.json"
+          run_private_stage release-verification "$RUNNER_TEMP/environment-protection.out" "$RUNNER_TEMP/environment-protection.err" python3 trusted/v2/scripts/check_production_release.py production-environment --output "$RUNNER_TEMP/environment-protection.json"
           run_private_stage release-verification "$RUNNER_TEMP/production-revalidation.out" "$RUNNER_TEMP/production-revalidation.err" python3 trusted/v2/scripts/check_production_release.py revalidate --admission "$RUNNER_TEMP/admission.json" --output "$RUNNER_TEMP/revalidated.json"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -398,7 +398,7 @@ jobs:
           if [[ "$PHASE" == prepare-production ]]; then
             phase_args=(--saved-plan "$RUNNER_TEMP/production-plan.tfplan")
           else
-            printf '%s' "$PREPARED" | jq -e --arg candidate "$CANDIDATE" --argjson admission "$ADMISSION" 'select(.candidate == $candidate and .claim_id == $admission.claim_id and .result.deployment == "awaiting_approval")' >"$RUNNER_TEMP/prepared.json"
+            printf '%s' "$PREPARED" | jq -e --arg candidate "$CANDIDATE" --argjson admission "$ADMISSION" 'select(.candidate == $candidate and .claim_id == $admission.claim_id and .result.deployment == "prepared")' >"$RUNNER_TEMP/prepared.json"
             jq -e '.migration' "$RUNNER_TEMP/prepared.json" >"$RUNNER_TEMP/v2-production-migrations-evidence.json"
             record_version="$(jq -er '.result.recovery_record.version_id | select(type == "string" and length > 0)' "$RUNNER_TEMP/prepared.json")"
             phase_args=(--release-id "$CANDIDATE" --record-version "$record_version")
@@ -422,8 +422,8 @@ jobs:
           ADMISSION: ${{ inputs.admission }}
         run: |
           set -euo pipefail
-          jq -ce --arg candidate "$CANDIDATE" --argjson admission "$ADMISSION" --slurpfile result "$RUNNER_TEMP/blue-green-result.json" --slurpfile migration "$RUNNER_TEMP/v2-production-migrations-evidence.json" -n 'select($result[0].deployment == "awaiting_approval") | {candidate:$candidate,claim_id:$admission.claim_id,result:$result[0],migration:$migration[0]}' | sed 's/^/prepared=/' >>"$GITHUB_OUTPUT"
-          echo 'Preparation has applied shared components and migrations immediately. Candidate ready; public application routing unchanged. Test the candidate, then approve production-cutover for routing.' >>"$GITHUB_STEP_SUMMARY"
+          jq -ce --arg candidate "$CANDIDATE" --argjson admission "$ADMISSION" --slurpfile result "$RUNNER_TEMP/blue-green-result.json" --slurpfile migration "$RUNNER_TEMP/v2-production-migrations-evidence.json" -n 'select($result[0].deployment == "prepared") | {candidate:$candidate,claim_id:$admission.claim_id,result:$result[0],migration:$migration[0]}' | sed 's/^/prepared=/' >>"$GITHUB_OUTPUT"
+          echo 'Preparation has applied shared components and migrations immediately. Candidate ready; public application routing unchanged. Promotion follows after fresh checks.' >>"$GITHUB_STEP_SUMMARY"
       - name: Record deployment and recovery outcomes separately
         if: always()
         run: |

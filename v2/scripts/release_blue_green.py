@@ -244,7 +244,7 @@ def prepare_descriptor(bundle: Path, previous: dict[str, Any]) -> dict[str, Any]
                 else artifact["ChecksumSHA256"],
             }
         )
-    homepage = checks.homepage(environment == "production", hashes)
+    homepage = checks.homepage(hashes)
     with tempfile.TemporaryDirectory() as temporary:
         for relative in sorted(hashes):
             if relative.startswith("v2/agent/assets/"):
@@ -1224,7 +1224,7 @@ def main() -> int:
         configure(args.environment)
         gate.require(
             args.phase != "finish" or environment == "development",
-            "production_requires_approval",
+            "production_phase",
         )
         gate.require(
             not args.phase.endswith("-production") or environment == "production",
@@ -1544,7 +1544,7 @@ def main() -> int:
                     "stale_cutover",
                 )
                 result = {
-                    "deployment": "awaiting_approval",
+                    "deployment": "prepared",
                     "recovery": "not_attempted",
                 }
             else:
@@ -1625,7 +1625,7 @@ def main() -> int:
         authorized
         and expected_packages is not None
         and args.phase != "prepare-plan"
-        and result["deployment"] not in {"succeeded", "awaiting_approval"}
+        and result["deployment"] not in {"succeeded", "prepared"}
     ):
         shared_status = shared_readiness(expected_packages, wait=False)
     if args.phase != "prepare-plan":
@@ -1667,9 +1667,7 @@ def main() -> int:
     write(args.output, result)
     print(json.dumps(result, sort_keys=True))
     return (
-        0
-        if result["deployment"] in {"succeeded", "prepared_plan", "awaiting_approval"}
-        else 1
+        0 if result["deployment"] in {"succeeded", "prepared_plan", "prepared"} else 1
     )
 
 

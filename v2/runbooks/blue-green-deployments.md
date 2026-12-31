@@ -5,9 +5,9 @@ Production uses the same release phases behind `PRODUCTION_BLUE_GREEN_BOOTSTRAPP
 Both flags are enabled (development since 2026-09-17, production since
 2026-09-18). The production planner stages immutable objects and saves the exact
 preparation plan; the protected migration workflow revalidates that plan, applies
-compatible migrations, and validates the candidate. **Production then waits for
-Ryan to approve cutover.** Green stays running as the candidate while blue keeps
-serving ordinary traffic (the colors alternate on subsequent releases).
+compatible migrations, and validates the candidate. **Publishing a release is the
+only approval: production promotes a validated candidate on its own.** Blue keeps
+serving ordinary traffic until then (the colors alternate on subsequent releases).
 Production claims remain the existing numeric deployment IDs.
 
 The bootstrap binary-plan gate admits only development plans unless given
@@ -42,14 +42,14 @@ Lambda ARN/version, runtime ARN/version/endpoint, and runtime-emitted release ID
 | Bootstrap | Review exact development identities, permissions, resource moves, proxy allocations, protected traces and saved plan | Ordinary release gates still reject moves |
 | Prepare | Gate one saved inactive-slot plan; run approved compatible migrations under the fixed migration role; re-assume delivery and apply that exact plan | Ordinary routing stays active |
 | Validate | Readiness, grounded terminal answer, guardrail rejection, archive redaction, origin/session/reset, assets and actual identity; absent/wrong headers reach primary | No promotion |
-| Approve (production) | Persist the exact prepared state in the existing private, versioned recovery record; wait for Ryan's `production-cutover` approval | Candidate remains running; public/private traffic remains on the active slot |
+| Hand over (production) | Persist the exact prepared state in the existing private, versioned recovery record; start the promotion job | Candidate remains running; public/private traffic remains on the active slot |
 | Promote | Recheck claim, evidence and state; persist recovery record; apply a separate routing-only plan | Inspect state and attempt one fresh restoration plan |
 | Observe | Wait for public/private deployment; five core probes one minute apart, each with a 60-second deadline | Two consecutive failures trigger one rollback; the final two probes must both pass, otherwise restore once |
 | Recover | Fresh gated Terraform plan restores retained public/private routing; verify both streamed answers and retained assets | Report recovery separately; deployment remains failed |
 | Complete | Record active/previous identities and keep the previous slot | After observation, cancellation or runner loss, use manual recovery |
 
-Preparation admits verified code-only updates to the fixed loader
-and cost Lambdas, plus the existing reviewed billing changes and
+Preparation admits verified code-only updates to the fixed loader,
+cost and markets Lambdas, plus the existing reviewed billing changes and
 the pinned annotation-only CloudFront transition in either environment.
 Other active-slot, primary-routing, IAM, network, scheduled-job and shared
 configuration changes require a separate infrastructure review.
@@ -60,9 +60,9 @@ unchanged. Other drift, unexpected moves and uncertain routing targets are rejec
 A retry may reuse the identical
 inactive descriptor but cannot change artifacts under its release ID.
 
-**Shared code stays installed when application routing rolls back.** Preparation
-approval authorizes those immediate shared-component effects and compatible
-migrations; the later production cutover approval authorizes application routing.
+**Shared code stays installed when application routing rolls back.** Publishing a
+release authorizes those immediate shared-component effects, compatible
+migrations and application routing.
 Before preparation apply, the trusted gate requires the reviewed package hashes,
 unchanged schema contracts and serving baseline in
 `v2/scripts/shared-package-compatibility.json`. Its `baseline` and
@@ -146,11 +146,11 @@ existing approval and recovery procedures.
 
 Re-running all jobs remains subject to the retained immutable-artifact build guard.
 
-## Production cutover approval
+## Production cutover
 
 Production release, deployment, and recovery share a FIFO queue (`queue: max`),
-so a new release cannot replace a pending recovery. An approval-waiting deployment
-still owns the lock. For emergency recovery, cancel that workflow, wait until all
+so a new release cannot replace a pending recovery. A running deployment
+owns the lock. For emergency recovery, cancel that workflow, wait until all
 its jobs are terminal, and dispatch the fixed recovery workflow with the reviewed
 claim, record version, and current state hash. Keep the common lock: recovery and
 delivery must never mutate routing concurrently.
@@ -168,44 +168,23 @@ Production admission uses the exact successful development artifact and its
 provenance checks. The private holdout qualification workflows are retired. Saved
 plans use schema version 2.
 
-The existing `production` environment still protects preparation and migration.
-A separate `production-cutover` environment protects the later approval job,
-after preparation and candidate validation succeed. That job has no AWS
-credentials. The following protected job reuses the existing delivery identity;
-no IAM expansion or new deployment service is needed.
+No job waits for approval. Release admission accepts only a release that
+`PUBLISHER_ID` in [check_production_release.py](../scripts/check_production_release.py)
+published, so an app or workflow token that can create releases cannot start one.
+The `production` environment has no required reviewers, but keep its deployment
+policy restricted to `main`: the AWS delivery roles trust that environment, and
+delivery stops before obtaining credentials if the policy changes.
 
-Configure `production-cutover` with required reviewer `rhprasad0` (user ID
-`91573985`) only, administrator bypass disabled, self-review allowed so Ryan
-can approve his own release, and a custom deployment policy allowing only the
-`main` branch. The workflow verifies these settings before obtaining delivery
-credentials; a missing or weakened gate stops the release.
-
-In the Actions run, inspect the preparation summary and test the candidate using
-the existing private SSM header. Then select **Review deployments → production-cutover
-→ Approve and deploy**. Approval of preparation does not approve cutover.
-GitHub may also request the existing `production` environment approval for the
-resumed protected job; keep that protection in place.
-
-After approval, the workflow revalidates the release claim, artifact and checkout,
+After preparation, the promotion job revalidates the release claim, artifact and checkout,
 loads the exact S3 version of the prepared record, and requires an unchanged state
 lineage, serial and both slot descriptors. It runs fresh candidate/security/private
 checks and gates a new routing-only plan before switching traffic. It does not
 rerun migrations or reapply the earlier preparation plan. The legacy automatic
 `finish --environment production` command is rejected.
 
-No timer switches traffic. Rejecting approval, cancelling, or exceeding GitHub's
-30-day approval wait fails the run and leaves the candidate provisioned and
-ordinary routing unchanged. Expired release artifacts or intervening changes can
-require a newly reviewed release sooner; an old approval never overrides the
-fresh checks. The existing production concurrency group holds the release
-sequence during the wait.
-
-Automatic rollback remains enabled after approved cutover: two consecutive
-observation failures trigger one saved-plan restore. This approval governs
-promotion, not emergency restoration of the previously serving release.
-
-[GitHub environment approval behavior](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments)
-and [environment configuration](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+To stop a release, cancel its run before promotion starts. The candidate stays
+provisioned and ordinary routing is unchanged. After cutover, two consecutive
+observation failures trigger one saved-plan restore.
 
 ## Sessions
 
@@ -270,31 +249,26 @@ approval packet) completed on 2026-09-18. It is recoverable from
 [`ed784c8e`](https://github.com/rhprasad0/nova-toll-budget-agent/blob/ed784c8e/v2/runbooks/blue-green-deployments.md#production-ordering-and-approval-packet).
 
 Publish the next unused stable release tag at the exact development-verified SHA.
-Require release admission, artifact verification, a zero-change foundation plan and
-the reviewed inactive-slot preparation plan. After the `production` approval, the
-workflow connects Tailscale as `tag:ci` and checks the fixed production
+Confirm a zero-change foundation plan before publishing; nothing pauses afterwards.
+Release admission, artifact verification and the preparation-plan gate run on their
+own. The workflow then connects Tailscale as `tag:ci` and checks the fixed production
 `/preview/api/config` endpoint **before migrations or application apply**, requiring
 HTTP 200 and `chatEnabled=true`. The HTTPS destination is pinned to `172.31.225.174`
 (endpoint `vpce-0a618eb71eb2882b1`, interface `eni-0bc7a43fe0b90c14c`, verified
 2026-09-18). If the interface changes, verify its replacement and update both the
 ACL and preflight through review. An owner-device probe does not establish CI access.
 
-At `production-cutover`, supply the run URL, candidate SHA, validation summary and
-exact recovery-record identity. Capture browser screenshots before explicit human
-approval. Browse `https://tollchat.ai` with the
+To inspect a candidate by hand, browse `https://tollchat.ai` with the
 `aws-cf-cd-tollchat` header from the existing
-`/nova-toll/production/candidate-header` SSM SecureString to requests for that
+`/nova-toll/production/candidate-header` SSM SecureString on requests for that
 production origin only (for example, a scoped Playwright route); the reviewed
 CloudFront policy selects staging for matching requests. Keep the header and
-cookies out of screenshots, logs and saved evidence. Verify the candidate identity,
-chat/session/reset behavior and assets, then inspect ordinary public/private blue
-traffic separately.
+cookies out of screenshots, logs and saved evidence.
 
-After approval, fresh candidate/state checks and a new routing-only plan still gate
-cutover; honor any additional protected-environment approval GitHub requests. Observe
+Fresh candidate/state checks and a new routing-only plan gate cutover. Observe
 the five existing probes one minute apart. Two consecutive failures trigger one
 routing restore; verify both ingress paths after recovery. Never roll back the
-database automatically. Completion requires both ingress paths serving the approved
+database automatically. Completion requires both ingress paths serving the
 candidate, a healthy retained slot, the observation window, a clean final plan and
 a fresh persisted/published/rendered evaluation. Save sanitized release/recovery
 evidence and limitations. A failed check holds the next stage; source or state changes
@@ -382,7 +356,7 @@ AWS_PROFILE=nova-toll-dev python3 "$TRUSTED_CHECKOUT/v2/scripts/release_blue_gre
 
 For production, dispatch `v2-production-recovery.yml` from `main` with the original
 numeric `claim_id`, exact `record_version`, and reviewed `expected_state_sha256`.
-Approve its protected `production` environment. The workflow serializes with
+Dispatching it starts recovery; no approval follows. The workflow serializes with
 production delivery and uses the existing deployment role; no local production
 administrator session is required. Its record key is
 `releases/<candidate-id>/recovery/<claim-id>.json` in the fixed production bucket.

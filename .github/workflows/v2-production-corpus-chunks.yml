@@ -1,0 +1,64 @@
+name: v2 production corpus chunks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-production-corpus-chunks
+  cancel-in-progress: false
+
+jobs:
+  chunks:
+    name: Load gold documents into pgvector
+    if: github.ref == 'refs/heads/main' && github.actor_id == '91573985' && github.triggering_actor == github.actor
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.5"
+          checksum: "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
+          python-version: "3.13"
+      - name: Fetch pinned RDS CA bundle
+        run: |
+          set -euo pipefail
+          mkdir -p infra/build/ca
+          source scripts/build_loader_zip.sh
+          download_rds_ca_bundle infra/build/ca/rds-ca-bundle.pem
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_PRODUCTION_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_PRODUCTION_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Assume the corpus chunks identity
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::920534282028:role/nova-toll-corpus-chunks
+          aws-region: us-east-1
+      - name: Load the chunks
+        env:
+          PGHOST: nova-toll-db.co9qkm4eqi2h.us-east-1.rds.amazonaws.com
+          PGPORT: "5432"
+          PGDATABASE: tollchat_documents
+          PGUSER: corpus_chunks_writer
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: infra/build/ca/rds-ca-bundle.pem
+        run: |
+          set -euo pipefail
+          uv run --locked python -m corpus.chunks \
+            --bucket nova-toll-corpus-920534282028 \
+            --table-bucket-arn arn:aws:s3tables:us-east-1:920534282028:bucket/nova-toll-lakehouse-920534282028 \
+            --summary "$GITHUB_STEP_SUMMARY"

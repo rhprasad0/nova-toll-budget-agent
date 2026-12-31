@@ -343,17 +343,9 @@ jobs:
     secrets:
       TS_PRODUCTION_OAUTH_CLIENT_ID: ${{ secrets.TS_PRODUCTION_OAUTH_CLIENT_ID }}
       TS_PRODUCTION_OAUTH_SECRET: ${{ secrets.TS_PRODUCTION_OAUTH_SECRET }}
-  approve-cutover:
-    needs: prepare
-    runs-on: ubuntu-latest
-    environment: production-cutover
-    permissions: {}
-    steps:
-    - name: Human approved the prepared candidate
-      run: echo "Production cutover approved; candidate will be revalidated before traffic switches."
   migrate:
-    needs: [claim, planner, prepare, approve-cutover]
-    if: needs.prepare.result == 'success' && needs.approve-cutover.result == 'success'
+    needs: [claim, planner, prepare]
+    if: needs.prepare.result == 'success'
     permissions:
       actions: read
       contents: read

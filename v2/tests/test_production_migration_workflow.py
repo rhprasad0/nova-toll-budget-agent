@@ -278,7 +278,7 @@ def test_actual_delivery_evidence_emits_the_validated_canary_once(
         "elapsed_ms": 1,
         "model": "gpt-6.1-terra",
         "tool_contract": "1.6.1",
-        "prompt_version": "2.3.18",
+        "prompt_version": "2.4.0",
         "renderer_version": "1.0.2",
         "guardrail_blocked": True,
         "address_redacted": True,
@@ -957,7 +957,7 @@ def test_actual_cutover_shell_resumes_without_reapplying_preparation(
         "candidate": env["CANDIDATE"],
         "claim_id": 15,
         "result": {
-            "deployment": "awaiting_approval",
+            "deployment": "prepared",
             "recovery_record": {"version_id": "prepared-version"},
         },
         "migration": {"status": "ok"},
