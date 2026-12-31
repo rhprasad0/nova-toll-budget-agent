@@ -61,6 +61,8 @@ def ingest_handler(event: object, context: object) -> dict[str, int | None]:
         "pulls": result.pulls,
     }
     print(f"ingested {counts}")
+    if result.issues is None:
+        raise RuntimeError("skipped GitHub; everything else was saved")
     return counts
 
 

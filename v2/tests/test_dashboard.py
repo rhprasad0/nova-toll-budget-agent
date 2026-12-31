@@ -1023,6 +1023,18 @@ def test_lambdas_ingest_as_the_writer_and_serve_as_the_sandbox_reader(
         with psycopg.connect(dbname="postgres", autocommit=True) as admin:
             admin.execute(f"DROP ROLE {reader}")
 
+    with psycopg.connect(database, autocommit=True) as owner:
+        owner.execute("DELETE FROM dashboard.usage_daily")
+
+    def unreachable(token: str) -> FakeGitHub:
+        return make_github(unreachable=True)
+
+    monkeypatch.setattr(aws, "http_api", unreachable)
+    with pytest.raises(RuntimeError, match="skipped GitHub"):
+        aws.ingest_handler({}, None)
+    with psycopg.connect(database) as owner:
+        assert owner.execute("SELECT 1 FROM dashboard.usage_daily").fetchone()
+
     class Broken:
         def get(self, path: str, params: object) -> dict[str, Any]:
             raise AnalyticsError("upstream 500")
