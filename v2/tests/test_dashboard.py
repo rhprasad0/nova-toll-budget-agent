@@ -1,5 +1,6 @@
 """Dashboard end to end: fake Anthropic and GitHub APIs, then ingest, then HTTP GET against a real database."""
 
+import http.client
 import json
 import re
 import subprocess
@@ -13,6 +14,7 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -1023,17 +1025,21 @@ def test_lambdas_ingest_as_the_writer_and_serve_as_the_sandbox_reader(
         with psycopg.connect(dbname="postgres", autocommit=True) as admin:
             admin.execute(f"DROP ROLE {reader}")
 
-    with psycopg.connect(database, autocommit=True) as owner:
-        owner.execute("DELETE FROM dashboard.usage_daily")
-
-    def unreachable(token: str) -> FakeGitHub:
-        return make_github(unreachable=True)
-
-    monkeypatch.setattr(aws, "http_api", unreachable)
-    with pytest.raises(RuntimeError, match="skipped GitHub"):
-        aws.ingest_handler({}, None)
-    with psycopg.connect(database) as owner:
-        assert owner.execute("SELECT 1 FROM dashboard.usage_daily").fetchone()
+    for failure in (
+        urllib.error.URLError("rate limit exceeded"),
+        ConnectionResetError("reset"),
+        http.client.IncompleteRead(b"["),
+        json.JSONDecodeError("not JSON", "<html>", 0),
+    ):
+        with psycopg.connect(database, autocommit=True) as owner:
+            owner.execute("DELETE FROM dashboard.usage_daily")
+        monkeypatch.setattr(
+            aws, "http_api", Mock(return_value=Mock(side_effect=failure))
+        )
+        with pytest.raises(RuntimeError, match="skipped GitHub"):
+            aws.ingest_handler({}, None)
+        with psycopg.connect(database) as owner:
+            assert owner.execute("SELECT 1 FROM dashboard.usage_daily").fetchone()
 
     class Broken:
         def get(self, path: str, params: object) -> dict[str, Any]:

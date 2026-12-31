@@ -322,7 +322,7 @@ locals {
       comparison  = "GreaterThanOrEqualToThreshold"
       missing     = "notBreaching"
       email       = false
-      description = "The daily Anthropic usage and cost ingest (dashboard.aws.ingest_handler, dashboard/ingest.py) raised. Logs: /aws/lambda/factory-dashboard-ingest."
+      description = "The daily ingest (dashboard.aws.ingest_handler, dashboard/ingest.py) raised. It loads Anthropic usage and cost, and issues, pull requests and workflow runs from GitHub. If GitHub failed, it saved the rest first and logged 'skipped GitHub: <error>'; an outage or rate limit there needs no code change. Logs: /aws/lambda/factory-dashboard-ingest."
     }
     "factory-dashboard-ingest-missed" = {
       function    = "ingest"

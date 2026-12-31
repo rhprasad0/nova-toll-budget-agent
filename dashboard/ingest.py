@@ -1,8 +1,8 @@
 import argparse
+import http.client
 import os
 import re
 import sys
-import urllib.error
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -470,7 +470,7 @@ def run(
         issues, pulls = fetch_github(github, repo, merger_known)
         runs = fetch_runs(github, repo, runs_since)
         github_refreshed: datetime | None = end
-    except (urllib.error.URLError, TimeoutError) as error:
+    except (OSError, http.client.HTTPException, ValueError) as error:
         print(f"skipped GitHub: {error}", file=sys.stderr)
         issues, pulls, runs, github_refreshed = [], [], [], None
 
