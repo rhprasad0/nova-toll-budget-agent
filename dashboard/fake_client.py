@@ -3,6 +3,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from copy import deepcopy
 from datetime import datetime, timedelta
+from email.message import Message
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -15,6 +16,9 @@ def _shift(row: dict[str, Any], days: int) -> dict[str, Any]:
         moved = datetime.fromisoformat(copy[key]) + timedelta(days=days)
         copy[key] = moved.strftime("%Y-%m-%dT%H:%M:%SZ")
     return copy
+
+
+ISSUE_PAGING_LIMIT = 1000
 
 
 class FakeAnalytics:
@@ -165,12 +169,20 @@ class FakeGitHub:
         query = {key: values[0] for key, values in parse_qs(parts.query).items()}
         base = f"/repos/{self._repo}"
         if parts.path == f"{base}/issues":
+            if int(query["page"]) * int(query["per_page"]) > ISSUE_PAGING_LIMIT:
+                raise urllib.error.HTTPError(
+                    path, 422, "Unprocessable Entity", Message(), None
+                )
             since = datetime.fromisoformat(query["since"])
-            rows = [
-                row
-                for row in self._issues
-                if datetime.fromisoformat(row["updated_at"]) >= since
-            ]
+            rows = sorted(
+                (
+                    row
+                    for row in self._issues
+                    if datetime.fromisoformat(row["updated_at"]) >= since
+                ),
+                key=lambda row: row[f"{query.get('sort', 'created')}_at"],
+                reverse=query.get("direction", "desc") == "desc",
+            )
         elif parts.path == f"{base}/pulls":
             assert (query["sort"], query["direction"]) == ("updated", "desc")
             rows = [
