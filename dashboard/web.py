@@ -31,6 +31,8 @@ def respond(
         if not report.SINCE <= first <= latest:
             return 404, "no such month\n", "text/plain"
         page = partial(_month, first=first, now=now)
+    elif path == "/documents":
+        page = _documents
     elif (key := path.removeprefix("/automations/")) in report.LANES and key != "other":
         page = partial(_lane, key=key, now=now)
     else:
@@ -61,6 +63,10 @@ def _month(connection: psycopg.Connection, first: date, now: datetime) -> str:
         report.SINCE,
         now.astimezone(UTC).date(),
     )
+
+
+def _documents(connection: psycopg.Connection) -> str:
+    return render.render_documents(report.document_log(connection))
 
 
 def _lane(connection: psycopg.Connection, key: str, now: datetime) -> str:

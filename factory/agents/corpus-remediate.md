@@ -39,7 +39,7 @@ When you are asked to revise, edit the issue you filed with `issue_write` instea
 
 ## Report
 
-Write `/mnt/session/outputs/remediation.md` and end your turn with the same text as your final message. The first line is the verdict alone: `TRANSIENT`, `SOURCES`, `CODE` or `HUMAN`. Then, in under 200 words: what failed, how you know, and the issue you filed or what Ryan must do. Do not mention anyone with `@`.
+Write `/mnt/session/outputs/remediation.md` and end your turn with the same text as your final message. The first line is the verdict alone: `TRANSIENT`, `SOURCES`, `CODE` or `HUMAN`. Then, in under 200 words: what failed, how you know, and the issue you filed or what Ryan must do. Near the end, on a line of its own, above the `json` block if there is one, write `Log: ` and then one or two plain sentences, at most 350 characters, that say what you did and what came of it. The factory publishes that line on its dashboard for people who have never seen this repository, so name documents by title, not by key, claim nothing the report does not show, and say so plainly when you found or fixed nothing. No Markdown, links or private details. Do not mention anyone with `@`.
 
 Only for `SOURCES`, end with exactly one fenced `json` block that lists the changes:
 

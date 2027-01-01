@@ -10,10 +10,13 @@ from dashboard.report import (
     DOERS,
     GITHUB_REPOSITORY,
     GROUPS,
+    LANES,
     RANGES,
     STEP_KINDS,
     ZERO,
+    DocumentLog,
     LanePage,
+    LogEntry,
     Month,
     MonthRow,
     PullLink,
@@ -179,6 +182,11 @@ table.month small{display:block;color:var(--ink-2);font-size:.8rem}
 @media (max-width:820px){table.month th:first-child,table.month td:first-child{position:static}.heal{flex-direction:column;align-items:stretch}.end{flex:none}.step{flex-direction:row;text-align:left}.next{margin:0 0 0 22px;transform:rotate(90deg)}}
 @media (prefers-reduced-motion:reduce){.disc,.truck{animation:none}}
 .big{font-size:1.25rem;color:var(--ink-2);max-width:46rem;margin:6px 0 0}
+ol.log{max-width:52rem;margin:24px 0 0;padding:0;list-style:none}
+.log li{padding:14px 0;border-top:1px solid var(--grid)}
+.log p{margin:4px 0;font-size:1.02rem}
+.log b{margin-left:10px}
+.log time,.log small{color:var(--ink-2);font-size:.85rem;font-variant-numeric:tabular-nums}
 .chip{display:inline-block;margin-top:12px;padding:4px 10px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--ring);font-size:.85rem}
 ol.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:24px;list-style:none;padding:0;margin:22px 0}
 ol.flow li{position:relative;flex:1 1 0;min-width:6.5rem;max-width:14rem;background:var(--surface);border-radius:12px;padding:12px 14px 14px;box-shadow:0 0 0 1px var(--ring);border-top:6px solid var(--k);font-size:.92rem;line-height:1.35}
@@ -866,6 +874,7 @@ PITCH = (
 def _pages(current: str) -> str:
     links = {
         "automations": ("/", "Automations"),
+        "documents": ("/documents", "Document log"),
         "overview": ("/spending", "Spending"),
     }
     return (
@@ -1145,9 +1154,72 @@ def render_lane(page: LanePage) -> str:
             for key, value, note in tiles
         )
         + "</div>"
+        + (
+            "<p><a href='/documents'>What the agents did: the document log</a></p>"
+            if page.key in DOCUMENT_LANES
+            else ""
+        )
         + f'<p class="sub">How it is built: <a href="https://github.com/{GITHUB_REPOSITORY}/blob/main/{escape(lane.source)}">{escape(lane.source)}</a></p>'
     )
     return _document(f"{lane.name}: factory automation", body)
+
+
+DOCUMENT_LANES = ("corpus", "refresh", "quarantine")
+GITHUB = f"https://github.com/{GITHUB_REPOSITORY}"
+
+
+def _log_entry(rank: int, entry: LogEntry) -> str:
+    missing = (
+        "The agent left no usable log line."
+        if entry.run
+        else "Ran before the log existed."
+    )
+    text = escape(entry.text) or f"<span class='muted'>{missing}</span>"
+    proof = [
+        f"Grader: {escape(entry.outcome or 'no result')}",
+        f"Cost: {'n/a' if entry.cents is None else dollars(entry.cents)}",
+        *([f'<a href="{GITHUB}/actions/runs/{entry.run}">Run</a>'] * bool(entry.run)),
+        *(
+            [f'<a href="{GITHUB}/pull/{entry.pull}">Pull request #{entry.pull}</a>']
+            * bool(entry.pull)
+        ),
+        *(f'<a href="{GITHUB}/issues/{n}">Issue #{n}</a>' for n in entry.issues),
+    ]
+    return (
+        f"<li><time datetime='{entry.at:%Y-%m-%dT%H:%MZ}'>{entry.at:%Y-%m-%d %H:%M} UTC</time>"
+        f'<b data-k="log:{rank}:agent">{escape(LANES[entry.lane].name)}</b>'
+        f'<p data-k="log:{rank}:text">{text}</p>'
+        f"<small>{' · '.join(proof)}</small></li>"
+    )
+
+
+def render_documents(log: DocumentLog) -> str:
+    agents = ", ".join(
+        f'<a href="/automations/{key}">{LANES[key].name.lower()}</a>'
+        for key in DOCUMENT_LANES
+    )
+    refreshed = (
+        f"{log.refreshed_at:%Y-%m-%d %H:%M} UTC" if log.refreshed_at else "never"
+    )
+    entries = "".join(
+        _log_entry(rank, entry) for rank, entry in enumerate(log.entries, start=1)
+    )
+    body = (
+        _pages("documents")
+        + "<h1>Document log</h1>"
+        + "<p class='big'>TollChat answers from public toll documents. Scripts fetch and audit them. "
+        f"Agents do the parts that need reading: {agents}.</p>"
+        "<p>Each agent writes its own entry when it finishes, a separate grader checks it against the work, and it appears here as written. "
+        "Research runs monthly; the other two run only when a page or a catalog breaks, so gaps are normal. "
+        "Failed runs stay listed.</p>"
+        f"<p class='sub'>Updated daily, last on {escape(refreshed)}.</p>"
+        + (
+            f"<ol class='log'>{entries}</ol>"
+            if entries
+            else "<p class='muted'>No agent runs yet.</p>"
+        )
+    )
+    return _document("Document log: TollChat software factory", body)
 
 
 def _attr(key: str) -> str:

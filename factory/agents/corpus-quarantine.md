@@ -22,4 +22,4 @@ If a document cannot be repaired, such as an unreadable file or one that is not 
 
 ## Report
 
-Write `/mnt/session/outputs/quarantine.md`: for each listed document, its key, what was missing or wrong, what you set and where in the document you found it (page or heading), or why you left it. Include the writer's summary. End your turn with the same text as your final message, and rewrite the file when you revise.
+Write `/mnt/session/outputs/quarantine.md`: for each listed document, its key, what was missing or wrong, what you set and where in the document you found it (page or heading), or why you left it. Include the writer's summary. Near the end, on a line of its own, write `Log: ` and then one or two plain sentences, at most 350 characters, that say what you did and what came of it. The factory publishes that line on its dashboard for people who have never seen this repository, so name documents by title, not by key, claim nothing the report does not show, and say so plainly when you found or fixed nothing. No Markdown, links or private details. End your turn with the same text as your final message, and rewrite the file when you revise.
