@@ -75,6 +75,7 @@ import json
 import os
 import re
 import subprocess
+import textwrap
 import time
 import urllib.error
 import urllib.request
@@ -377,6 +378,8 @@ AUDIENCE = "https://api.anthropic.com"
 FEEDBACK_ROUNDS = 3
 TRIAGE_ROUNDS = 2
 REVIEW_ROUNDS = 3
+LOG_LINE = re.compile(r"^Log: (.+)$", re.MULTILINE)
+LOG_CHARS = 400
 POLL_SECONDS = 60
 STALL_SECONDS = 15 * 60
 LOG_LINES = 120
@@ -1441,6 +1444,9 @@ def file_issues(
     environment: str = "read",
 ) -> tuple[Sdk, Sdk, str, str, list[int]]:
     name = role.replace("_", " ")
+    logged = role.startswith("corpus_")
+    if logged and (run := os.environ.get("GITHUB_RUN_ID")):
+        metadata = {**(metadata or {}), "run": run}
     author = app_author(factory_login)
     before = {found["number"] for found in github.issues_by(author)}
     if metadata and "issue" in metadata:
@@ -1485,6 +1491,7 @@ def file_issues(
     )
     if session is None:
         interrupt(client, session_id)
+        record(client, session_id, outcome="timed out")
         archive(client, session_id)
         raise SystemExit(f"The {name} session {session_id} timed out.")
     graded = grade(client, session_id)
@@ -1496,6 +1503,14 @@ def file_issues(
     )
     issues = {"issues": ",".join(map(str, filed))} if filed else {}
     record(client, session_id, outcome=rubric, **issues)
+    if logged and rubric == "satisfied":
+        try:
+            line = log_line(final_message(client, session_id))
+        except importlib.import_module("anthropic").APIError as error:
+            print(f"::warning::could not read the `Log:` line: {error}")
+            line = ""
+        if line:
+            record(client, session_id, log=line)
     return session, idle, session_id, rubric, filed
 
 
@@ -1536,6 +1551,18 @@ def run_filer(
 
 def private_details(text: str) -> list[str]:
     return [kind for kind, pattern in PRIVATE.items() if re.search(pattern, text)]
+
+
+def log_line(report: str) -> str:
+    """The sentences an agent wrote for the public document log, if they can be shown."""
+    lines = LOG_LINE.findall(report)
+    if not lines:
+        print("::warning::The report has no `Log:` line for the document log.")
+        return ""
+    if found := private_details(lines[-1]):
+        print(f"::warning::The `Log:` line holds {', '.join(found)}; not recorded.")
+        return ""
+    return textwrap.shorten(lines[-1], LOG_CHARS, placeholder=" …")
 
 
 def run_finops(
@@ -1962,20 +1989,23 @@ def run_corpus_research(
         clock=clock,
         environment="corpus",
     )
-    report = final_message(client, session_id)
-    archive(client, session_id)
-    summarize_filing("corpus research", session, session_id, rubric, filed)
-    changes = source_changes(report)
-    if not changes:
-        summarize("It found no document to add or drop.")
-        return None
-    pr = propose_sources(
-        github=github,
-        tokens=tokens,
-        changes=changes,
-        session_id=session_id,
-        report=report,
-    )
+    try:
+        report = final_message(client, session_id)
+        summarize_filing("corpus research", session, session_id, rubric, filed)
+        changes = source_changes(report)
+        if not changes:
+            summarize("It found no document to add or drop.")
+            return None
+        pr = propose_sources(
+            github=github,
+            tokens=tokens,
+            changes=changes,
+            session_id=session_id,
+            report=report,
+        )
+        record(client, session_id, pull=str(pr["number"]))
+    finally:
+        archive(client, session_id)
     summarize(f"Opened {pr['url']}.")
     return pr
 

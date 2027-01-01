@@ -1379,6 +1379,48 @@ def test_a_failed_quarantine_repair_posts_its_documents(tmp_path: Path) -> None:
     assert "https://example.test/run/1" in body
 
 
+@pytest.mark.parametrize(
+    ("line", "logged"),
+    [
+        ("Log: Found two rate notices.", "Found two rate notices."),
+        ("Log: " + "word " * 200, None),
+        ("Log: Wrote to arn:aws:s3:::bucket.", ""),
+        ("No line for the log.", ""),
+    ],
+)
+def test_a_document_agents_log_line_is_recorded_before_its_session_is_archived(
+    monkeypatch: pytest.MonkeyPatch, line: str, logged: str | None
+) -> None:
+    monkeypatch.setenv("GITHUB_RUN_ID", "77")
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    client.messages["sesn_1"] = changes_report(
+        [{"add": SCC_NEW, "replaces": [SCC_OLD], "reason": "New rates."}],
+        f"Searched.\n\n{line}",
+    )
+    assert corpus_research(client, github) == pr()
+    (created,) = client.created
+    assert created["metadata"]["run"] == "77"
+    recorded = {
+        key: value for _, metadata in client.updated for key, value in metadata.items()
+    }
+    assert recorded["outcome"] == "satisfied"
+    assert recorded["pull"] == str(pr()["number"])
+    if logged is None:
+        assert 300 < len(recorded["log"]) <= 400
+    else:
+        assert recorded.get("log", "") == logged
+    assert client.archived == ["sesn_1"]
+
+
+def test_a_log_line_the_grader_did_not_pass_is_withheld() -> None:
+    client, github = FakeClient([phase("idle_1")], rubric="failed"), FakeGitHub()
+    client.messages["sesn_1"] = changes_report([], "Log: Found everything.")
+    with pytest.raises(SystemExit):
+        corpus_research(client, github)
+    assert client.updated == [("sesn_1", {"outcome": "failed"})]
+    assert client.archived == ["sesn_1"]
+
+
 def corpus_research(
     client: FakeClient, github: FakeGitHub, request: str = ""
 ) -> dict[str, Any] | None:
