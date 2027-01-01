@@ -26,7 +26,7 @@
   <div class="wrap">
     <header class="nav">
       <a class="brand" href="/" aria-label="TollChat home"><span class="mark" aria-hidden="true">T</span><span class="brand-name">tollchat<span style="color:var(--blue)">.</span></span><span class="nav-caption">An applied AI project</span></a>
-      <nav class="nav-links" aria-label="Project pages"><a href="/">Chat</a><a href="/cost-dashboard">Cost</a><a href="/release-dashboard">Release</a><a href="/assets/latency.html">Latency</a><a href="/assets/rag.html" aria-current="page">RAG</a></nav>
+      <nav class="nav-links" aria-label="Project pages"><a href="/">Markets</a><a href="/cost-dashboard">Cost</a><a href="/release-dashboard">Release</a><a href="/assets/latency.html">Latency</a><a href="/assets/rag.html" aria-current="page">RAG</a><a href="https://factory.tollchat.ai/">Factory</a></nav>
     </header>
     <main id="main">
       <article aria-labelledby="rag-title">
@@ -45,7 +45,7 @@
         </header>
 
         <section class="release-section" aria-labelledby="steps-title">
-          <div class="section-top"><div><h2 id="steps-title">From a public web page to a cited answer.</h2><p>Steps 1 to 4 prepare the library. Steps 5 and 6 run for each question.</p></div></div>
+          <div class="section-top"><div><h2 id="steps-title">From a public web page to a cited answer.</h2><p>Steps 1 to 4 prepare the library. Steps 5 and 6 run for each question. Agents find new documents and repair broken ones, and the <a href="https://factory.tollchat.ai/documents">document log</a> shows what each run did.</p></div></div>
           <ol class="steps">
             <li><span class="step-number" aria-hidden="true">1</span><h3>Collect</h3><p>Official pages and PDFs from toll operators, VDOT and Virginia regulators are fetched again every month. Each change is kept as a new version in S3.</p><p class="step-code"><a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/corpus/refresh.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">refresh.py</a></p></li>
             <li><span class="step-number" aria-hidden="true">2</span><h3>Check</h3><p>Every document is audited for a complete catalog entry: title, publisher, link and more. Failures are quarantined, then an agent repairs catalog mistakes and a person handles the rest.</p><p class="step-code"><a href="https://github.com/rhprasad0/nova-toll-budget-agent/blob/main/v2/corpus/silver.py" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">silver.py</a></p></li>
@@ -107,7 +107,7 @@
         </section>
       </article>
     </main>
-    <footer><span>TollChat · An applied AI reference implementation</span><span>Measured December 24, 2026 · <a href="/">Back to chat</a></span></footer>
+    <footer><span>TollChat · An applied AI reference implementation</span><span>Measured December 24, 2026 · <a href="/">Back to markets</a></span></footer>
   </div>
 </body>
 </html>
