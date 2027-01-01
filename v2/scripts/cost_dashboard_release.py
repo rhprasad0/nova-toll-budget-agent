@@ -53,8 +53,8 @@ ASSET_SHA256: dict[str, str] = {
     "costs.mjs": "38964764c0202b1b4a35750359acd9db3ddb13020102ade803dbda383b38d153",
     "evals.css": "a769365269ebde99103a56e6ce64a619f1a728c137aeeeca93ea04023db85688",
     "public-report-routes.js": "179b0800976e8a700855a73898567e884f73a64fa138a03fb14f87b250f6dedc",
-    "development/costs.html": "252c2ff814efc255b6307bade5b02be162e3e57a39886f412d71e463d9981a7e",
-    "production/costs.html": "ab91227c4044f0f02c3bce7037d0a0f772fd4a5458dad1c4fd523c8f7128ae31",
+    "development/costs.html": "426c567e8452492ffd3b5d0eb393b3f488f6c303d3bec9a007c5bbfb994b5365",
+    "production/costs.html": "26c13c9faea2fb945fb6d1c65d4c66af9621a67ca6a3ecc8ad55c99265e38879",
 }
 
 
