@@ -377,6 +377,7 @@ REMEDIATIONS = {
 AUDIENCE = "https://api.anthropic.com"
 FEEDBACK_ROUNDS = 3
 TRIAGE_ROUNDS = 2
+CORPUS_ROUNDS = 3
 REVIEW_ROUNDS = 3
 LOG_LINE = re.compile(r"^Log: (.+)$", re.MULTILINE)
 LOG_CHARS = 400
@@ -1473,7 +1474,7 @@ def file_issues(
                     "type": "text",
                     "content": (FACTORY / AGENTS[f"{role}_rubric"]).read_text(),
                 },
-                "max_iterations": TRIAGE_ROUNDS,
+                "max_iterations": CORPUS_ROUNDS if logged else TRIAGE_ROUNDS,
             }
         ],
         title=f"{repo} {name}",
