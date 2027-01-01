@@ -788,6 +788,61 @@ class Month:
     refreshed_at: datetime | None
 
 
+@dataclass(frozen=True)
+class LogEntry:
+    at: datetime
+    lane: str
+    text: str
+    outcome: str
+    cents: Decimal | None
+    run: str
+    pull: str
+    issues: list[str]
+
+
+@dataclass(frozen=True)
+class DocumentLog:
+    entries: list[LogEntry]
+    refreshed_at: datetime | None
+
+
+DOCUMENT_ROLES = ("corpus-research", "corpus-remediate", "corpus-quarantine")
+
+
+def _number(metadata: dict[str, str], key: str) -> str:
+    value = metadata.get(key, "")
+    return value if value.isdigit() else ""
+
+
+def document_log(connection: psycopg.Connection) -> DocumentLog:
+    entries = [
+        LogEntry(
+            created.astimezone(UTC),
+            session_lane(metadata, {}),
+            metadata.get("log", ""),
+            outcome,
+            cents,
+            _number(metadata, "run"),
+            _number(metadata, "pull"),
+            [
+                number
+                for key in ("issue", "issues")
+                for number in session_issues({key: metadata.get(key, "")})
+            ],
+        )
+        for created, metadata, outcome, cents in connection.execute(
+            "SELECT created_at, metadata, outcome, list_cost_cents "
+            "FROM dashboard.session WHERE metadata ->> 'role' = ANY(%s) "
+            "AND metadata ->> 'repo' = %s ORDER BY created_at DESC, session_id",
+            (list(DOCUMENT_ROLES), GITHUB_REPOSITORY),
+        )
+    ]
+    refreshed = connection.execute(
+        "SELECT max(finished_at) FROM dashboard.ingest_run"
+    ).fetchone()
+    return DocumentLog(entries, refreshed[0] if refreshed else None)
+
+
 def next_month(first: date) -> date:
     return (first + timedelta(days=32)).replace(day=1)
 

@@ -787,6 +787,66 @@ def test_page_without_data_and_unknown_range(
 
 
 @pytest.mark.live
+def test_document_log_shows_what_each_agent_wrote_beside_its_evidence(
+    database: str, get: Callable[[str], tuple[int, str]]
+) -> None:
+    def run(name: str, day: int, role: str, **metadata: str) -> dict[str, Any]:
+        return session(
+            name,
+            DOCS,
+            f"2026-11-{day}T09:30:00Z",
+            {"repo": REPO, "role": role, **metadata},
+        )
+
+    assert get("/documents")[0] == 503
+    runs = [
+        run("d1", 10, "corpus-research", outcome="satisfied"),
+        run("d2", 11, "corpus-quarantine", run="71", outcome="failed"),
+        run(
+            "d3",
+            12,
+            "corpus-research",
+            run="72",
+            pull="31",
+            outcome="satisfied",
+            log="Found <b>two</b> rate notices.",
+        ),
+        run(
+            "d4",
+            13,
+            "corpus-remediate",
+            run='7"',
+            issue="60",
+            issues="61",
+            outcome="satisfied",
+            log="One page moved.",
+        ),
+    ]
+    agents = FakeManagedAgents([agent(DOCS, "docs")], runs)
+    ingest(database, make_fake(), agents=agents)
+
+    status, page = get("/documents")
+    assert status == 200
+    assert re.findall(r'data-k="log:\d+:agent">([^<]+)<', page) == [
+        "Broken page assessment",
+        "Document research",
+        "Catalog repair",
+        "Document research",
+    ]
+    entries = page.split("<li>")[1:]
+    assert "One page moved." in entries[0] and "/issues/60" in entries[0]
+    assert "/issues/61" in entries[0]
+    assert "/actions/runs/" not in entries[0]
+    assert "Found &lt;b&gt;two&lt;/b&gt; rate notices." in entries[1]
+    assert "/actions/runs/72" in entries[1] and "/pull/31" in entries[1]
+    assert "Grader: satisfied · Cost: $1.00" in entries[1]
+    assert "its entry is withheld" in entries[2] and "Grader: failed" in entries[2]
+    assert "Ran before the log existed" in entries[3]
+    assert 'href="/documents"' in get("/")[1]
+    assert "href='/documents'" in get("/automations/quarantine")[1]
+
+
+@pytest.mark.live
 def test_automation_pages_show_each_day_and_explain_each_lane(
     database: str, get: Callable[[str], tuple[int, str]]
 ) -> None:

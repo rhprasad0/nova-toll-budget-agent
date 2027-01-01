@@ -35,7 +35,7 @@ Drop a tracked URL only when a document you add replaces it, or when its content
 
 ## Report
 
-Write `/mnt/session/outputs/research.md` and end your turn with the same text as your final message. Give the date you searched from, each query (publisher or news, kind and result count), each meeting page and sitemap you read, and each candidate you skipped and why. End with exactly one fenced `json` block, a list that is `[]` when there is nothing to change:
+Write `/mnt/session/outputs/research.md` and end your turn with the same text as your final message. Give the date you searched from, each query (publisher or news, kind and result count), each meeting page and sitemap you read, and each candidate you skipped and why. Near the end, on a line of its own above the `json` block, write `Log: ` and then one or two plain sentences, at most 350 characters, that say what you did and what came of it. The factory publishes that line on its dashboard for people who have never seen this repository, so name documents by title, not by key, claim nothing the report does not show, and say so plainly when you found or fixed nothing. No Markdown, links or private details. End with exactly one fenced `json` block, a list that is `[]` when there is nothing to change:
 
 ```json
 [
