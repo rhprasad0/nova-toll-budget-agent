@@ -1454,6 +1454,7 @@ def test_corpus_research_searches_since_the_last_run_and_adds_ryans_request(
     (kickoff,) = created["initial_events"]
     rubric = (dispatch.FACTORY / "rubrics/corpus-research.md").read_text()
     assert kickoff["rubric"] == {"type": "text", "content": rubric}
+    assert kickoff["max_iterations"] == 3
     assert "since 2026-12-13" in kickoff["description"]
     assert ("asked for the following" in kickoff["description"]) == bool(request_text)
     assert request_text in kickoff["description"]
