@@ -1390,6 +1390,8 @@ def corpus_research_kickoff(since: str, request: str) -> str:
             "\n\nRyan started this run by hand and asked for the following; do it "
             f"as well:\n\n{clip(request.strip())}"
         )
+    else:
+        kickoff += " Ryan made no request for this run."
     return kickoff
 
 

@@ -1457,6 +1457,7 @@ def test_corpus_research_searches_since_the_last_run_and_adds_ryans_request(
     assert kickoff["max_iterations"] == 3
     assert "since 2026-12-13" in kickoff["description"]
     assert ("asked for the following" in kickoff["description"]) == bool(request_text)
+    assert ("Ryan made no request" in kickoff["description"]) != bool(request_text)
     assert request_text in kickoff["description"]
     assert github.proposed == [] and client.archived == ["sesn_1"]
 
