@@ -10,7 +10,6 @@ from dashboard.report import (
     DOERS,
     GITHUB_REPOSITORY,
     GROUPS,
-    LANES,
     RANGES,
     STEP_KINDS,
     ZERO,
@@ -1164,16 +1163,23 @@ def render_lane(page: LanePage) -> str:
     return _document(f"{lane.name}: factory automation", body)
 
 
-DOCUMENT_LANES = ("corpus", "refresh", "quarantine")
+DOCUMENT_LANES = {
+    "corpus": "Document research",
+    "refresh": "Broken page assessment",
+    "quarantine": "Catalog repair",
+}
 GITHUB = f"https://github.com/{GITHUB_REPOSITORY}"
 
 
 def _log_entry(rank: int, entry: LogEntry) -> str:
-    missing = (
-        "The agent left no usable log line."
-        if entry.run
-        else "Ran before the log existed."
-    )
+    if not entry.run:
+        missing = "Ran before the log existed."
+    elif entry.outcome in ("", "satisfied"):
+        missing = "No entry was recorded for this run."
+    elif entry.outcome == "timed out":
+        missing = "This run timed out before its agent finished."
+    else:
+        missing = "The grader did not pass this run, so its entry is withheld."
     text = escape(entry.text) or f"<span class='muted'>{missing}</span>"
     proof = [
         f"Grader: {escape(entry.outcome or 'no result')}",
@@ -1186,8 +1192,8 @@ def _log_entry(rank: int, entry: LogEntry) -> str:
         *(f'<a href="{GITHUB}/issues/{n}">Issue #{n}</a>' for n in entry.issues),
     ]
     return (
-        f"<li><time datetime='{entry.at:%Y-%m-%dT%H:%MZ}'>{entry.at:%Y-%m-%d %H:%M} UTC</time>"
-        f'<b data-k="log:{rank}:agent">{escape(LANES[entry.lane].name)}</b>'
+        f"<li><time datetime='{entry.at:%Y-%m-%dT%H:%MZ}'>{entry.at:%Y-%m-%d %H:%M} UTC</time> "
+        f'<b data-k="log:{rank}:agent">{DOCUMENT_LANES[entry.lane]}</b>'
         f'<p data-k="log:{rank}:text">{text}</p>'
         f"<small>{' · '.join(proof)}</small></li>"
     )
@@ -1195,11 +1201,11 @@ def _log_entry(rank: int, entry: LogEntry) -> str:
 
 def render_documents(log: DocumentLog) -> str:
     agents = ", ".join(
-        f'<a href="/automations/{key}">{LANES[key].name.lower()}</a>'
-        for key in DOCUMENT_LANES
+        f'<a href="/automations/{key}">{name.lower()}</a>'
+        for key, name in DOCUMENT_LANES.items()
     )
     refreshed = (
-        f"{log.refreshed_at:%Y-%m-%d %H:%M} UTC" if log.refreshed_at else "never"
+        f", last on {log.refreshed_at:%Y-%m-%d %H:%M} UTC" if log.refreshed_at else ""
     )
     entries = "".join(
         _log_entry(rank, entry) for rank, entry in enumerate(log.entries, start=1)
@@ -1209,10 +1215,10 @@ def render_documents(log: DocumentLog) -> str:
         + "<h1>Document log</h1>"
         + "<p class='big'>TollChat answers from public toll documents. Scripts fetch and audit them. "
         f"Agents do the parts that need reading: {agents}.</p>"
-        "<p>Each agent writes its own entry when it finishes, a separate grader checks it against the work, and it appears here as written. "
+        "<p>Each agent writes its own entry when it finishes, a separate grader checks it against the work, and only entries that pass are shown. "
         "Research runs monthly; the other two run only when a page or a catalog breaks, so gaps are normal. "
         "Failed runs stay listed.</p>"
-        f"<p class='sub'>Updated daily, last on {escape(refreshed)}.</p>"
+        f"<p class='sub'>Updated daily{refreshed}.</p>"
         + (
             f"<ol class='log'>{entries}</ol>"
             if entries

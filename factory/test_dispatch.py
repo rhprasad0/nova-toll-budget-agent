@@ -1412,6 +1412,15 @@ def test_a_document_agents_log_line_is_recorded_before_its_session_is_archived(
     assert client.archived == ["sesn_1"]
 
 
+def test_a_log_line_the_grader_did_not_pass_is_withheld() -> None:
+    client, github = FakeClient([phase("idle_1")], rubric="failed"), FakeGitHub()
+    client.messages["sesn_1"] = changes_report([], "Log: Found everything.")
+    with pytest.raises(SystemExit):
+        corpus_research(client, github)
+    assert client.updated == [("sesn_1", {"outcome": "failed"})]
+    assert client.archived == ["sesn_1"]
+
+
 def corpus_research(
     client: FakeClient, github: FakeGitHub, request: str = ""
 ) -> dict[str, Any] | None:

@@ -1491,6 +1491,7 @@ def file_issues(
     )
     if session is None:
         interrupt(client, session_id)
+        record(client, session_id, outcome="timed out")
         archive(client, session_id)
         raise SystemExit(f"The {name} session {session_id} timed out.")
     graded = grade(client, session_id)
@@ -1502,8 +1503,14 @@ def file_issues(
     )
     issues = {"issues": ",".join(map(str, filed))} if filed else {}
     record(client, session_id, outcome=rubric, **issues)
-    if logged and (line := log_line(final_message(client, session_id))):
-        record(client, session_id, log=line)
+    if logged and rubric == "satisfied":
+        try:
+            line = log_line(final_message(client, session_id))
+        except importlib.import_module("anthropic").APIError as error:
+            print(f"::warning::could not read the `Log:` line: {error}")
+            line = ""
+        if line:
+            record(client, session_id, log=line)
     return session, idle, session_id, rubric, filed
 
 

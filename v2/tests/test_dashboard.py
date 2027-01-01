@@ -817,6 +817,7 @@ def test_document_log_shows_what_each_agent_wrote_beside_its_evidence(
             "corpus-remediate",
             run='7"',
             issue="60",
+            issues="61",
             outcome="satisfied",
             log="One page moved.",
         ),
@@ -827,18 +828,19 @@ def test_document_log_shows_what_each_agent_wrote_beside_its_evidence(
     status, page = get("/documents")
     assert status == 200
     assert re.findall(r'data-k="log:\d+:agent">([^<]+)<', page) == [
-        "Document refresh",
+        "Broken page assessment",
         "Document research",
-        "Quarantine repair",
+        "Catalog repair",
         "Document research",
     ]
     entries = page.split("<li>")[1:]
     assert "One page moved." in entries[0] and "/issues/60" in entries[0]
+    assert "/issues/61" in entries[0]
     assert "/actions/runs/" not in entries[0]
     assert "Found &lt;b&gt;two&lt;/b&gt; rate notices." in entries[1]
     assert "/actions/runs/72" in entries[1] and "/pull/31" in entries[1]
     assert "Grader: satisfied · Cost: $1.00" in entries[1]
-    assert "left no usable log line" in entries[2] and "Grader: failed" in entries[2]
+    assert "its entry is withheld" in entries[2] and "Grader: failed" in entries[2]
     assert "Ran before the log existed" in entries[3]
     assert 'href="/documents"' in get("/")[1]
     assert "href='/documents'" in get("/automations/quarantine")[1]

@@ -824,7 +824,11 @@ def document_log(connection: psycopg.Connection) -> DocumentLog:
             cents,
             _number(metadata, "run"),
             _number(metadata, "pull"),
-            session_issues(metadata),
+            [
+                number
+                for key in ("issue", "issues")
+                for number in session_issues({key: metadata.get(key, "")})
+            ],
         )
         for created, metadata, outcome, cents in connection.execute(
             "SELECT created_at, metadata, outcome, list_cost_cents "
