@@ -208,7 +208,7 @@
     "v2/scripts/run_private_stage.sh": "cc6ed75f78d30b9742ce2157a1035928e172e9f359ec5be0bb8b7ee10b80a957",
     "v2/scripts/run_production_migrations.py": "2077cbd16ba4832de6c75f1f113c2f23bb16f1d57a0dcb1615701b2631bb2e5c",
     "v2/scripts/run_production_migrations_workflow.sh": "c7219f2ccdfd47717cf298a1ad8ed48a3e50358717a3150c4d3b7bb90043f126",
-    "v2/scripts/shared-package-compatibility.json": "33285195812cf63bbce5e63dea3fe62c39b8c6874dec910534c14da1506d2dc9",
+    "v2/scripts/shared-package-compatibility.json": "eb6a5055d3e15788887e746e6550774bf2de208aee0dd6f5f7efc7c01fe2085b",
     "v2/scripts/shared_packages.py": "0d4242519c32222f5a81ae99af89ea7898c630e8101826dc6f87ac938dbdcb25",
     "v2/scripts/verify_release_bundle.py": "cb73784deecf46df6eaf77a743319e35c8b0605447255ea44a7730b264e968c5",
     "v2/uv.lock": "8ccc1b3c6ef1192c7fd128067298a0abf11c2a391eab1f698658544ae14b9a80"
