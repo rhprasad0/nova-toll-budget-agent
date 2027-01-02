@@ -41,12 +41,12 @@ DISCLAIMER = (
 )
 _DISCLAIMER_SUFFIX = re.compile(r"(?:^|\n[ \t]*\n)" + re.escape(DISCLAIMER) + r"\s*\Z")
 BLOCKED_MESSAGE = "I can only help with Northern Virginia toll road estimates."
-_FAILURE_MODE = "runtime_exception_v2"
 CANARY_MARKER = "greenway-canary-v1"
 CANARY_PROMPT = "What is the current toll from the Leesburg Bypass entrance to Route 28 for a two-axle vehicle with E-ZPass?"
 _CREDENTIAL = re.compile(
     r"(?i)(?:authorization\s*[:=]|password\s*[:=]|api[_-]?key\s*[:=]|"
-    r"bearer\s+\S+|(?:AKIA|ASIA)[0-9A-Z]{16}|(?:sk|gh[pousr]_)[A-Za-z0-9_-]{8,}|"
+    r"bearer\s+[A-Za-z0-9._~+/=-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|"
+    r"\b(?:sk-|gh[pousr]_)[A-Za-z0-9_-]{8,}|"
     r"github_pat_[A-Za-z0-9_-]{20,})"
 )
 _TEXT_BOUNDARY = re.compile(r"""[.!?]["')\]]*(?=\s)|\n\n""")
@@ -175,10 +175,6 @@ def _canary_event(messages: Sequence[object]) -> dict[str, object]:
     }
 
 
-class FailureDrill(RuntimeError):
-    pass
-
-
 class TollChatRuntime:
     def __init__(self, agent_factory: Callable[[], AgentCallable]) -> None:
         self._agent_factory = agent_factory
@@ -212,8 +208,6 @@ class TollChatRuntime:
             if _CREDENTIAL.search(prompt):
                 yield _blocked()
                 return
-            if request.get("failure_mode") == _FAILURE_MODE:
-                raise FailureDrill("deployed failure drill")
             if self._agent is None:
                 self._agent = self._agent_factory()
             self._turns += 1
