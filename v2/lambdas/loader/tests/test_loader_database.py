@@ -70,13 +70,7 @@ def test_loader_upserts_monotonically_for_agent_reads(
         assert (dbname, user) == (DATABASE, "pricing_loader_writer")
         return _connect(user)
 
-    published: list[int] = []
-
-    def publish(*, watermark: str, s3_key: str, row_count: int) -> None:
-        published.append(row_count)
-
     monkeypatch.setattr(handler, "_connect", loader_connect)
-    monkeypatch.setattr(handler, "_publish_i95_success", publish)
     monkeypatch.setattr(route_validation, "connect_as", _connect)
     monkeypatch.setenv("DB_HOST", os.environ.get("PGHOST", "localhost"))
     monkeypatch.setenv("DB_PORT", os.environ.get("PGPORT", "5432"))
@@ -109,7 +103,6 @@ def test_loader_upserts_monotonically_for_agent_reads(
     assert "V2_LOAD_OK i95" in caplog.text
     # An older interval is history, not a replacement.
     handler._load("i95", [_i95(earlier, earlier, "4.00")], s3_key=first)
-    assert published == [1, 1, 1, 1, 1]
 
     handler._load(
         "i66", [_i66(current, now - timedelta(minutes=2), "2.00")], s3_key=first

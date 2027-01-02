@@ -57,12 +57,18 @@ def _is_separator_row(row: list[str]) -> bool:
     return bool(tokens) and all(set(token) <= {"-", "."} for token in tokens)
 
 
-def _parse_timestamp(value: str) -> datetime:
+def _parse_timestamp(value: str, polled_at: datetime) -> datetime:
     local_time = datetime.strptime(value.strip(), "%d/%m/%y %H:%M:%S")  # noqa: DTZ007
-    return local_time.replace(tzinfo=SOURCE_TZ, fold=0).astimezone(UTC)
+    return min(
+        (
+            local_time.replace(tzinfo=SOURCE_TZ, fold=fold).astimezone(UTC)
+            for fold in (0, 1)
+        ),
+        key=lambda instant: abs(instant - polled_at),
+    )
 
 
-def parse_trip_pricing_csv(text: str) -> list[I95Row]:
+def parse_trip_pricing_csv(text: str, polled_at: datetime) -> list[I95Row]:
     csv.field_size_limit(MAX_FIELD_LENGTH)
     rows = list(csv.reader(io.StringIO(text)))
     while rows and _is_blank_row(rows[0]):
@@ -89,9 +95,9 @@ def parse_trip_pricing_csv(text: str) -> list[I95Row]:
         }
         parsed_rows.append(
             I95Row(
-                interval_end_at=_parse_timestamp(raw["INTERVALENDDATETI"]),
-                current_at=_parse_timestamp(raw["CURRENTDATETIME"]),
-                calculated_at=_parse_timestamp(raw["CALULCATEDDATETIM"]),
+                interval_end_at=_parse_timestamp(raw["INTERVALENDDATETI"], polled_at),
+                current_at=_parse_timestamp(raw["CURRENTDATETIME"], polled_at),
+                calculated_at=_parse_timestamp(raw["CALULCATEDDATETIM"], polled_at),
                 corridor_id=bounded_int(raw["CORRIDORID"], "CSV CORRIDORID"),
                 corridor_name=raw["CORRIDORN"],
                 od_pair_id=bounded_int(raw["ODPAIRID"], "CSV ODPAIRID"),

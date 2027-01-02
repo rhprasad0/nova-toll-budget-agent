@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
-import json
 import logging
 import os
 import re
 import urllib.parse
-from collections.abc import Callable, Iterator
-from datetime import UTC
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any, LiteralString, cast
 
 import boto3
@@ -21,7 +20,7 @@ logger.setLevel(logging.INFO)
 
 MAX_RAW_OBJECT_BYTES = 5 * 1024 * 1024
 _RAW_KEY_PATTERN = re.compile(
-    r"raw/feed=(?P<feed>i95|i66)/date=\d{4}-\d{2}-\d{2}/\d{4}Z"
+    r"raw/feed=(?P<feed>i95|i66)/date=(?P<date>\d{4}-\d{2}-\d{2})/(?P<time>\d{4})Z"
     r"(?:-[a-f0-9]{16})?\.(?:csv|xml)\Z"
 )
 CA_BUNDLE_PATH = os.path.join(os.path.dirname(__file__), "rds-ca-bundle.pem")
@@ -76,10 +75,7 @@ WHERE (trip_pricing_i66.calculated_at, trip_pricing_i66.s3_key)
     < (EXCLUDED.calculated_at, EXCLUDED.s3_key)
 """
 
-_FEED_CONFIG: dict[str, tuple[Callable[[str], list[I95Row] | list[I66Row]], str]] = {
-    "i95": (parse_trip_pricing_csv, UPSERT_I95_SQL),
-    "i66": (parse_trip_pricing_xml, UPSERT_I66_SQL),
-}
+UPSERT_SQL = {"i95": UPSERT_I95_SQL, "i66": UPSERT_I66_SQL}
 
 
 def _feed_from_key(key: str) -> str:
@@ -127,59 +123,27 @@ def _event_objects(event: dict[str, Any]) -> Iterator[tuple[str, str, object]]:
         )
 
 
-def _parse_payload(feed: str, body: str) -> list[I95Row] | list[I66Row]:
-    if feed not in _FEED_CONFIG:
-        raise ValueError(f"unknown feed: {feed}")
-    parse_fn, _ = _FEED_CONFIG[feed]
-    return parse_fn(body)
+def _polled_at(key: str) -> datetime:
+    match = _RAW_KEY_PATTERN.fullmatch(key)
+    if not match:
+        raise ValueError(f"unsupported raw object key: {key}")
+    return datetime.strptime(match["date"] + match["time"], "%Y-%m-%d%H%M").replace(
+        tzinfo=UTC
+    )
+
+
+def _parse_payload(feed: str, body: str, key: str) -> list[I95Row] | list[I66Row]:
+    if feed == "i95":
+        return parse_trip_pricing_csv(body, _polled_at(key))
+    if feed == "i66":
+        return parse_trip_pricing_xml(body)
+    raise ValueError(f"unknown feed: {feed}")
 
 
 def _row_params(row: I95Row | I66Row, *, s3_key: str) -> dict[str, Any]:
     params = dataclasses.asdict(row)
     params["s3_key"] = s3_key
     return params
-
-
-def _i95_watermark(rows: list[I95Row] | list[I66Row]) -> str:
-    if not rows or any(not isinstance(row, I95Row) for row in rows):
-        raise ValueError("I-95 load must contain exactly one source interval")
-    watermarks = {row.interval_end_at.astimezone(UTC) for row in rows}
-    if len(watermarks) != 1:
-        raise ValueError("I-95 load must contain exactly one source interval")
-    return next(iter(watermarks)).isoformat().replace("+00:00", "Z")
-
-
-def _i95_success_detail(
-    *, watermark: str, s3_key: str, row_count: int
-) -> dict[str, object]:
-    return {
-        "environment": os.environ.get("TOLLCHAT_ENVIRONMENT", "production"),
-        "schema_version": 1,
-        "facility": "i95_i495",
-        "source_watermark": watermark,
-        "source_key": s3_key,
-        "row_count": row_count,
-    }
-
-
-def _publish_i95_success(*, watermark: str, s3_key: str, row_count: int) -> None:
-    events = cast(Any, boto3.client("events"))  # pyright: ignore[reportUnknownMemberType]
-    response = events.put_events(
-        Entries=[
-            {
-                "Source": "tollchat.pricing-loader",
-                "DetailType": "I95 Pricing Load Committed",
-                "Detail": json.dumps(
-                    _i95_success_detail(
-                        watermark=watermark, s3_key=s3_key, row_count=row_count
-                    ),
-                    separators=(",", ":"),
-                ),
-            }
-        ]
-    )
-    if response.get("FailedEntryCount"):
-        raise RuntimeError("failed to emit I-95 load-success event")
 
 
 def _connect(*, host: str, port: int, dbname: str, user: str) -> object:
@@ -205,8 +169,7 @@ def _connect(*, host: str, port: int, dbname: str, user: str) -> object:
 
 
 def _load(feed: str, rows: list[I95Row] | list[I66Row], *, s3_key: str) -> None:
-    watermark = _i95_watermark(rows) if feed == "i95" else None
-    _, upsert_sql = _FEED_CONFIG[feed]
+    upsert_sql = UPSERT_SQL[feed]
     conn = cast(
         Any,
         _connect(
@@ -225,12 +188,6 @@ def _load(feed: str, rows: list[I95Row] | list[I66Row], *, s3_key: str) -> None:
             affected_rows = cur.rowcount
     finally:
         conn.close()
-    if watermark is not None:
-        _publish_i95_success(
-            watermark=watermark,
-            s3_key=s3_key,
-            row_count=len(rows),
-        )
     logger.info("V2_LOAD_ROWS %s %s", feed, affected_rows)
     environment = os.environ.get("TOLLCHAT_ENVIRONMENT", "production")
     if environment == "production":
@@ -258,7 +215,7 @@ def handler(event: dict[str, Any], _context: object) -> None:
         raw_body = response["Body"].read(MAX_RAW_OBJECT_BYTES + 1)
         if len(raw_body) > MAX_RAW_OBJECT_BYTES:
             raise ValueError(f"raw object exceeds allowed size: {key}")
-        rows = _parse_payload(feed, raw_body.decode("utf-8"))
+        rows = _parse_payload(feed, raw_body.decode("utf-8"), key)
         _load(feed, rows, s3_key=key)
 
 

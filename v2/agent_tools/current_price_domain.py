@@ -810,7 +810,7 @@ def _build_price_comparisons(
     prior_week_comparison = None
     if week_rows:
         week_prices = [cast(Decimal, row.price_usd) for row in week_rows]
-        week_median = median(week_prices)
+        week_median = median(week_prices).quantize(Decimal("0.01"), ROUND_HALF_UP)
         current_delta = current_price - week_median
         minimum = min(week_prices)
         maximum = max(week_prices)

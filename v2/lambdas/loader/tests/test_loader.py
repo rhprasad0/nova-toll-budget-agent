@@ -1,17 +1,16 @@
 import io
-import json
 import subprocess
 import sys
-from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, TypedDict, cast
+from typing import TYPE_CHECKING, Self, TypedDict
 
 if TYPE_CHECKING:
     from lambdas.loader import handler as handler
 else:
     import pricing_loader_handler as handler
 import pytest
+from defusedxml import EntitiesForbidden
 from parse_csv import I95Row, parse_trip_pricing_csv
 from parse_xml import I66Row, parse_trip_pricing_xml
 
@@ -119,6 +118,137 @@ def test_handler_reads_and_loads_eventbridge_object(
     assert len(loaded[0][1]) == 1
 
 
+I95_HEADER = (
+    "ZONETOLLRATE,ODPAIRNAME,ODPAIRID,STARTZONENAME,STARTZONEID,INTERVALENDDATETI,"
+    "CURRENTDATETIME,ENDZONENAME,ENDZONEID,CORRIDORN,CORRIDORID,CALULCATEDDATETIM,"
+    "LINKSTATUS"
+)
+I66_ROW = (
+    '<opt IntervalDateTime="2026-08-16T11:55:00Z" '
+    'IntervalEndDateTime="2026-08-16T12:00:00Z" '
+    'CalculatedDateTime="2026-08-16T11:54:00Z" CorridorID="66" CorridorName="I-66" '
+    'StartZoneID="{start}" StartZoneName="A" EndZoneID="2" EndZoneName="B" '
+    'ZoneTollRate="{toll}" />'
+)
+
+
+def i95_file(toll: str = "2.50", pair: str = "1", at: str = "16/08/26 12:00:00") -> str:
+    return (
+        f"{I95_HEADER}\n------------,----------,--------\n\n"
+        f"{toll},A TO B,{pair},A,10,{at},{at},B,20,I-95,95,{at},OPEN\n , \n"
+    )
+
+
+def stored(
+    monkeypatch: pytest.MonkeyPatch, key: str, text: str
+) -> list[I95Row] | list[I66Row]:
+    payload = text.encode()
+
+    class S3:
+        def get_object(self, **kwargs: object) -> S3Object:
+            return {"Body": io.BytesIO(payload), "ContentLength": len(payload)}
+
+    loaded: list[list[I95Row] | list[I66Row]] = []
+    monkeypatch.setenv("RAW_BUCKET", "raw-bucket")
+
+    def client(service: str) -> object:
+        return S3()
+
+    def record_load(
+        feed: str, rows: list[I95Row] | list[I66Row], *, s3_key: str
+    ) -> None:
+        loaded.append(rows)
+
+    monkeypatch.setattr(handler.boto3, "client", client)
+    monkeypatch.setattr(handler, "_load", record_load)
+    handler.handler(
+        {
+            "source": "aws.s3",
+            "detail-type": "Object Created",
+            "detail": {
+                "bucket": {"name": "raw-bucket"},
+                "object": {"key": key, "size": len(payload)},
+            },
+        },
+        None,
+    )
+    (rows,) = loaded
+    return rows
+
+
+I95_KEY = "raw/feed=i95/date=2026-08-16/1600Z.csv"
+I66_KEY = "raw/feed=i66/date=2026-08-16/1200Z.xml"
+
+
+def test_a_real_shaped_i95_file_loads_its_one_data_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (row,) = stored(monkeypatch, I95_KEY, i95_file())
+    assert isinstance(row, I95Row)
+    assert row.interval_end_at == datetime(2026, 8, 16, 16, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("key", "text", "error"),
+    [
+        (I95_KEY, i95_file(toll="500.01"), "ZONETOLLRATE outside allowed range"),
+        (I95_KEY, i95_file(toll="-0.01"), "ZONETOLLRATE outside allowed range"),
+        (I95_KEY, i95_file(toll="NaN"), "ZONETOLLRATE outside allowed range"),
+        (I95_KEY, i95_file(pair="0"), "ODPAIRID outside allowed range"),
+        (I95_KEY, i95_file(pair="1000001"), "ODPAIRID outside allowed range"),
+        (I95_KEY, f"{I95_HEADER}\n---,---\n", "no data rows"),
+        (
+            I66_KEY,
+            f"<root>{I66_ROW.format(start='1', toll='500.01')}</root>",
+            "ZoneTollRate outside allowed range",
+        ),
+        (
+            I66_KEY,
+            f"<root>{I66_ROW.format(start='0', toll='3.50')}</root>",
+            "StartZoneID outside allowed range",
+        ),
+    ],
+)
+def test_a_file_with_a_value_out_of_bounds_loads_nothing(
+    monkeypatch: pytest.MonkeyPatch, key: str, text: str, error: str
+) -> None:
+    with pytest.raises(ValueError, match=error):
+        stored(monkeypatch, key, text)
+
+
+def test_an_xml_file_that_defines_an_entity_loads_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = (
+        '<!DOCTYPE root [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
+        f"<root>{I66_ROW.format(start='1', toll='3.50')}&b;</root>"
+    )
+    with pytest.raises(EntitiesForbidden):
+        stored(monkeypatch, I66_KEY, text)
+
+
+def test_an_i95_file_holding_two_intervals_loads_both(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    second = i95_file(at="16/08/26 12:05:00").split("\n", 1)[1]
+    rows = stored(monkeypatch, I95_KEY, i95_file() + second)
+    assert [row.interval_end_at.minute for row in rows] == [0, 5]
+
+
+@pytest.mark.parametrize(("polled", "hour"), [("0510Z", 5), ("0610Z", 6)])
+def test_the_repeated_autumn_hour_loads_as_the_hour_it_was_polled(
+    monkeypatch: pytest.MonkeyPatch, polled: str, hour: int
+) -> None:
+    (row,) = stored(
+        monkeypatch,
+        f"raw/feed=i95/date=2026-11-01/{polled}.csv",
+        i95_file(at="01/11/26 01:10:00"),
+    )
+    assert isinstance(row, I95Row)
+    assert row.interval_end_at == datetime(2026, 11, 1, hour, 10, tzinfo=UTC)
+    assert row.calculated_at == row.interval_end_at
+
+
 def test_empty_event_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     def _strict_callback_2(service: str) -> object:
         return object()
@@ -132,7 +262,7 @@ def test_i95_parser_contract() -> None:
     csv_text = """ZONETOLLRATE,ODPAIRNAME,ODPAIRID,STARTZONENAME,STARTZONEID,INTERVALENDDATETI,CURRENTDATETIME,ENDZONENAME,ENDZONEID,CORRIDORN,CORRIDORID,CALULCATEDDATETIM,LINKSTATUS
 2.50,A TO B,1,A,10,16/08/26 12:00:00,16/08/26 11:59:00,B,20,I-95,95,16/08/26 11:58:00,OPEN
 """
-    rows = parse_trip_pricing_csv(csv_text)
+    rows = parse_trip_pricing_csv(csv_text, datetime(2026, 8, 16, 16, 0, tzinfo=UTC))
     assert len(rows) == 1
     assert str(rows[0].zone_toll_rate_usd) == "2.50"
 
@@ -196,215 +326,3 @@ def test_load_batches_rows_and_keeps_success_markers_on_noop(
     assert "V2_LOAD_ROWS i66 0" in caplog.text
     assert "V2_LOAD_OK i66" in caplog.text
     assert "V2_LOAD_OBJECT_OK i66" in caplog.text
-
-
-def _i95_rows() -> list[I95Row]:
-    return parse_trip_pricing_csv(
-        """ZONETOLLRATE,ODPAIRNAME,ODPAIRID,STARTZONENAME,STARTZONEID,INTERVALENDDATETI,CURRENTDATETIME,ENDZONENAME,ENDZONEID,CORRIDORN,CORRIDORID,CALULCATEDDATETIM,LINKSTATUS
-2.50,A TO B,1,A,10,16/08/26 12:00:00,16/08/26 11:59:00,B,20,I-95,95,16/08/26 11:58:00,OPEN
-"""
-    )
-
-
-def test_i95_success_event_is_emitted_after_commit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[str | tuple[str, dict[str, object]]] = []
-
-    class Cursor:
-        rowcount = 1
-
-        def __enter__(self) -> "Self":
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            return None
-
-        def executemany(self, *_args: object) -> None:
-            calls.append("write")
-
-    class Transaction:
-        def __enter__(self) -> "Self":
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            calls.append("commit")
-
-    class Connection:
-        def transaction(self) -> "Transaction":
-            return Transaction()
-
-        def cursor(self) -> "Cursor":
-            return Cursor()
-
-        def close(self) -> None:
-            calls.append("close")
-
-    class Events:
-        def put_events(self, **kwargs: object) -> dict[str, object]:
-            calls.append(("event", kwargs))
-            return {"FailedEntryCount": 0, "Entries": [{"EventId": "event-1"}]}
-
-    def _strict_callback_4(**_kwargs: object) -> object:
-        return Connection()
-
-    monkeypatch.setattr(handler, "_connect", _strict_callback_4)
-
-    def _callback_1(service: str) -> object:
-        return Events()
-
-    monkeypatch.setattr(handler.boto3, "client", _callback_1)
-    for name in ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER"):
-        monkeypatch.setenv(name, "5432" if name == "DB_PORT" else "test")
-
-    handler._load(
-        "i95",
-        _i95_rows(),
-        s3_key="raw/feed=i95/date=2026-08-16/1200Z.csv",
-    )
-
-    assert calls[:3] == ["write", "commit", "close"]
-    published = cast(tuple[str, dict[str, object]], calls[3])[1]
-    event = cast(list[dict[str, str]], published["Entries"])[0]
-    detail = json.loads(event["Detail"])
-    assert detail["environment"] == "production"
-    assert event["Source"] == "tollchat.pricing-loader"
-    assert event["DetailType"] == "I95 Pricing Load Committed"
-    assert '"source_watermark":"2026-08-16T16:00:00Z"' in event["Detail"]
-    assert '"row_count":1' in event["Detail"]
-
-
-def test_i95_mixed_intervals_fail_before_writing(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    rows = _i95_rows()
-    rows.append(
-        replace(rows[0], interval_end_at=datetime(2026, 8, 16, 16, 10, tzinfo=UTC))
-    )
-
-    def _strict_callback_5(**_kwargs: object) -> object:
-        return pytest.fail("database should not be opened")
-
-    monkeypatch.setattr(
-        handler,
-        "_connect",
-        _strict_callback_5,
-    )
-
-    with pytest.raises(ValueError, match="one source interval"):
-        handler._load(
-            "i95",
-            rows,
-            s3_key="raw/feed=i95/date=2026-08-16/1200Z.csv",
-        )
-
-
-def test_i95_eventbridge_partial_failure_retries_the_loader(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class Cursor:
-        rowcount = 1
-
-        def __enter__(self) -> "Self":
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            return None
-
-        def executemany(self, *_args: object) -> None:
-            return None
-
-    class Connection:
-        def transaction(self) -> "Self":
-            return self
-
-        def cursor(self) -> "Cursor":
-            return Cursor()
-
-        def __enter__(self) -> "Self":
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            return None
-
-        def close(self) -> None:
-            return None
-
-    class Events:
-        def put_events(self, **_kwargs: object) -> dict[str, object]:
-            return {
-                "FailedEntryCount": 1,
-                "Entries": [{"ErrorCode": "InternalFailure"}],
-            }
-
-    def _strict_callback_6(**_kwargs: object) -> object:
-        return Connection()
-
-    monkeypatch.setattr(handler, "_connect", _strict_callback_6)
-
-    def _callback_2(service: str) -> object:
-        return Events()
-
-    monkeypatch.setattr(handler.boto3, "client", _callback_2)
-    for name in ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER"):
-        monkeypatch.setenv(name, "5432" if name == "DB_PORT" else "test")
-
-    with pytest.raises(RuntimeError, match="load-success event"):
-        handler._load(
-            "i95",
-            _i95_rows(),
-            s3_key="raw/feed=i95/date=2026-08-16/1200Z.csv",
-        )
-
-
-def test_failed_i95_transaction_emits_no_event(monkeypatch: pytest.MonkeyPatch) -> None:
-    class Cursor:
-        rowcount = 0
-
-        def __enter__(self) -> "Self":
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            return None
-
-        def executemany(self, *_args: object) -> None:
-            raise RuntimeError("database write failed")
-
-    class Connection:
-        def transaction(self) -> "Self":
-            return self
-
-        def cursor(self) -> "Cursor":
-            return Cursor()
-
-        def __enter__(self) -> "Self":
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            return None
-
-        def close(self) -> None:
-            return None
-
-    def _strict_callback_7(**_kwargs: object) -> object:
-        return Connection()
-
-    monkeypatch.setattr(handler, "_connect", _strict_callback_7)
-
-    def _strict_callback_8(service: str) -> object:
-        return pytest.fail("failed transaction emitted an event")
-
-    monkeypatch.setattr(
-        handler.boto3,
-        "client",
-        _strict_callback_8,
-    )
-    for name in ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER"):
-        monkeypatch.setenv(name, "5432" if name == "DB_PORT" else "test")
-
-    with pytest.raises(RuntimeError, match="database write failed"):
-        handler._load(
-            "i95",
-            _i95_rows(),
-            s3_key="raw/feed=i95/date=2026-08-16/1200Z.csv",
-        )

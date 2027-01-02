@@ -269,6 +269,27 @@ def test_i95_pricer_rejects_misaligned_leg(
         pricing_tool._build_i95_i495_component(leg, i95_rows())
 
 
+def test_a_median_of_two_prior_weeks_is_a_whole_number_of_cents() -> None:
+    rows = [
+        row
+        if row.comparison_kind != "prior_week"
+        else row.model_copy(
+            update={
+                "price_usd": Decimal("3.05") + row.comparison_offset * Decimal("0.05")
+            }
+        )
+        for row in i66_rows()
+        if (row.comparison_kind, row.comparison_offset) != ("prior_week", 3)
+    ]
+    component = pricing_tool._build_i66_component(i66_leg(), rows)
+
+    assert isinstance(component, pricing_tool._I66ObservedComponent)
+    comparison = component.prior_week_comparison
+    assert comparison is not None
+    assert str(comparison.median_usd) == "3.13"
+    assert str(comparison.current_delta_usd) == "4.07"
+
+
 def test_i66_pricer_omits_incomplete_history() -> None:
     component = pricing_tool._build_i66_component(i66_leg(), i66_rows()[:1])
 

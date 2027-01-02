@@ -138,7 +138,7 @@ def test_one_feed_failing_does_not_block_the_other(
     def fake_urlopen(url: str, timeout: float | None = None) -> io.BytesIO:
         if "I95" in url:
             raise urllib.error.URLError(f"connection refused for {url}")
-        return io.BytesIO(b"<opt/>")
+        return io.BytesIO(b'<opt ZoneTollRate="1.00" />')
 
     monkeypatch.setattr(handler.urllib.request, "urlopen", fake_urlopen)
 
@@ -160,6 +160,24 @@ def test_one_feed_failing_does_not_block_the_other(
     ]
 
 
+@pytest.mark.parametrize(
+    "body",
+    [b"", b"<html>Down for maintenance</html>", b"<select><option>x</option></select>"],
+)
+def test_a_reply_that_is_not_the_feed_is_a_failed_poll_and_is_not_stored(
+    monkeypatch: pytest.MonkeyPatch, stub_aws: dict[str, MagicMock], body: bytes
+) -> None:
+    def fake_urlopen(url: str, timeout: float | None = None) -> io.BytesIO:
+        return io.BytesIO(body)
+
+    monkeypatch.setattr(handler.urllib.request, "urlopen", fake_urlopen)
+
+    with pytest.raises(RuntimeError, match="i95, i66"):
+        handler.handler({}, None)
+
+    stub_aws["s3"].put_object.assert_not_called()
+
+
 def test_event_selects_which_feeds_to_poll(
     monkeypatch: pytest.MonkeyPatch, stub_aws: dict[str, MagicMock]
 ) -> None:
@@ -173,7 +191,7 @@ def test_event_selects_which_feeds_to_poll(
     stub_aws["ssm"].get_parameter.side_effect = selected_token
 
     def _callback_3(url: str, timeout: object = None) -> object:
-        return io.BytesIO(b"<opt/>")
+        return io.BytesIO(b'<opt ZoneTollRate="1.00" />')
 
     monkeypatch.setattr(
         handler.urllib.request,
@@ -202,7 +220,11 @@ def test_failed_token_lookup_is_isolated_and_retried_while_successes_are_cached(
         {"Parameter": {"Value": TOKEN_I66}},
         {"Parameter": {"Value": TOKEN_I95}},
     ]
-    fetch = MagicMock(side_effect=[io.BytesIO(b"feed") for _ in range(5)])
+    fetch = MagicMock(
+        side_effect=[
+            io.BytesIO(b'ZONETOLLRATE <opt ZoneTollRate="1.00" />') for _ in range(5)
+        ]
+    )
     monkeypatch.setattr(handler.urllib.request, "urlopen", fetch)
 
     with pytest.raises(RuntimeError, match=r"poll failed for feed\(s\): i95"):
@@ -227,7 +249,9 @@ def test_empty_event_still_polls_every_feed(
     """A manual invoke and scripts/smoke.sh --fire both send {}."""
 
     def _callback_4(url: str, timeout: object = None) -> object:
-        return io.BytesIO(b"<opt/>")
+        return io.BytesIO(
+            b"ZONETOLLRATE" if "I95" in url else b'<opt ZoneTollRate="1.00" />'
+        )
 
     monkeypatch.setattr(
         handler.urllib.request,

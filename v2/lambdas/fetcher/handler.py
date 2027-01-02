@@ -94,6 +94,7 @@ class CloudWatchClient(Protocol):
     ) -> object: ...
 
 
+FEED_MARKERS = {"i95": b"ZONETOLLRATE", "i66": b"<opt "}
 FEEDS: dict[str, FeedConfig] = {
     "i95": {
         "url": (
@@ -243,6 +244,8 @@ def _poll_feed(
         body = _fetch_archived_snapshot(feed, now, token)
     else:
         body = _fetch_feed(feed, cfg["url"], token)
+    if feed in FEED_MARKERS and FEED_MARKERS[feed] not in body:
+        raise FetchError(f"{feed} fetch failed: the reply is not the feed")
     key = _s3_key(feed, now, cfg["extension"], cfg["tick_minutes"], drill_id)
     _put_raw(key, body)
     cast(CloudWatchClient, _client("cloudwatch")).put_metric_data(
