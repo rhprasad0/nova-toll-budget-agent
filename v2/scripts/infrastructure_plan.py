@@ -149,6 +149,16 @@ def blocked(base: Plan, head: Plan, approved: set[str]) -> dict[str, set[str]]:
     return result
 
 
+def stale(base: Plan, head: Plan, approved: set[str]) -> list[str]:
+    """Listed addresses this change no longer changes: already applied, or gone."""
+    return sorted(
+        address
+        for address in approved
+        if (address in base) == (address in head)
+        and not blue_green.changed(base.get(address, {}), head.get(address, {}))
+    )
+
+
 def main(arguments: list[str]) -> int:
     if len(arguments) != 1:
         print(__doc__, file=sys.stderr)
@@ -180,8 +190,23 @@ def main(arguments: list[str]) -> int:
         ).stdout
         subprocess.run(["tar", "-x", "-C", scratch], input=archive, check=True)
         base = planned(Path(scratch))
-    problems = blocked(base, planned(ROOT), administrator_applied())
+    head = planned(ROOT)
+    approved = administrator_applied()
+    unchanged = stale(base, head, approved)
+    problems = blocked(base, head, approved)
+    if unchanged:
+        print(
+            "These listed addresses show no planned difference in this change "
+            "(applied already, misspelled, or a policy-text change the plan cannot "
+            f"see). Remove them from {ADMINISTRATOR_APPLIED.relative_to(ROOT)}, or "
+            "the check stays blind to their next change:",
+            file=sys.stderr,
+        )
+        for address in unchanged:
+            print(f"  {address}", file=sys.stderr)
     if not problems:
+        if unchanged:
+            return 1
         print("v2/infra changes only what an application release may apply")
         return 0
     print(

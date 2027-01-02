@@ -72,3 +72,17 @@ def test_listed_addresses_are_read_one_per_line(
     assert infrastructure_plan.administrator_applied() == {
         "aws_wafv2_web_acl.public_chat"
     }
+
+
+def test_a_listed_address_must_be_removed_once_it_no_longer_changes() -> None:
+    waf = "aws_wafv2_web_acl.public_chat"
+    base: dict[str, dict[str, Any]] = {RUNTIME: {"a": "1"}, waf: {"rule": "10"}}
+    head: dict[str, dict[str, Any]] = {RUNTIME: {"a": "1"}, waf: {"rule": "20"}}
+    listed = {RUNTIME, waf, "aws_lambda_function.removed_long_ago"}
+
+    assert infrastructure_plan.stale(base, head, listed) == [
+        RUNTIME,
+        "aws_lambda_function.removed_long_ago",
+    ]
+    assert infrastructure_plan.stale(base, head, {waf}) == []
+    assert infrastructure_plan.stale({}, {waf: {}}, {waf}) == []
