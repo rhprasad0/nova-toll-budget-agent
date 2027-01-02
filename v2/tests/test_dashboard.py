@@ -653,7 +653,13 @@ def test_ingest_reads_more_issues_than_github_pages_by_number(database: str) -> 
     result = ingest(database, make_fake(), github=github)
     assert result.issues == 1205
     first = len(github.requests)
-    github.requests.clear()
+    changed = f"{NOW - timedelta(hours=6):%Y-%m-%dT%H:%M:%SZ}"
+    issues[2] = {**issues[2], "closed_at": changed, "updated_at": changed}
+    github = FakeGitHub(
+        REPO,
+        issues,
+        [pull(7, "factory/issue-3", "2026-09-02T00:00:00Z", changed, RYAN)],
+    )
     ingest(database, make_fake(), github=github)
     assert first > 10 and len(github.requests) < first
     (listed,) = [path for path in github.requests if "/issues?" in path]
@@ -663,8 +669,12 @@ def test_ingest_reads_more_issues_than_github_pages_by_number(database: str) -> 
             "SELECT count(*) FROM dashboard.github_issue"
         ).fetchone() == (1205,)
         assert connection.execute(
-            "SELECT count(*) FROM dashboard.github_pull"
-        ).fetchone() == (1,)
+            "SELECT count(*), max(merged_by) FROM dashboard.github_pull "
+            "WHERE merged_at IS NOT NULL"
+        ).fetchone() == (1, RYAN["login"])
+        assert connection.execute(
+            "SELECT number FROM dashboard.github_issue WHERE closed_at IS NOT NULL"
+        ).fetchall() == [(3,)]
 
 
 @pytest.mark.live
@@ -718,6 +728,25 @@ def test_rerun_replaces_revised_values_and_keeps_history_outside_window(
             "SELECT count(*) FROM dashboard.cost_daily"
         ).fetchone()
     assert count == (len(cost_rows()) + 1,)
+
+
+@pytest.mark.live
+def test_reloading_fixtures_a_week_later_moves_every_issue(database: str) -> None:
+    import psycopg
+
+    from dashboard import load_fixtures, migrate
+
+    dates = "SELECT created_at FROM dashboard.github_issue ORDER BY number"
+    with psycopg.connect(database) as connection:
+        migrate.apply(connection)
+        load_fixtures.run(connection, now=NOW)
+        before = connection.execute(dates).fetchall()
+        load_fixtures.run(connection, now=NOW + timedelta(days=7))
+        after = connection.execute(dates).fetchall()
+    assert before and all(
+        new == old + timedelta(days=7)
+        for (old,), (new,) in zip(before, after, strict=True)
+    )
 
 
 @pytest.mark.live

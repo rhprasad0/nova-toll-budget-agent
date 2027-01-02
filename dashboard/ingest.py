@@ -404,6 +404,7 @@ def run(
     days: int = 45,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     repo: str = GITHUB_REPOSITORY,
+    github_since: datetime | None = None,
 ) -> IngestResult:
     end = now.astimezone(UTC).replace(microsecond=0)
     midnight = end.replace(hour=0, minute=0, second=0)
@@ -469,11 +470,11 @@ def run(
         (refreshed,) = connection.execute(
             "SELECT max(github_refreshed_at) FROM dashboard.ingest_run"
         ).fetchone() or (None,)
-    github_since = (
+    since = github_since or (
         max(refreshed - timedelta(days=1), EARLIEST) if refreshed else EARLIEST
     )
     try:
-        issues, pulls = fetch_github(github, repo, merger_known, github_since)
+        issues, pulls = fetch_github(github, repo, merger_known, since)
         runs = fetch_runs(github, repo, runs_since)
         github_refreshed: datetime | None = end
     except (OSError, http.client.HTTPException, ValueError) as error:

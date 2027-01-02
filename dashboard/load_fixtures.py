@@ -54,6 +54,7 @@ def run(
             shift_days=shift,
         ),
         now=now,
+        github_since=ingest.EARLIEST,
     )
 
 
