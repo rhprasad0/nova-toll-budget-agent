@@ -94,20 +94,23 @@ def test_corpus_allowlist_has_no_wildcard_and_reads_only_publishers() -> None:
 def test_setup_pushes_with_a_stored_token_and_stops_without_one(tmp_path: Path) -> None:
     setup = (FACTORY / "sandbox/setup.sh").read_text()
     assert "gh auth token" not in setup
-    assert 'GITHUB_TOKEN="$(cat "$write_token")"' in setup
-    start = setup.index('if [[ ! -s "$write_token" ]]')
+    assert 'GITHUB_TOKEN="$push_token"' in setup
+    start = setup.index('push_token="$(')
     guard = setup[start : setup.index("\nfi\n", start) + 4]
     token = tmp_path / "github-write-token"
-    script = f"write_token={token}\n{guard}echo ready"
-    missing = subprocess.run(
-        ["bash", "-c", script], capture_output=True, text=True, check=False
-    )
+    script = f'write_token={token}\n{guard}printf "%s" "$push_token"'
+
+    def run() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", "-c", script], capture_output=True, text=True, check=False
+        )
+
+    missing = run()
     assert missing.returncode == 1 and str(token) in missing.stderr
-    token.write_text("github_pat_test")
-    present = subprocess.run(
-        ["bash", "-c", script], capture_output=True, text=True, check=True
-    )
-    assert present.stdout == "ready\n"
+    token.write_text("\n")
+    assert run().returncode == 1
+    token.write_text(" github_pat_test\r\n")
+    assert (run().returncode, run().stdout) == (0, "github_pat_test")
 
 
 def test_setup_keeps_one_environment_key_from_an_edited_file(tmp_path: Path) -> None:
