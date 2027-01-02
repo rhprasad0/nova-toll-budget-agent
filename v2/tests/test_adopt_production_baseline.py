@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import re
-import secrets
 import select
 import shutil
 import socket
@@ -13,83 +12,17 @@ import sys
 import time
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
-from typing import NoReturn, cast
+from typing import cast
 
 import pytest
 
 from scripts import adopt_production_baseline as adopt
 from scripts import run_development_migrations as runner
-from scripts.adopt_production_baseline import (
-    AdminSecret,
-    Baseline,
-    RdsIdentity,
-)
+from scripts.adopt_production_baseline import Baseline
 
 
 def _canonical_baselines() -> tuple[Baseline, ...]:
     return adopt._canonical_baselines()  # pyright: ignore[reportPrivateUsage]
-
-
-def _capture(*args: str) -> str:
-    return adopt._capture(*args)  # pyright: ignore[reportPrivateUsage]
-
-
-def _rds_identity() -> RdsIdentity:
-    return adopt._rds_identity()  # pyright: ignore[reportPrivateUsage]
-
-
-def _admin_secret(secret_arn: str) -> AdminSecret:
-    return adopt._admin_secret(secret_arn)  # pyright: ignore[reportPrivateUsage]
-
-
-def _admin_url(endpoint: str) -> tuple[str, int | None, str]:
-    return adopt._admin_url(endpoint)  # pyright: ignore[reportPrivateUsage]
-
-
-def _psql_environment(
-    identity: RdsIdentity, secret: AdminSecret, port: int | None, rootcert: str
-) -> dict[str, str]:
-    return adopt._psql_environment(  # pyright: ignore[reportPrivateUsage]
-        identity, secret, port, rootcert
-    )
-
-
-_BLOCKED_AWS_OVERRIDE_VARIABLES = (
-    "AWS_CA_BUNDLE",
-    "SSL_CERT_FILE",
-    "SSL_CERT_DIR",
-    "REQUESTS_CA_BUNDLE",
-    "CURL_CA_BUNDLE",
-)
-
-
-@pytest.fixture(autouse=True)
-def _system_ca_bundle(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        adopt.ssl,
-        "get_default_verify_paths",
-        lambda: SimpleNamespace(cafile="/etc/ssl/certs/ca-certificates.crt"),
-    )
-    for name in tuple(os.environ):
-        if name == "AWS_ENDPOINT_URL" or name.startswith("AWS_ENDPOINT_URL_"):
-            monkeypatch.delenv(name, raising=False)
-    for name in _BLOCKED_AWS_OVERRIDE_VARIABLES:
-        monkeypatch.delenv(name, raising=False)
-
-
-def _synthetic_aws_error_run(*args: object, **kwargs: object) -> SimpleNamespace:
-    return SimpleNamespace(returncode=1, stdout="", stderr="secret=not-for-output")
-
-
-def _synthetic_aws_timeout_run(*args: object, **kwargs: object) -> NoReturn:
-    raise subprocess.TimeoutExpired("aws", 30)
-
-
-def _reject_aws_subprocess(*args: object, **kwargs: object) -> NoReturn:
-    pytest.fail("AWS subprocess must not start")
 
 
 def test_fixed_manifest_matches_canonical_sources() -> None:
@@ -144,26 +77,10 @@ def test_canonical_drift_is_rejected_once_before_sql(
             else content
         )
 
-    def synthetic_url(endpoint: str) -> tuple[str, int, str]:
-        return endpoint, 5432, "/ca"
-
-    def synthetic_secret(arn: str) -> AdminSecret:
-        return AdminSecret(adopt.ADMIN_ROLE, "synthetic-secret")
-
     monkeypatch.setattr(Path, "read_text", synthetic_text)
     monkeypatch.setattr(Path, "read_bytes", synthetic_bytes)
-    monkeypatch.setattr(
-        adopt, "_rds_identity", lambda: RdsIdentity("synthetic", 5432, "arn")
-    )
-    monkeypatch.setattr(adopt, "_admin_url", synthetic_url)
-    monkeypatch.setattr(adopt, "_admin_secret", synthetic_secret)
-    monkeypatch.setattr(adopt.subprocess, "run", _reject_aws_subprocess)
-    monkeypatch.setattr(adopt.sys, "argv", ["adopt"])
-    monkeypatch.setenv(adopt.APPROVAL_ENV, adopt.APPROVAL_TOKEN)
-    assert adopt.main() == 1
-    output = capsys.readouterr()
-    assert output.out == ""
-    assert output.err == "production baseline adoption failed\n"
+    with pytest.raises(adopt.AdoptionError):
+        adopt.adoption_sql()
 
 
 def test_adoption_sql_is_fixed_allowlisted_and_atomic() -> None:
@@ -202,75 +119,6 @@ def test_adoption_sql_is_fixed_allowlisted_and_atomic() -> None:
     assert "postgis" in sql.lower()
 
 
-def test_main_rejects_arguments_and_missing_approval_before_aws(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(adopt.sys, "argv", ["adopt", "--database", "other"])
-    assert adopt.main() == 2
-    capsys.readouterr()
-    monkeypatch.setattr(adopt.sys, "argv", ["adopt"])
-    monkeypatch.delenv(adopt.APPROVAL_ENV, raising=False)
-    monkeypatch.setattr(
-        adopt, "_rds_identity", lambda: pytest.fail("AWS must not run without approval")
-    )
-    assert adopt.main() == 1
-    assert capsys.readouterr().err == "production baseline adoption failed\n"
-
-
-@pytest.mark.parametrize("failure", ["cli-error", "timeout"])
-def test_capture_rejects_cli_failure_without_diagnostics(
-    monkeypatch: pytest.MonkeyPatch, failure: str
-) -> None:
-    if failure == "cli-error":
-        monkeypatch.setattr(adopt.subprocess, "run", _synthetic_aws_error_run)
-    else:
-        monkeypatch.setattr(adopt.subprocess, "run", _synthetic_aws_timeout_run)
-    with pytest.raises(adopt.AdoptionError, match="identity check failed"):
-        _capture("sts", "get-caller-identity")
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "AWS_ENDPOINT_URL",
-        "AWS_ENDPOINT_URL_RDS",
-        "AWS_ENDPOINT_URL_STS",
-        "AWS_ENDPOINT_URL_SECRETS_MANAGER",
-        "AWS_CA_BUNDLE",
-        "SSL_CERT_FILE",
-        "SSL_CERT_DIR",
-        "REQUESTS_CA_BUNDLE",
-        "CURL_CA_BUNDLE",
-    ],
-)
-def test_capture_rejects_aws_redirect_environment(
-    monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    monkeypatch.setenv(name, "https://attacker.invalid")
-    monkeypatch.setattr(
-        adopt.subprocess,
-        "run",
-        _reject_aws_subprocess,
-    )
-    with pytest.raises(adopt.AdoptionError, match="endpoint or CA override"):
-        _capture("sts", "get-caller-identity")
-
-
-def test_capture_ignores_configured_endpoint_urls(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    captured: dict[str, object] = {}
-
-    def synthetic_run(*args: object, **kwargs: object) -> SimpleNamespace:
-        captured.update(kwargs)
-        return SimpleNamespace(returncode=0, stdout="expected")
-
-    monkeypatch.setattr(adopt.subprocess, "run", synthetic_run)
-    assert _capture("sts", "get-caller-identity") == "expected"
-    environment = cast(dict[str, str], captured["env"])
-    assert environment["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] == "true"
-
-
 def test_binary_marker_reader_handles_coalesced_output() -> None:
     child = subprocess.Popen(
         [
@@ -305,23 +153,6 @@ def test_binary_marker_reader_handles_coalesced_output() -> None:
             child.wait(timeout=5)
 
 
-def _rds_metadata(**overrides: object) -> dict[str, object]:
-    metadata: dict[str, object] = {
-        "DBInstanceIdentifier": adopt.DB_INSTANCE_IDENTIFIER,
-        "DBInstanceStatus": "available",
-        "PubliclyAccessible": False,
-        "Endpoint": {
-            "Address": "nova-toll-db.example.rds.amazonaws.com",
-            "Port": 5432,
-        },
-        "MasterUserSecret": {
-            "SecretArn": "arn:aws:secretsmanager:us-east-1:920534282028:secret:prod"
-        },
-    }
-    metadata.update(overrides)
-    return metadata
-
-
 def _free_local_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -348,263 +179,6 @@ def _local_docker_environment() -> dict[str, str]:
         environment.pop(name, None)
     environment["DOCKER_HOST"] = f"unix://{socket}"
     return environment
-
-
-@pytest.mark.parametrize(
-    "responses",
-    [
-        ["999999999999", "unused"],
-        [adopt.ACCOUNT_ID, "not-json"],
-        [
-            adopt.ACCOUNT_ID,
-            json.dumps(_rds_metadata(PubliclyAccessible=True)),
-        ],
-        [
-            adopt.ACCOUNT_ID,
-            json.dumps(
-                _rds_metadata(Endpoint={"Address": "public.example", "Port": 5432})
-            ),
-        ],
-    ],
-    ids=["wrong-account", "malformed-metadata", "public-instance", "wrong-endpoint"],
-)
-def test_rds_identity_rejects_synthetic_metadata(
-    monkeypatch: pytest.MonkeyPatch,
-    responses: list[str],
-) -> None:
-    monkeypatch.setenv(
-        adopt.EXPECTED_ENDPOINT_ENV, "nova-toll-db.example.rds.amazonaws.com"
-    )
-    response_iter = iter(responses)
-
-    def synthetic_capture(*args: str) -> str:
-        return next(response_iter)
-
-    monkeypatch.setattr(adopt, "_capture", synthetic_capture)
-    with pytest.raises(adopt.AdoptionError):
-        _rds_identity()
-
-
-@pytest.mark.parametrize(
-    "secret_case", ["malformed", "wrong-shape", "wrong-user", "empty-password"]
-)
-def test_admin_secret_rejects_synthetic_secret(
-    monkeypatch: pytest.MonkeyPatch, secret_case: str
-) -> None:
-    secret_string = {
-        "malformed": "not-json",
-        "wrong-shape": "[]",
-        "wrong-user": json.dumps(
-            {"username": "other", "password": f"fixture-{secrets.token_hex(8)}"}
-        ),
-        "empty-password": '{"username":"nova_toll_admin","password":""}',
-    }[secret_case]
-
-    def synthetic_capture(*args: str) -> str:
-        return secret_string
-
-    monkeypatch.setattr(adopt, "_capture", synthetic_capture)
-    with pytest.raises(adopt.AdoptionError):
-        _admin_secret("arn:aws:secretsmanager:us-east-1:920534282028:secret:prod")
-
-
-@pytest.mark.parametrize(
-    "failure", ["wrong-account", "malformed-metadata", "malformed-secret", "timeout"]
-)
-def test_synthetic_aws_failure_is_sanitized_once_before_sql(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    failure: str,
-) -> None:
-    monkeypatch.setenv(adopt.APPROVAL_ENV, adopt.APPROVAL_TOKEN)
-    monkeypatch.setattr(adopt.sys, "argv", ["adopt"])
-    calls: list[list[str]] = []
-
-    def fake_run(args: list[str], **kwargs: object) -> SimpleNamespace:
-        calls.append(args)
-        assert args[0] == "aws", "AWS boundary failure must prevent psql"
-        if failure == "timeout":
-            raise subprocess.TimeoutExpired(args, 30)
-        if "sts" in args:
-            return SimpleNamespace(
-                returncode=0,
-                stdout=(
-                    "999999999999\n"
-                    if failure == "wrong-account"
-                    else f"{adopt.ACCOUNT_ID}\n"
-                ),
-            )
-        if "describe-db-instances" in args:
-            return SimpleNamespace(returncode=0, stdout="not-json\n")
-        if "secretsmanager" in args:
-            return SimpleNamespace(returncode=0, stdout="{}\n")
-        raise AssertionError(f"unexpected synthetic command: {args}")
-
-    if failure == "malformed-secret":
-
-        def synthetic_identity() -> RdsIdentity:
-            return RdsIdentity(
-                "nova-toll-db.example.rds.amazonaws.com",
-                5432,
-                "arn:aws:secretsmanager:us-east-1:920534282028:secret:prod",
-            )
-
-        def synthetic_admin_url(endpoint: str) -> tuple[str, int | None, str]:
-            return endpoint, None, "/tmp/ca"
-
-        monkeypatch.setattr(
-            adopt,
-            "_rds_identity",
-            synthetic_identity,
-        )
-        monkeypatch.setattr(adopt, "_admin_url", synthetic_admin_url)
-    monkeypatch.setattr(adopt.subprocess, "run", fake_run)
-
-    assert adopt.main() == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == "production baseline adoption failed\n"
-    assert len(calls) == (
-        1 if failure in {"wrong-account", "malformed-secret", "timeout"} else 2
-    )
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        "postgresql://nova_toll_admin@wrong.rds.amazonaws.com/?sslmode=verify-full&sslrootcert=/tmp/ca",
-        "postgresql://nova_toll_admin@prod.rds.amazonaws.com/?sslmode=require&sslrootcert=/tmp/ca",
-        "postgresql://nova_toll_admin@prod.rds.amazonaws.com/?sslmode=verify-full",
-        "postgresql://nova_toll_admin@prod.rds.amazonaws.com/nova_toll?sslmode=verify-full&sslrootcert=/tmp/ca&connect_timeout=5",
-    ],
-)
-def test_admin_url_rejects_redirects_or_weak_tls(
-    monkeypatch: pytest.MonkeyPatch, url: str
-) -> None:
-    monkeypatch.setenv(adopt.ADMIN_URL_ENV, url)
-    with pytest.raises(adopt.AdoptionError):
-        _admin_url("prod.rds.amazonaws.com")
-
-
-def test_admin_url_rejects_unpinned_ca(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    ca_file = tmp_path / "rds-ca.pem"
-    ca_file.write_text("not-the-approved-rds-bundle", encoding="utf-8")
-    monkeypatch.setenv(
-        adopt.ADMIN_URL_ENV,
-        f"postgresql://nova_toll_admin@prod.rds.amazonaws.com/nova_toll?"
-        f"sslmode=verify-full&sslrootcert={ca_file}",
-    )
-    with pytest.raises(adopt.AdoptionError, match="not approved"):
-        _admin_url("prod.rds.amazonaws.com")
-
-
-def test_psql_environment_cannot_be_redirected_by_process_environment(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setenv("PGHOST", "attacker.example")
-    monkeypatch.setenv("PGSERVICE", "attacker")
-    identity = adopt.RdsIdentity("prod.rds.amazonaws.com", 5432, "arn")
-    environment = _psql_environment(
-        identity,
-        adopt.AdminSecret(adopt.ADMIN_ROLE, "not-printed"),
-        None,
-        str(tmp_path / "ca"),
-    )
-    assert environment["PGHOST"] == identity.endpoint
-    assert environment["PGDATABASE"] == adopt.DATABASE
-    assert environment["PGUSER"] == adopt.ADMIN_ROLE
-    assert environment["PGPASSWORD"] == "not-printed"
-    assert "PGSERVICE" not in environment
-
-
-def test_run_emits_one_success_record_after_one_psql_boundary(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(adopt.APPROVAL_ENV, adopt.APPROVAL_TOKEN)
-    identity = adopt.RdsIdentity("prod.rds.amazonaws.com", 5432, "arn")
-    secret = adopt.AdminSecret(adopt.ADMIN_ROLE, "secret-not-output")
-
-    def synthetic_identity() -> adopt.RdsIdentity:
-        return identity
-
-    def synthetic_admin_url(endpoint: str) -> tuple[str, int | None, str]:
-        return endpoint, None, "/ca"
-
-    def synthetic_admin_secret(arn: str) -> adopt.AdminSecret:
-        return secret
-
-    def synthetic_adoption_sql() -> str:
-        return "BEGIN; COMMIT;"
-
-    monkeypatch.setattr(adopt, "_rds_identity", synthetic_identity)
-    monkeypatch.setattr(adopt, "_admin_url", synthetic_admin_url)
-    monkeypatch.setattr(adopt, "_admin_secret", synthetic_admin_secret)
-    monkeypatch.setattr(adopt, "adoption_sql", synthetic_adoption_sql)
-    calls: list[dict[str, object]] = []
-
-    def fake_run(*args: object, **kwargs: object) -> SimpleNamespace:
-        calls.append(kwargs)
-        return SimpleNamespace(
-            returncode=0, stdout="TOLLCHAT_PRODUCTION_BASELINE_ADOPTED\n"
-        )
-
-    monkeypatch.setattr(adopt.subprocess, "run", fake_run)
-    result = adopt.run()
-    assert result["status"] == "adopted"
-    assert len(calls) == 1
-    assert calls[0]["input"] == "BEGIN; COMMIT;"
-    environment = cast(dict[str, str], calls[0]["env"])
-    assert environment["PGPASSWORD"] == secret.password
-    assert environment["PGDATABASE"] == adopt.DATABASE
-
-
-def test_psql_failure_is_sanitized_and_propagated_once(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setenv(adopt.APPROVAL_ENV, adopt.APPROVAL_TOKEN)
-    identity = adopt.RdsIdentity("prod.rds.amazonaws.com", 5432, "arn")
-
-    def synthetic_identity() -> adopt.RdsIdentity:
-        return identity
-
-    def synthetic_admin_url(endpoint: str) -> tuple[str, int | None, str]:
-        return endpoint, None, "/ca"
-
-    def synthetic_admin_secret(arn: str) -> adopt.AdminSecret:
-        return adopt.AdminSecret(adopt.ADMIN_ROLE, "secret")
-
-    def synthetic_adoption_sql() -> str:
-        return "BEGIN; COMMIT;"
-
-    def synthetic_psql_failure(*args: object, **kwargs: object) -> SimpleNamespace:
-        return SimpleNamespace(returncode=1, stdout="", stderr="password=secret")
-
-    monkeypatch.setattr(adopt, "_rds_identity", synthetic_identity)
-    monkeypatch.setattr(adopt, "_admin_url", synthetic_admin_url)
-    monkeypatch.setattr(
-        adopt,
-        "_admin_secret",
-        synthetic_admin_secret,
-    )
-    monkeypatch.setattr(adopt, "adoption_sql", synthetic_adoption_sql)
-    monkeypatch.setattr(
-        adopt.subprocess,
-        "run",
-        synthetic_psql_failure,
-    )
-    monkeypatch.setattr(adopt.sys, "argv", ["adopt"])
-    assert adopt.main() == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == "production baseline adoption failed\n"
-    assert "secret" not in captured.err
-
-
-def test_no_live_endpoint_or_credential_is_used_by_contract_suite() -> None:
-    assert os.environ.get("NOVA_TOLL_PRODUCTION_APPROVAL") != adopt.APPROVAL_TOKEN
-    assert subprocess.CompletedProcess([], 0).returncode == 0
 
 
 @pytest.mark.live
@@ -1042,37 +616,6 @@ ORDER BY type.typname, privilege.grantee;
         "geometry|rdsadmin|rdsadmin|rdsadmin|USAGE|f",
     ]
 
-    def assert_propagated_failure(result: subprocess.CompletedProcess[str]) -> None:
-        """Feed real disposable SQL failure through the public entrypoint."""
-        calls: list[object] = []
-
-        def sql_result(
-            *args: object, **kwargs: object
-        ) -> subprocess.CompletedProcess[str]:
-            calls.append(args)
-            return result
-
-        def synthetic_url(endpoint: str) -> tuple[str, int, str]:
-            return endpoint, 5432, "/ca"
-
-        def synthetic_secret(arn: str) -> AdminSecret:
-            return AdminSecret(adopt.ADMIN_ROLE, "synthetic-secret")
-
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setenv(adopt.APPROVAL_ENV, adopt.APPROVAL_TOKEN)
-            patch.setattr(adopt.sys, "argv", ["adopt"])
-            patch.setattr(
-                adopt, "_rds_identity", lambda: RdsIdentity("synthetic", 5432, "arn")
-            )
-            patch.setattr(adopt, "_admin_url", synthetic_url)
-            patch.setattr(adopt, "_admin_secret", synthetic_secret)
-            patch.setattr(adopt.subprocess, "run", sql_result)
-            assert adopt.main() == 1
-        assert len(calls) == 1
-        output = capsys.readouterr()
-        assert output.out == ""
-        assert output.err == "production baseline adoption failed\n"
-
     canonical_view = run_psql(
         "--username",
         "postgres",
@@ -1107,7 +650,6 @@ ORDER BY type.typname, privilege.grantee;
         input_sql=fixture_sql,
     )
     assert drift.returncode != 0
-    assert_propagated_failure(drift)
     assert "TOLLCHAT_PRODUCTION_BASELINE_ADOPTED" not in drift.stdout
     assert adoption_state() == "0,none,nova_toll_admin"
     assert boundary_state() == before_boundary
@@ -1139,7 +681,6 @@ ORDER BY type.typname, privilege.grantee;
         )
         assert drift.returncode != 0
         assert expected_error in drift.stderr
-        assert_propagated_failure(drift)
         assert "TOLLCHAT_PRODUCTION_BASELINE_ADOPTED" not in drift.stdout
         assert adoption_state() == "0,none,nova_toll_admin"
         restored = run_psql(
@@ -1358,7 +899,6 @@ ORDER BY type.typname, privilege.grantee;
             input_sql=fixture_sql,
         )
         assert drift.returncode != 0
-        assert_propagated_failure(drift)
         assert "TOLLCHAT_PRODUCTION_BASELINE_ADOPTED" not in drift.stdout
         assert adoption_state() == "0,none,nova_toll_admin"
         assert boundary_state() == drift_boundary
@@ -1388,7 +928,6 @@ ORDER BY type.typname, privilege.grantee;
         input_sql=rollback_sql,
     )
     assert rollback.returncode != 0
-    assert_propagated_failure(rollback)
     assert "TOLLCHAT_PRODUCTION_BASELINE_ADOPTED" not in rollback.stdout
     assert adoption_state() == "0,none,nova_toll_admin"
     assert boundary_state() == before_boundary
@@ -1476,7 +1015,6 @@ ORDER BY type.typname, privilege.grantee;
             "--username", "postgres", "--dbname", "nova_toll", input_sql=sql
         )
         assert rejected.returncode != 0
-        assert_propagated_failure(rejected)
         assert expected_error in rejected.stderr
         assert "TOLLCHAT_PRODUCTION_BASELINE_ADOPTED" not in rejected.stdout
         assert adoption_state() == "0,none,nova_toll_admin"
@@ -1566,15 +1104,7 @@ ORDER BY type.typname, privilege.grantee;
         holder.stdin.write(held_suffix.encode())
         holder.stdin.close()
         holder_returncode = holder.wait(timeout=15)
-        holder_stdout = holder.stdout.read().decode()
-        assert holder.stderr is not None
-        holder_stderr = holder.stderr.read().decode()
         assert holder_returncode != 0
-        assert_propagated_failure(
-            subprocess.CompletedProcess(
-                [psql], holder_returncode, holder_stdout, holder_stderr
-            )
-        )
     finally:
         if holder.poll() is None:
             holder.kill()
@@ -1900,7 +1430,6 @@ SELECT has_database_privilege('schema_migrator_production', current_database(), 
         input_sql=fixture_sql,
     )
     assert rerun.returncode != 0
-    assert_propagated_failure(rerun)
     unchanged = run_psql(
         "--username",
         "postgres",

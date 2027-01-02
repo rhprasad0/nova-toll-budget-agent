@@ -567,7 +567,7 @@ def test_workflow_waits_thirty_minutes_without_relaxing_evidence(
         (["v2/agent-sops/nova-toll-pricing-assistant.sop.md"], False),  # Pinned.
         (["v2/agent/notes.md.py"], False),
         # --no-renames lists both sides of a rename, so the old code path shows.
-        (["v2/agent_tools/currency.py", "v2/agent_tools/currency.md"], False),
+        (["v2/agent_tools/rates.py", "v2/agent_tools/rates.md"], False),
     ],
 )
 def test_only_unpinned_markdown_skips_delivery(
