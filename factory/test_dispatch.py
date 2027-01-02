@@ -783,11 +783,13 @@ def test_the_dispatcher_owns_the_closing_line_and_the_body_length() -> None:
 
 def test_no_form_of_closing_reference_survives_in_the_pr_body() -> None:
     body = dispatch.pull_request_body(
-        799, f"Fixes https://github.com/{REPO}/issues/12\nCloses GH-12\nsee #13"
+        799,
+        f"Fixes https://github.com/{REPO}/issues/12\nCloses GH-12\nsee #13\n"
+        f"Fixes <https://www.github.com/{REPO}/pull/4>",
     )
     assert body == (
         f"Closes #799\n\nFixes https://github.com\u200b/{REPO}/issues/12\n"
-        "Closes GH\u200b-12\nsee #13"
+        f"Closes GH\u200b-12\nsee #13\nFixes <https://www.github.com\u200b/{REPO}/pull/4>"
     )
 
 

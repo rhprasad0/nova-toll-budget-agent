@@ -361,7 +361,7 @@ ORDERS = {"deps": (DEPS_TITLE, DEPS_BODY), "cves": (CVES_TITLE, CVES_BODY)}
 DISPATCHER_TITLES = {DEPS_TITLE, CVES_TITLE, REFRESH_TITLE}
 CLOSING = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+(?:[\w.-]*/?[\w.-]*#\d+"
-    r"|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+|GH-\d+)",
+    r"|<?https?://(?:www\.)?github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+|GH-\d+)",
     re.IGNORECASE,
 )
 REFERENCE = re.compile(r"#|github\.com(?=/)|GH(?=-)", re.IGNORECASE)

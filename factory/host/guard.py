@@ -19,6 +19,7 @@ PROTECTED_FILES = {
     "docs/security.md",
     ".mcp.json",
     ".trivyignore.yaml",
+    "trivy.yaml",
     ".gitleaks.toml",
 }
 PROTECTED_NAMES = {"agents.md", "claude.md", "claude.local.md"}
@@ -30,7 +31,7 @@ MANIFEST = "infra/development-release-manifest.json"
 MANIFEST_OPEN = {"deployment_inputs", "packages"}
 CLOSING = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+(?:[\w.-]*/?[\w.-]*#\d+"
-    r"|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+|GH-\d+)",
+    r"|<?https?://(?:www\.)?github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+|GH-\d+)",
     re.I,
 )
 
