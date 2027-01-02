@@ -358,10 +358,13 @@ A vulnerability with no fixed release, or one in a file the `[deps]` order leave
 to Ryan. Say which in the pull request.
 """
 ORDERS = {"deps": (DEPS_TITLE, DEPS_BODY), "cves": (CVES_TITLE, CVES_BODY)}
+DISPATCHER_TITLES = {DEPS_TITLE, CVES_TITLE, REFRESH_TITLE}
 CLOSING = re.compile(
-    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+[\w.-]*/?[\w.-]*#\d+",
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+(?:[\w.-]*/?[\w.-]*#\d+"
+    r"|<?https?://(?:www\.)?github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+|GH-\d+)",
     re.IGNORECASE,
 )
+REFERENCE = re.compile(r"#|github\.com(?=/)|GH(?=-)", re.IGNORECASE)
 BODY_LIMIT = 60000
 APPROVE = "APPROVE"
 CHANGES = "CHANGES REQUESTED"
@@ -401,6 +404,8 @@ class GitHub(Protocol):
     def open_draft_pr(
         self, issue: int, title: str, body: str, token: str, /
     ) -> dict[str, Any]: ...
+    def pr_body(self, pr: int, /) -> str: ...
+    def edit_pr_body(self, pr: int, body: str, token: str, /) -> None: ...
     def required_checks(self, pr: int, /) -> list[dict[str, Any]]: ...
     def required_contexts(self) -> set[str]: ...
     def failed_job_logs(
@@ -517,6 +522,12 @@ class GhCli:
         ours = [pr for pr in found if not pr["isCrossRepository"]]
         return ours[0] if ours else None
 
+    def pr_body(self, pr: int) -> str:
+        return json.loads(self.gh("pr", "view", str(pr), "--json", "body"))["body"]
+
+    def edit_pr_body(self, pr: int, body: str, token: str) -> None:
+        self.gh("pr", "edit", str(pr), "--body-file", "-", token=token, stdin=body)
+
     def required_checks(self, pr: int) -> list[dict[str, Any]]:
         result = subprocess.run(
             ["gh", "pr", "checks", str(pr), "--required", "--json", "name,bucket,link"],
@@ -606,7 +617,7 @@ class GhCli:
                 "--limit",
                 "20",
                 "--json",
-                "number,url,createdAt",
+                "number,url,createdAt,title",
             )
         )
 
@@ -766,14 +777,22 @@ def clip(text: str) -> str:
     return text if len(text) <= BODY_LIMIT else text[:BODY_LIMIT] + "\n\n(truncated)"
 
 
+def defused(text: str) -> str:
+    return CLOSING.sub(
+        lambda closing: REFERENCE.sub(
+            lambda found: found[0] + (" " if found[0] == "#" else "\u200b"), closing[0]
+        ),
+        text,
+    )
+
+
 def pull_request_body(issue: int, body: str) -> str:
     own = [
         line
         for line in body.splitlines()
         if not (CLOSING.fullmatch(line.strip()) and line.strip().endswith(f"#{issue}"))
     ]
-    kept = CLOSING.sub(lambda match: match[0].replace("#", "# "), "\n".join(own))
-    return clip(f"Closes #{issue}\n\n{kept.strip()}")
+    return clip(f"Closes #{issue}\n\n{defused(chr(10).join(own)).strip()}")
 
 
 def verdict_of(text: str) -> str | None:
@@ -1120,6 +1139,10 @@ def ci_rounds(
         failing = wait_for_checks(
             github=run.github, pr=pr["number"], deadline=run.deadline, clock=run.clock
         )
+        body = run.github.pr_body(pr["number"])
+        owned = pull_request_body(run.issue, body)
+        if owned != body:
+            run.github.edit_pr_body(pr["number"], owned, run.tokens.refresh())
         if failing is None:
             break
         if not failing:
@@ -1312,6 +1335,7 @@ def watch(run: Run, review_budget_cents: int) -> str:
                 "",
                 "The worker pushed nothing for the findings; its body rebuts them.",
             ]
+            run.merges = False
             break
         head = pushed
 
@@ -1503,6 +1527,8 @@ def file_issues(
         found["number"]
         for found in github.issues_by(author)
         if found["number"] not in before
+        and found["title"] not in DISPATCHER_TITLES
+        and not found["title"].startswith(FINOPS_PREFIX)
     )
     issues = {"issues": ",".join(map(str, filed))} if filed else {}
     record(client, session_id, outcome=rubric, **issues)
@@ -1710,7 +1736,7 @@ def inert(text: str) -> str:
     broken = re.sub(
         r"(@|\bgithub\.com(?=/)|\bGH(?=-\d))", "\\1\u200b", text, flags=re.IGNORECASE
     )
-    return CLOSING.sub(lambda match: match[0].replace("#", "# "), broken)
+    return defused(broken)
 
 
 def left_broken(run_url: str, evidence: str) -> str:

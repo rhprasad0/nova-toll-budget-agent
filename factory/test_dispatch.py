@@ -290,6 +290,8 @@ class FakeGitHub:
         self.closed: list[tuple[int, str]] = []
         self.sources = sources_file({SCC_OLD: {}, VDOT_FAQ: {}})
         self.proposed: list[tuple[str, str, str, str]] = []
+        self.body: str | None = None
+        self.edited: list[tuple[int, str]] = []
 
     def issue(self, number: int) -> dict[str, Any]:
         return self.issue_data
@@ -311,6 +313,14 @@ class FakeGitHub:
         self.opened.append((title, body))
         self.pr = self.pr or pr()
         return self.pr
+
+    def pr_body(self, pr: int) -> str:
+        return self.opened[-1][1] if self.body is None else self.body
+
+    def edit_pr_body(self, pr: int, body: str, token: str) -> None:
+        assert token == "ghs_app"
+        self.edited.append((pr, body))
+        self.body = body
 
     def required_checks(self, pr: int) -> list[dict[str, str]]:
         self.polls += 1
@@ -735,6 +745,21 @@ def test_a_worker_that_rebuts_every_finding_still_gets_its_pr() -> None:
     assert "1. x" in body
 
 
+def test_a_work_order_whose_findings_the_worker_rebuts_waits_for_ryan() -> None:
+    github = built()
+    github.issue_data = {
+        **issue("app/tollchat-factory"),
+        "title": dispatch.CVES_TITLE,
+        "body": dispatch.CVES_BODY,
+    }
+    client = FakeClient(
+        [phase("idle_1"), phase("idle_2")], verdict="CHANGES REQUESTED\n1. x"
+    )
+    report = watch(client, github)
+    assert "Outcome: **success**" in report and "ready for review" in report
+    assert github.merged == [] and github.ready == [801]
+
+
 @pytest.mark.parametrize("verdict", ["", "**APPROVE**", "Looks good"])
 def test_a_review_without_a_verdict_blocks_and_spares_the_worker(verdict: str) -> None:
     client = FakeClient([phase("idle_1")], verdict=verdict)
@@ -753,6 +778,34 @@ def test_the_dispatcher_owns_the_closing_line_and_the_body_length() -> None:
     )
     long = dispatch.pull_request_body(799, "x" * 70000)
     assert len(long) < 60100 and long.endswith("(truncated)")
+    assert dispatch.pull_request_body(799, long) == long
+
+
+def test_no_form_of_closing_reference_survives_in_the_pr_body() -> None:
+    body = dispatch.pull_request_body(
+        799,
+        f"Fixes https://github.com/{REPO}/issues/12\nCloses GH-12\nsee #13\n"
+        f"Fixes <https://www.github.com/{REPO}/pull/4>",
+    )
+    assert body == (
+        f"Closes #799\n\nFixes https://github.com\u200b/{REPO}/issues/12\n"
+        f"Closes GH\u200b-12\nsee #13\nFixes <https://www.github.com\u200b/{REPO}/pull/4>"
+    )
+
+
+def test_a_closing_line_the_worker_adds_to_the_open_pr_is_removed_before_the_merge() -> (
+    None
+):
+    github = built(checks=[PASSING])
+    github.issue_data = {
+        **issue("app/tollchat-factory"),
+        "title": dispatch.DEPS_TITLE,
+        "body": dispatch.DEPS_BODY,
+    }
+    github.body = "Closes #799\n\nUpgraded.\n\nCloses #12"
+    watch(FakeClient([phase("idle_1")]), github)
+    assert github.edited == [(801, "Closes #799\n\nUpgraded.\n\nCloses # 12")]
+    assert github.merged == [(801, HEAD, "ghs_app")]
 
 
 def test_gh_cli_ignores_fork_pull_requests(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1057,7 +1110,12 @@ def test_reports_link_sessions_in_the_workspace_from_the_environment() -> None:
 
 def filed(*numbers: int) -> list[dict[str, Any]]:
     return [
-        {"number": n, "url": f"https://github.com/{REPO}/issues/{n}", "createdAt": "x"}
+        {
+            "number": n,
+            "url": f"https://github.com/{REPO}/issues/{n}",
+            "createdAt": "x",
+            "title": f"[bug] {n}",
+        }
         for n in numbers
     ]
 
@@ -1897,6 +1955,25 @@ def test_each_source_has_its_own_checker_and_a_quiet_month_needs_no_review(
     assert client.updated == [("sesn_1", {"outcome": "satisfied"})]
     assert github.posted == [] and github.labeled == []
     assert client.archived == ["sesn_1"]
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        dispatch.DEPS_TITLE,
+        dispatch.CVES_TITLE,
+        dispatch.REFRESH_TITLE,
+        f"{dispatch.FINOPS_PREFIX}AWS spend, 2027-01",
+    ],
+)
+def test_an_issue_the_dispatcher_files_meanwhile_is_not_the_sessions_work(
+    title: str,
+) -> None:
+    client, github = FakeClient([phase("idle_1")]), FakeGitHub()
+    github.authored = [filed(30), [*filed(30), {**filed(43)[0], "title": title}]]
+    assert rate_check(client, github) is None
+    assert client.updated == [("sesn_1", {"outcome": "satisfied"})]
+    assert github.posted == []
 
 
 def test_an_approved_rate_issue_is_handed_to_the_workflow_and_labeled_by_nobody(

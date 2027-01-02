@@ -14,7 +14,14 @@ PROTECTED_PREFIXES = (
     ".githooks/",
     "factory/",
 )
-PROTECTED_FILES = {"security.md", "docs/security.md", ".mcp.json"}
+PROTECTED_FILES = {
+    "security.md",
+    "docs/security.md",
+    ".mcp.json",
+    ".trivyignore.yaml",
+    "trivy.yaml",
+    ".gitleaks.toml",
+}
 PROTECTED_NAMES = {"agents.md", "claude.md", "claude.local.md"}
 PROTECTED_DIRS = {".claude"}
 PROTECTED_SUFFIXES = (".tf", ".tfvars", ".tf.json")
@@ -23,7 +30,9 @@ JOURNAL_DIR = "v2/journal/pages/"
 MANIFEST = "infra/development-release-manifest.json"
 MANIFEST_OPEN = {"deployment_inputs", "packages"}
 CLOSING = re.compile(
-    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+[\w.-]*/?[\w.-]*#\d+", re.I
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[:\s]+(?:[\w.-]*/?[\w.-]*#\d+"
+    r"|<?https?://(?:www\.)?github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+|GH-\d+)",
+    re.I,
 )
 
 Findings = list[dict[str, Any]]
