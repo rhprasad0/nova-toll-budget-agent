@@ -192,19 +192,21 @@ def main(arguments: list[str]) -> int:
         base = planned(Path(scratch))
     head = planned(ROOT)
     approved = administrator_applied()
-    applied = stale(base, head, approved)
-    if applied:
+    unchanged = stale(base, head, approved)
+    problems = blocked(base, head, approved)
+    if unchanged:
         print(
-            "These addresses no longer change, so they are already applied: remove "
-            f"them from {ADMINISTRATOR_APPLIED.relative_to(ROOT)}, or the check "
-            "stays blind to their next change:",
+            "These listed addresses show no planned difference in this change "
+            "(applied already, misspelled, or a policy-text change the plan cannot "
+            f"see). Remove them from {ADMINISTRATOR_APPLIED.relative_to(ROOT)}, or "
+            "the check stays blind to their next change:",
             file=sys.stderr,
         )
-        for address in applied:
+        for address in unchanged:
             print(f"  {address}", file=sys.stderr)
-        return 1
-    problems = blocked(base, head, approved)
     if not problems:
+        if unchanged:
+            return 1
         print("v2/infra changes only what an application release may apply")
         return 0
     print(

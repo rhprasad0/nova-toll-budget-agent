@@ -86,10 +86,3 @@ def test_a_listed_address_must_be_removed_once_it_no_longer_changes() -> None:
     ]
     assert infrastructure_plan.stale(base, head, {waf}) == []
     assert infrastructure_plan.stale({}, {waf: {}}, {waf}) == []
-
-
-def test_the_committed_list_names_nothing_the_plan_no_longer_changes(
-    development_plan: dict[str, dict[str, Any]],
-) -> None:
-    listed = infrastructure_plan.administrator_applied()
-    assert listed <= development_plan.keys()

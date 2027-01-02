@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from collections.abc import Callable, Iterable
 from copy import deepcopy
 from pathlib import Path
@@ -1611,13 +1612,18 @@ def test_a_terraform_run_that_times_out_is_interrupted_so_it_releases_its_lock(
 
     fake = tmp_path / "terraform"
     fake.write_text(
-        "#!/usr/bin/env bash\n"
-        f"trap 'kill %1; touch {tmp_path}/lock-released; exit 130' INT\n"
-        "sleep 60 &\nwait\n"
+        f"#!{sys.executable}\n"
+        "import pathlib, signal, sys, time\n"
+        "def released(*_):\n"
+        f"    pathlib.Path({str(tmp_path / 'lock-released')!r}).touch()\n"
+        "    sys.exit(130)\n"
+        "signal.signal(signal.SIGINT, released)\n"
+        "time.sleep(60)\n"
     )
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     monkeypatch.setattr(delivery, "TERRAFORM_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr(delivery, "TERRAFORM_INTERRUPT_SECONDS", 5)
 
     with pytest.raises(subprocess.TimeoutExpired):
         delivery.terraform(tmp_path, "apply")
