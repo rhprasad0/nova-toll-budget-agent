@@ -160,6 +160,22 @@ def test_one_feed_failing_does_not_block_the_other(
     ]
 
 
+@pytest.mark.parametrize("body", [b"", b"<html>Down for maintenance</html>"])
+def test_a_reply_that_is_not_the_feed_is_a_failed_poll_and_is_not_stored(
+    monkeypatch: pytest.MonkeyPatch, stub_aws: dict[str, MagicMock], body: bytes
+) -> None:
+    def fake_urlopen(url: str, timeout: float | None = None) -> io.BytesIO:
+        return io.BytesIO(body if "I95" in url else b"<opt/>")
+
+    monkeypatch.setattr(handler.urllib.request, "urlopen", fake_urlopen)
+
+    with pytest.raises(RuntimeError, match="i95"):
+        handler.handler({}, None)
+
+    stub_aws["s3"].put_object.assert_called_once()
+    assert "feed=i66" in stub_aws["s3"].put_object.call_args.kwargs["Key"]
+
+
 def test_event_selects_which_feeds_to_poll(
     monkeypatch: pytest.MonkeyPatch, stub_aws: dict[str, MagicMock]
 ) -> None:
@@ -202,7 +218,9 @@ def test_failed_token_lookup_is_isolated_and_retried_while_successes_are_cached(
         {"Parameter": {"Value": TOKEN_I66}},
         {"Parameter": {"Value": TOKEN_I95}},
     ]
-    fetch = MagicMock(side_effect=[io.BytesIO(b"feed") for _ in range(5)])
+    fetch = MagicMock(
+        side_effect=[io.BytesIO(b"ZONETOLLRATE <opt/>") for _ in range(5)]
+    )
     monkeypatch.setattr(handler.urllib.request, "urlopen", fetch)
 
     with pytest.raises(RuntimeError, match=r"poll failed for feed\(s\): i95"):
@@ -227,7 +245,7 @@ def test_empty_event_still_polls_every_feed(
     """A manual invoke and scripts/smoke.sh --fire both send {}."""
 
     def _callback_4(url: str, timeout: object = None) -> object:
-        return io.BytesIO(b"<opt/>")
+        return io.BytesIO(b"ZONETOLLRATE" if "I95" in url else b"<opt/>")
 
     monkeypatch.setattr(
         handler.urllib.request,
