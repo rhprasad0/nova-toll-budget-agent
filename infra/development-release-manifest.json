@@ -184,7 +184,7 @@
     "v2/markets/contract.py": "7e44769efdd0887af7d5f6052d1ba2ddeba753db1730a6d4c4b081c4c308ed3a",
     "v2/markets/snapshot.py": "56b879de082efd747c3c566d15f533026d060bfc63171ff51ba8aa34bcd211a3",
     "v2/pyproject.toml": "1d8ce2c519787dc5cb860e215685fef357cd4ebc8614a0fa20b5870a030109be",
-    "v2/scripts/adopt_production_baseline.py": "ffe98e3ce17bdad988ede1c2762bf0b2b45cdc27d1838fc340392305f06cf7db",
+    "v2/scripts/adopt_production_baseline.py": "21c13a225f1da2f119d193ca79079474fa23ed6842bd60296c659035a4c13111",
     "v2/scripts/blue_green.py": "f7e2ab9be2b48ea0f50b96adf5661a412cb21f75bddf66e0ab87285f1218c653",
     "v2/scripts/build_agentcore_zips.sh": "9c76ef918f4d7c21b2d7eb6f51f2db6d3103810c2c618c1b73b2ab41c77684c4",
     "v2/scripts/build_loader_zip.sh": "b37e082fc5afd07b508512014b7d9bef52e3ff52077acdc87e8826e811bcb6bd",

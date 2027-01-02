@@ -47,7 +47,6 @@ def test_adoption_selects_only_current_canonical_rows() -> None:
 )
 def test_canonical_drift_is_rejected_once_before_sql(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
     drift: str,
 ) -> None:
     manifest_path = adopt.ROOT / "v2/db/migration-baselines.json"
@@ -184,7 +183,6 @@ def _local_docker_environment() -> dict[str, str]:
 @pytest.mark.live
 def test_disposable_postgis_adoption_and_rerun_guard(
     request: pytest.FixtureRequest,
-    capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -1050,7 +1048,7 @@ ORDER BY type.typname, privilege.grantee;
         ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
         text=False,
         bufsize=0,
     )

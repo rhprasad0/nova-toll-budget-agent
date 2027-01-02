@@ -270,7 +270,6 @@ SCHEMA_VERSION_PATTERN = re.compile(
     r"^-- (?P<schema>[a-z][a-z0-9_]*) schema version: (?P<version>\S+)$",
     re.MULTILINE,
 )
-VERSION_PATTERN = re.compile(r"^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
