@@ -211,9 +211,9 @@ def _github_pages(
         page += 1
 
 
-def _github_issues(github: Api, repo: str) -> list[dict[str, Any]]:
+def _github_issues(github: Api, repo: str, start: datetime) -> list[dict[str, Any]]:
     rows: dict[int, dict[str, Any]] = {}
-    since, page = _rfc3339(EARLIEST), 1
+    since, page = _rfc3339(start), 1
     while True:
         body = github(
             "GET",
@@ -257,7 +257,7 @@ def fetch_runs(
 
 
 def fetch_github(
-    github: Api, repo: str, merger_known: set[int]
+    github: Api, repo: str, merger_known: set[int], since: datetime
 ) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
     issues = [
         (
@@ -268,14 +268,14 @@ def fetch_github(
             _timestamp(row["created_at"]),
             _optional_timestamp(row.get("closed_at")),
         )
-        for row in _github_issues(github, repo)
+        for row in _github_issues(github, repo, since)
         if "pull_request" not in row
     ]
     pulls: list[tuple[Any, ...]] = []
     for row in _github_pages(
         github, f"/repos/{repo}/pulls?state=all&sort=updated&direction=desc"
     ):
-        if _timestamp(row["updated_at"]) < EARLIEST:
+        if _timestamp(row["updated_at"]) < since:
             break
         branch = FACTORY_BRANCH.fullmatch(_obj(row.get("head")).get("ref") or "")
         if not branch or _obj(row.get("user")).get("type") != "Bot":
@@ -466,8 +466,14 @@ def run(
                 "GROUP BY workflow"
             )
         }
+        (refreshed,) = connection.execute(
+            "SELECT max(github_refreshed_at) FROM dashboard.ingest_run"
+        ).fetchone() or (None,)
+    github_since = (
+        max(refreshed - timedelta(days=1), EARLIEST) if refreshed else EARLIEST
+    )
     try:
-        issues, pulls = fetch_github(github, repo, merger_known)
+        issues, pulls = fetch_github(github, repo, merger_known, github_since)
         runs = fetch_runs(github, repo, runs_since)
         github_refreshed: datetime | None = end
     except (OSError, http.client.HTTPException, ValueError) as error:
@@ -520,7 +526,8 @@ def main(argv: list[str] | None = None) -> int:
             "up revised values and never delete history outside the window. "
             "Agents and the sessions they started in the window come from the "
             "Managed Agents API with a workspace API key. Issues and factory pull "
-            f"requests since {EARLIEST:%Y-%m-%d} come from GitHub's public API for "
+            "requests changed since the last GitHub refresh, or since "
+            f"{EARLIEST:%Y-%m-%d} on a first run, come from GitHub's public API for "
             f"{GITHUB_REPOSITORY}; if GitHub cannot be reached the rest still loads. "
             "Needs DATABASE_URL, ANTHROPIC_ADMIN_KEY and ANTHROPIC_API_KEY; "
             "FACTORY_WORKSPACE_ID overrides the analytics workspace "
