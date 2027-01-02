@@ -94,7 +94,7 @@ class CloudWatchClient(Protocol):
     ) -> object: ...
 
 
-FEED_MARKERS = {"i95": b"ZONETOLLRATE", "i66": b"<opt"}
+FEED_MARKERS = {"i95": b"ZONETOLLRATE", "i66": b"<opt "}
 FEEDS: dict[str, FeedConfig] = {
     "i95": {
         "url": (
