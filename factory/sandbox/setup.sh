@@ -10,6 +10,7 @@ owner="$SUDO_USER"
 owner_home="$(getent passwd "$owner" | cut -d: -f6)"
 state="$owner_home/.local/state/factory-sandbox"
 read_token="$owner_home/.config/factory/github-read-token"
+write_token="$owner_home/.config/factory/github-write-token"
 phoenix="$owner_home/.config/factory/phoenix.env"
 models="$owner_home/.config/factory/models.env"
 factory_env="$owner_home/.config/factory/factory.env"
@@ -19,6 +20,12 @@ declare -A ports=([factory-read]=18080 [factory-write]=18081 [factory-corpus]=18
 if [[ ! -s "$read_token" ]]; then
   echo "missing $read_token: a fine-grained PAT for this repository with read-only" >&2
   echo "contents, issues and pull requests, mode 0600" >&2
+  exit 1
+fi
+push_token="$(tr -d '[:space:]' <"$write_token" 2>/dev/null || true)"
+if [[ -z "$push_token" ]]; then
+  echo "missing $write_token: a fine-grained PAT for this repository with read and" >&2
+  echo "write contents and no other permission, mode 0600" >&2
   exit 1
 fi
 
@@ -123,7 +130,7 @@ install -m 644 "$state/certs/mitmproxy-ca-cert.pem" /etc/factory-sandbox/mitm-ca
 cat /etc/ssl/certs/ca-certificates.crt /etc/factory-sandbox/mitm-ca.pem \
   >/etc/factory-sandbox/ca-bundle.pem
 chmod 644 /etc/factory-sandbox/ca-bundle.pem
-GITHUB_TOKEN="$(as_owner gh auth token)"
+GITHUB_TOKEN="$push_token"
 GITHUB_API_TOKEN="$(cat "$read_token")"
 PHOENIX_ENDPOINT="$phoenix_endpoint"
 PHOENIX_API_KEY="$phoenix_key"
@@ -139,7 +146,7 @@ export GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY OPENAI_API
 export EXA_API_KEY FACTORY_TRUST_ANCHOR_ARN FACTORY_PROFILE_ARN
 (cd "$here" && sudo --preserve-env=GITHUB_TOKEN,GITHUB_API_TOKEN,PHOENIX_ENDPOINT,PHOENIX_API_KEY,OPENAI_API_KEY,ANTHROPIC_API_KEY,EXA_API_KEY,FACTORY_TRUST_ANCHOR_ARN,FACTORY_PROFILE_ARN,OWNER_UID,OWNER_GID -u "$owner" -H \
   docker compose up --detach --build --quiet-pull)
-unset GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY phoenix_key
+unset push_token GITHUB_TOKEN GITHUB_API_TOKEN PHOENIX_ENDPOINT PHOENIX_API_KEY phoenix_key
 unset OPENAI_API_KEY ANTHROPIC_API_KEY openai_key anthropic_key EXA_API_KEY exa_key
 
 for user in "${!ports[@]}"; do
