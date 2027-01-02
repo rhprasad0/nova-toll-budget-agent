@@ -62,7 +62,7 @@ def commit(repo: Path, change: Callable[[Path], None]) -> list[str]:
      ".claude/settings.json", "SECURITY.md", "org-circuit-breaker/handler.py",
      "v2/CLAUDE.md", "docs/deep/AGENTS.md", "CLAUDE.local.md", "v2/claude.md",
      "v2/.claude/settings.json", ".githooks/pre-commit", ".mcp.json", "docs/SECURITY.md",
-     "v2/stack.tf.json", "factory/host/guard.py"],
+     "v2/stack.tf.json", "factory/host/guard.py", ".trivyignore.yaml", ".gitleaks.toml"],
 )  # fmt: skip
 def test_a_protected_path_blocks_the_push(repo: Path, path: str) -> None:
     assert commit(repo, lambda r: write(r, path, "x\n")) == [
@@ -258,7 +258,14 @@ def test_a_secrets_scan_that_fails_blocks_the_push(repo: Path, tmp_path: Path) -
 
 
 @pytest.mark.parametrize(
-    "message", ["Fixes #12", "closes: owner/repo#3", "Resolved #4 too"]
+    "message",
+    [
+        "Fixes #12",
+        "closes: owner/repo#3",
+        "Resolved #4 too",
+        "Fixes https://github.com/owner/repo/issues/12",
+        "Closes GH-12",
+    ],
 )
 def test_a_commit_message_that_closes_an_issue_blocks_the_push(
     repo: Path, message: str
