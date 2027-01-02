@@ -161,7 +161,7 @@
     "v2/infra/development.tfvars": "f3f734cb3f489d5cb5e30fc5f22d6826d47d1981efe7d0cf993ed61fca1662a3",
     "v2/infra/environment.tf": "21a39a1eb18b7e05d7c9445ef726c7d0ad5cfb93b86f5e196bcfd3c419f46b7e",
     "v2/infra/lambda-stub/handler.py": "b012092f485d3ed57d93e39b65c57af4a34c4b03b8586c00dd1c39c088484327",
-    "v2/infra/main.tf": "ecbafd6f4bca1783f15bd5ef3aaf4579a3c990b4d561e68c7b6e10d7d9883780",
+    "v2/infra/main.tf": "9605f1f4e08602afb68bf8038bda0bedd7db4968b2d26cd91a3bb0c07850cf26",
     "v2/infra/markets.tf": "443264a2c658b97262ecdead981a0a90b0651364ef033eb879f07d5b22dbbfa4",
     "v2/infra/providers.tf": "b5fc8bb0f92ed4990625aebbe95811d683f36d48a9f18ad3520238d79b95e4aa",
     "v2/infra/release-bootstrap.tf": "65fbaa8f39b2a6d365ff41e58ac8505e8d463a0b41b81021d9c79822e9c17f55",

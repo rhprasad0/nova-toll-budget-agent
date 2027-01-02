@@ -45,6 +45,12 @@ resource "aws_sqs_queue" "delivery_failure" {
 
 data "aws_iam_policy_document" "loader" {
   statement {
+    sid       = "PublishCommittedI95Loads"
+    actions   = ["events:PutEvents"]
+    resources = ["arn:aws:events:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:event-bus/default"]
+  }
+
+  statement {
     sid       = "DecryptRawObjects"
     actions   = ["kms:Decrypt"]
     resources = [var.foundation.raw_kms_key_arn]
