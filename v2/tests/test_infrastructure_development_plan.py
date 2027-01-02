@@ -266,3 +266,21 @@ def test_production_releases_can_read_the_markets_publisher_but_only_change_its_
     for statement in planner:
         for action in statement["Action"]:
             assert action.split(":")[1].startswith(("Get", "List", "Describe"))
+
+
+def test_the_rate_limit_counts_every_api_request_not_only_posts(
+    development_plan: Plan,
+) -> None:
+    (rule,) = [
+        rule
+        for rule in development_plan["aws_wafv2_web_acl.public_chat"]["rule"]
+        if rule["name"] == "rate-limit-chat-and-reset"
+    ]
+    (scope,) = rule["statement"][0]["rate_based_statement"][0]["scope_down_statement"]
+    (match,) = scope["byte_match_statement"]
+    assert scope["and_statement"] == []
+    assert match["field_to_match"][0]["uri_path"] == [{}]
+    assert (match["positional_constraint"], match["search_string"]) == (
+        "STARTS_WITH",
+        "/api/",
+    )

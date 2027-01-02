@@ -287,32 +287,15 @@ resource "aws_wafv2_web_acl" "public_chat" {
         limit                 = local.rate_limit
 
         scope_down_statement {
-          and_statement {
-            statement {
-              byte_match_statement {
-                field_to_match {
-                  method {}
-                }
-                positional_constraint = "EXACTLY"
-                search_string         = "POST"
-                text_transformation {
-                  priority = 0
-                  type     = "NONE"
-                }
-              }
+          byte_match_statement {
+            field_to_match {
+              uri_path {}
             }
-            statement {
-              byte_match_statement {
-                field_to_match {
-                  uri_path {}
-                }
-                positional_constraint = "STARTS_WITH"
-                search_string         = "/api/"
-                text_transformation {
-                  priority = 0
-                  type     = "NONE"
-                }
-              }
+            positional_constraint = "STARTS_WITH"
+            search_string         = "/api/"
+            text_transformation {
+              priority = 0
+              type     = "NONE"
             }
           }
         }
