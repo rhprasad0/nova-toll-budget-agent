@@ -421,7 +421,7 @@ def test_manifest_updater_refreshes_digests_and_leaves_policy_alone(
     subprocess.run(["git", "clone", "-q", "--shared", root, tmp_path], check=True)
     path = tmp_path / "infra/development-release-manifest.json"
     before = json.loads(path.read_text())
-    with (tmp_path / "v2/agent_tools/currency.py").open("a") as handle:
+    with (tmp_path / "v2/agent_tools/rates.py").open("a") as handle:
         handle.write("# changed\n")
     script = tmp_path / "v2/scripts/update_release_manifest.py"
     shutil.copy(root / "v2/scripts/update_release_manifest.py", script)
@@ -436,7 +436,7 @@ def test_manifest_updater_refreshes_digests_and_leaves_policy_alone(
         for name in before["deployment_inputs"]
         if before["deployment_inputs"][name] != after["deployment_inputs"][name]
     }
-    assert "v2/agent_tools/currency.py" in changed
+    assert "v2/agent_tools/rates.py" in changed
     assert {k: v for k, v in after.items() if k != "deployment_inputs"} == {
         k: v for k, v in before.items() if k != "deployment_inputs"
     }

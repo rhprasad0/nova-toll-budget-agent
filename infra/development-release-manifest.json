@@ -96,7 +96,6 @@
     "v2/agent/terms.txt": "8fe686b47200732c6d823a43ae214d9113849f53f2dd9f84e65a82c62f4f46af",
     "v2/agent/toll_agent.py": "0c7c251ada87ae522c16733332d7df9150390a17861556a103eb204d08c3b83f",
     "v2/agent_tools/contract-manifest.json": "4bd2aafcb3cba36a90befc4ad3cea377736c0a34d858b35c0fa51d77640ba0e8",
-    "v2/agent_tools/currency.py": "09a6325499e46ef0eca57ac3dd2cebedd460cf6937ceb48860c58eb1ea238710",
     "v2/agent_tools/current_price_domain.py": "cf3b09f1c7be76086c44bfce9247a8e465cdb32f3c837251b127b35bc2196fcd",
     "v2/agent_tools/document_search.py": "84b4f22d05f94fbc9316a00d090066a45bf7fafbd28605da40405e9642add41c",
     "v2/agent_tools/get_annual_toll_ballpark.py": "ed6a9c6d1298161d7495f57b511713b4c4241240ba01891e5935773f1d252b1b",
@@ -185,7 +184,7 @@
     "v2/markets/contract.py": "7e44769efdd0887af7d5f6052d1ba2ddeba753db1730a6d4c4b081c4c308ed3a",
     "v2/markets/snapshot.py": "56b879de082efd747c3c566d15f533026d060bfc63171ff51ba8aa34bcd211a3",
     "v2/pyproject.toml": "1d8ce2c519787dc5cb860e215685fef357cd4ebc8614a0fa20b5870a030109be",
-    "v2/scripts/adopt_production_baseline.py": "77d574fc0bab36483224a5f8187cb80f107509e80290ab3cac9a2990f52c6737",
+    "v2/scripts/adopt_production_baseline.py": "21c13a225f1da2f119d193ca79079474fa23ed6842bd60296c659035a4c13111",
     "v2/scripts/blue_green.py": "f7e2ab9be2b48ea0f50b96adf5661a412cb21f75bddf66e0ab87285f1218c653",
     "v2/scripts/build_agentcore_zips.sh": "9c76ef918f4d7c21b2d7eb6f51f2db6d3103810c2c618c1b73b2ab41c77684c4",
     "v2/scripts/build_loader_zip.sh": "b37e082fc5afd07b508512014b7d9bef52e3ff52077acdc87e8826e811bcb6bd",
@@ -214,7 +213,7 @@
     "v2/uv.lock": "8ccc1b3c6ef1192c7fd128067298a0abf11c2a391eab1f698658544ae14b9a80"
   },
   "packages": {
-    "agentcore.zip": "75496e3857830a60c53395d0efef84a35c0ea1b1da6b29a54008bb89469831f9",
+    "agentcore.zip": "fd6c2283e7520a2e7d6988bc78f23f9f5526d59012642397eec898cad8436e02",
     "chat-proxy.zip": "9aeea77c40dacabf956a05a990cdfe8747bf32f47e4b5d2caf3dbd3674c66607",
     "loader.zip": "e3adc89cd0b6ee40d9ef23345e9d368f749df02ca5e4fb4d8cf6be7e3c3a71b5",
     "markets.zip": "69e3c2c2cfd2a288a99d2028b8c7153d797010f68aff162a7b35aa7088971bc8",

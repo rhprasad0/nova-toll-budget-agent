@@ -1,52 +1,23 @@
-#!/usr/bin/env python3
-"""Adopt the already deployed production schemas as immutable baselines.
+"""The SQL that adopted the deployed production schemas as immutable baselines.
 
-This is a deliberately fixed-target, one-time operation.  It verifies the AWS
-and PostgreSQL identity before opening one transaction; it does not accept a
-database, manifest, endpoint, or migration path from its caller.
+The one-time adoption is done and its entry point is gone. The migration
+runner still imports the fixed targets and the PostGIS ACL guard from here.
 """
 
 from __future__ import annotations
 
 import hashlib
-import json
-import os
 import re
-import ssl
-import subprocess
 import sys
 from pathlib import Path
 from types import MappingProxyType
-from typing import NamedTuple, cast
-from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bootstrap_development_database as bootstrap  # noqa: E402
 
-ACCOUNT_ID = "920534282028"
-REGION = "us-east-1"
-DB_INSTANCE_IDENTIFIER = "nova-toll-db"
 DATABASE = "nova_toll"
 ADMIN_ROLE = "nova_toll_admin"
-RDS_ENDPOINT_PATTERN = re.compile(
-    r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?[.]rds[.]amazonaws[.]com\Z"
-)
-SECRET_ARN_PATTERN = re.compile(
-    rf"arn:aws:secretsmanager:{re.escape(REGION)}:{ACCOUNT_ID}:secret:\S+\Z"
-)
-APPROVED_CA_SHA256 = "90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b"
-AWS_SERVICE_ENDPOINTS = MappingProxyType(
-    {
-        "sts": "https://sts.us-east-1.amazonaws.com",
-        "rds": "https://rds.us-east-1.amazonaws.com",
-        "secretsmanager": "https://secretsmanager.us-east-1.amazonaws.com",
-    }
-)
-APPROVAL_TOKEN = "ADOPT_NOVA_TOLL_PRODUCTION_BASELINE"
-APPROVAL_ENV = "NOVA_TOLL_PRODUCTION_APPROVAL"
-ADMIN_URL_ENV = "NOVA_TOLL_ADMIN_URL"
-EXPECTED_ENDPOINT_ENV = "NOVA_TOLL_EXPECTED_RDS_ENDPOINT"
 HISTORY_SCHEMA = "tollchat_migration"
 HISTORY_TABLE = "tollchat_migration.schema_history"
 LOCK_NAME = "tollchat-production-baseline-adoption"
@@ -299,7 +270,6 @@ SCHEMA_VERSION_PATTERN = re.compile(
     r"^-- (?P<schema>[a-z][a-z0-9_]*) schema version: (?P<version>\S+)$",
     re.MULTILINE,
 )
-VERSION_PATTERN = re.compile(r"^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -308,17 +278,6 @@ class AdoptionError(RuntimeError):
 
 
 Baseline = bootstrap.Baseline
-
-
-class RdsIdentity(NamedTuple):
-    endpoint: str
-    port: int
-    secret_arn: str
-
-
-class AdminSecret(NamedTuple):
-    username: str
-    password: str
 
 
 def _sql_literal(value: str) -> str:
@@ -1530,260 +1489,3 @@ REVOKE pricing_owner FROM CURRENT_USER;
 COMMIT;
 \\echo TOLLCHAT_PRODUCTION_BASELINE_ADOPTED
 """
-
-
-def _capture(*args: str) -> str:
-    service = args[0] if args else ""
-    endpoint = AWS_SERVICE_ENDPOINTS.get(service)
-    ca_bundle = cast(str | None, ssl.get_default_verify_paths().cafile)
-    if endpoint is None or ca_bundle is None or not Path(ca_bundle).is_file():
-        raise AdoptionError("AWS identity endpoint is unavailable")
-    if any(
-        name == "AWS_ENDPOINT_URL"
-        or name.startswith("AWS_ENDPOINT_URL_")
-        or name
-        in {
-            "AWS_CA_BUNDLE",
-            "SSL_CERT_FILE",
-            "SSL_CERT_DIR",
-            "REQUESTS_CA_BUNDLE",
-            "CURL_CA_BUNDLE",
-        }
-        for name in os.environ
-    ):
-        raise AdoptionError("AWS endpoint or CA override is not allowed")
-    environment = dict(os.environ)
-    # Config-file endpoint_url settings are ignored by the AWS CLI. Explicit
-    # endpoint and CA arguments below also override config-file settings.
-    environment["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "true"
-    try:
-        result = subprocess.run(
-            [
-                "aws",
-                "--region",
-                REGION,
-                "--endpoint-url",
-                endpoint,
-                "--ca-bundle",
-                ca_bundle,
-                *args,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-            env=environment,
-        )
-    except subprocess.TimeoutExpired as error:
-        raise AdoptionError("required AWS identity check failed") from error
-    except OSError as error:
-        raise AdoptionError("required AWS identity check failed") from error
-    if result.returncode != 0:
-        raise AdoptionError("required AWS identity check failed")
-    return result.stdout.strip()
-
-
-def _rds_identity() -> RdsIdentity:
-    account = _capture(
-        "sts", "get-caller-identity", "--query", "Account", "--output", "text"
-    )
-    if account != ACCOUNT_ID:
-        raise AdoptionError("AWS account identity is not the fixed production account")
-    try:
-        raw_value: object = json.loads(
-            _capture(
-                "rds",
-                "describe-db-instances",
-                "--db-instance-identifier",
-                DB_INSTANCE_IDENTIFIER,
-                "--query",
-                "DBInstances",
-                "--output",
-                "json",
-            )
-        )
-        if not isinstance(raw_value, list):
-            raise ValueError
-        raw_items: list[object] = cast(list[object], raw_value)
-        if len(raw_items) != 1 or not isinstance(raw_items[0], dict):
-            raise ValueError
-        instance = cast(dict[str, object], raw_items[0])
-        endpoint = cast(dict[str, object], instance["Endpoint"])
-        secret = cast(dict[str, object], instance["MasterUserSecret"])
-        address = endpoint["Address"]
-        port = endpoint["Port"]
-        secret_arn = secret["SecretArn"]
-        if (
-            instance.get("DBInstanceIdentifier") != DB_INSTANCE_IDENTIFIER
-            or instance.get("DBInstanceStatus") != "available"
-            or instance.get("PubliclyAccessible") is not False
-            or not isinstance(address, str)
-            or RDS_ENDPOINT_PATTERN.fullmatch(address) is None
-            or not isinstance(port, int)
-            or not 0 < port < 65536
-            or not isinstance(secret_arn, str)
-            or SECRET_ARN_PATTERN.fullmatch(secret_arn) is None
-        ):
-            raise ValueError
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
-        raise AdoptionError(
-            "RDS identity is not the fixed private production instance"
-        ) from error
-    expected = os.environ.get(EXPECTED_ENDPOINT_ENV, "").strip().strip("[]").lower()
-    if expected != address.lower():
-        raise AdoptionError(
-            "verified RDS endpoint is required and did not match metadata"
-        )
-    return RdsIdentity(address.lower(), port, secret_arn)
-
-
-def _admin_url(endpoint: str) -> tuple[str, int | None, str]:
-    value = os.environ.get(ADMIN_URL_ENV, "")
-    if not value:
-        raise AdoptionError("managed-secret TLS administrative URL is required")
-    try:
-        parsed = urlsplit(value)
-        port = parsed.port
-    except ValueError as error:
-        raise AdoptionError("administrative URL is invalid") from error
-    if (
-        parsed.scheme not in ("postgres", "postgresql")
-        or parsed.hostname is None
-        or parsed.hostname.lower() != endpoint
-        or parsed.username not in (None, ADMIN_ROLE)
-        or parsed.password is not None
-        or parsed.path not in ("", f"/{DATABASE}")
-        or "#" in value
-        or not parsed.query
-    ):
-        raise AdoptionError("administrative URL is not bound to the fixed TLS endpoint")
-    query: dict[str, str] = {}
-    for pair in parsed.query.split("&"):
-        if not pair or "=" not in pair:
-            raise AdoptionError("administrative URL TLS settings are invalid")
-        key, raw_value = pair.split("=", 1)
-        try:
-            key = unquote(key, errors="strict")
-            raw_value = unquote(raw_value, errors="strict")
-        except UnicodeDecodeError as error:
-            raise AdoptionError(
-                "administrative URL TLS settings are invalid"
-            ) from error
-        if key in query or key not in {"sslmode", "sslrootcert"} or not raw_value:
-            raise AdoptionError("administrative URL TLS settings are invalid")
-        query[key] = raw_value
-    rootcert = query.get("sslrootcert")
-    if query.get("sslmode") != "verify-full" or rootcert is None:
-        raise AdoptionError(
-            "administrative URL requires verify-full TLS and an explicit CA"
-        )
-    ca = Path(rootcert)
-    if not ca.is_file() or ca.is_symlink():
-        raise AdoptionError("administrative URL CA bundle is unavailable")
-    try:
-        ca_digest = hashlib.sha256(ca.read_bytes()).hexdigest()
-    except OSError as error:
-        raise AdoptionError("administrative URL CA bundle is unavailable") from error
-    if ca_digest != APPROVED_CA_SHA256:
-        raise AdoptionError("administrative URL CA bundle is not approved")
-    return parsed.hostname.lower(), port, rootcert
-
-
-def _admin_secret(secret_arn: str) -> AdminSecret:
-    try:
-        raw_value: object = json.loads(
-            _capture(
-                "secretsmanager",
-                "get-secret-value",
-                "--secret-id",
-                secret_arn,
-                "--query",
-                "SecretString",
-                "--output",
-                "text",
-            )
-        )
-        if not isinstance(raw_value, dict):
-            raise ValueError
-        raw = cast(dict[str, object], raw_value)
-        username: object = raw.get("username")
-        password: object = raw.get("password")
-        if username != ADMIN_ROLE or not isinstance(password, str) or not password:
-            raise ValueError
-    except (ValueError, TypeError, json.JSONDecodeError) as error:
-        raise AdoptionError("managed administrative secret is invalid") from error
-    return AdminSecret(ADMIN_ROLE, password)
-
-
-def _psql_environment(
-    identity: RdsIdentity, secret: AdminSecret, port: int | None, rootcert: str
-) -> dict[str, str]:
-    environment = {
-        key: value for key, value in os.environ.items() if not key.startswith("PG")
-    }
-    environment.update(
-        {
-            "PGHOST": identity.endpoint,
-            "PGUSER": secret.username,
-            "PGPASSWORD": secret.password,
-            "PGDATABASE": DATABASE,
-            "PGSSLMODE": "verify-full",
-            "PGSSLROOTCERT": rootcert,
-        }
-    )
-    if port is not None:
-        environment["PGPORT"] = str(port)
-    return environment
-
-
-def run() -> dict[str, str]:
-    if os.environ.get(APPROVAL_ENV) != APPROVAL_TOKEN:
-        raise AdoptionError("explicit production adoption approval is required")
-    identity = _rds_identity()
-    endpoint, url_port, rootcert = _admin_url(identity.endpoint)
-    secret = _admin_secret(identity.secret_arn)
-    if endpoint != identity.endpoint or (
-        url_port is not None and url_port != identity.port
-    ):
-        raise AdoptionError("administrative endpoint identity changed")
-    sql = adoption_sql()
-    environment = _psql_environment(identity, secret, identity.port, rootcert)
-    try:
-        result = subprocess.run(
-            ["psql", "-X", "--no-psqlrc", "--set", "ON_ERROR_STOP=1", "--quiet"],
-            input=sql,
-            text=True,
-            capture_output=True,
-            env=environment,
-            cwd=ROOT,
-            timeout=90,
-            check=False,
-        )
-    except OSError as error:
-        raise AdoptionError("production adoption SQL execution failed") from error
-    finally:
-        del environment, secret
-    if (
-        result.returncode != 0
-        or result.stdout.splitlines().count("TOLLCHAT_PRODUCTION_BASELINE_ADOPTED") != 1
-    ):
-        raise AdoptionError(
-            "production adoption outcome is unknown; recheck read-only state before retry"
-        )
-    return {"database": DATABASE, "status": "adopted", "evidence": ADOPTION_EVIDENCE}
-
-
-def main() -> int:
-    if len(sys.argv) != 1:
-        print(f"usage: {Path(sys.argv[0]).name}", file=sys.stderr)
-        return 2
-    try:
-        print(json.dumps(run(), sort_keys=True, separators=(",", ":")))
-    except (AdoptionError, OSError, ValueError, subprocess.SubprocessError):
-        print("production baseline adoption failed", file=sys.stderr)
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
