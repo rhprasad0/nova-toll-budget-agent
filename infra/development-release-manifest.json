@@ -202,7 +202,7 @@
     "v2/scripts/loader-requirements.txt": "7d38f896ec2f6e2bf07df53a4a3e8a9080d7adcb41280af72ae3884221de79d3",
     "v2/scripts/markets-requirements.in": "b673dd91fdd1b56d9340d87bc880ea02f0d2cda74298afb23e1f398412515357",
     "v2/scripts/markets-requirements.txt": "025f8422ad202080f22ebe0482adde7ef999df0f6e867da2a8e881dd646db02d",
-    "v2/scripts/release_blue_green.py": "aede76c42aaed45bdbefb87181a1158dfb05869bd26e3d00c3477f3605e25108",
+    "v2/scripts/release_blue_green.py": "0978dcdf8e22e6064bb4cfe2ddc8b15975e082a011e54f5e97969baa8ab05eff",
     "v2/scripts/run_development_migrations.py": "79aa36eb38a3e9741aa3abbc79ff3f6038e211f1385cbb5ea1dde8ccec662b6d",
     "v2/scripts/run_development_migrations_workflow.sh": "ed94f267bf2d87ee0fbc2bb9787b139d2ed23c8379f69e6e743976940116b3ff",
     "v2/scripts/run_private_stage.sh": "cc6ed75f78d30b9742ce2157a1035928e172e9f359ec5be0bb8b7ee10b80a957",

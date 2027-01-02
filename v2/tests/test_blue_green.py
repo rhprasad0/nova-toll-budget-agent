@@ -3,12 +3,13 @@
 import base64
 import hashlib
 import json
+import os
 import re
 from collections.abc import Callable, Iterable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, NoReturn
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 from urllib.parse import urljoin
 
 import pytest
@@ -1603,24 +1604,39 @@ def test_routing_replacement_only_normalizes_empty_description(
             gate.validate_plan(saved, before, phase)
 
 
+def test_a_terraform_run_that_times_out_is_interrupted_so_it_releases_its_lock(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import subprocess
+
+    fake = tmp_path / "terraform"
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        f"trap 'kill %1; touch {tmp_path}/lock-released; exit 130' INT\n"
+        "sleep 60 &\nwait\n"
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setattr(delivery, "TERRAFORM_TIMEOUT_SECONDS", 1)
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        delivery.terraform(tmp_path, "apply")
+    assert (tmp_path / "lock-released").exists()
+
+
 def test_terraform_failure_classification_survives_private_stage_without_leaks(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     import subprocess
 
-    real_run = subprocess.run
-    monkeypatch.setattr(
-        delivery.subprocess,
-        "run",
-        Mock(
-            return_value=subprocess.CompletedProcess(
-                args=[],
-                returncode=1,
-                stdout="private-state-marker",
-                stderr="Error: AccessDeniedException private-key-marker",
-            )
-        ),
+    real_run, real_popen = subprocess.run, subprocess.Popen
+    failed = MagicMock(returncode=1)
+    failed.__enter__.return_value = failed
+    failed.communicate.return_value = (
+        "private-state-marker",
+        "Error: AccessDeniedException private-key-marker",
     )
+    monkeypatch.setattr(delivery.subprocess, "Popen", Mock(return_value=failed))
     with pytest.raises(gate.Rejected, match="terraform_failed"):
         delivery.terraform(tmp_path, "plan")
     captured = capsys.readouterr()
@@ -1628,7 +1644,7 @@ def test_terraform_failure_classification_survives_private_stage_without_leaks(
     assert "Terraform failed: access denied\n" in captured.err
     assert "stage=terraform-plan status=fail" in captured.err
     assert "private-" not in captured.err
-    monkeypatch.setattr(delivery.subprocess, "run", real_run)
+    monkeypatch.setattr(delivery.subprocess, "Popen", real_popen)
     script = Path(__file__).parents[1] / "scripts/run_private_stage.sh"
     result = real_run(
         [

@@ -12,6 +12,7 @@ import mimetypes
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -113,24 +114,36 @@ def timed_stage(stage: str) -> Generator[dict[str, bool | str]]:
         emit("pass" if completed and outcome["ok"] else "fail")
 
 
+TERRAFORM_TIMEOUT_SECONDS = 1200
+TERRAFORM_INTERRUPT_SECONDS = 300
+
+
 def terraform(root: Path, *args: str) -> str:
     with (
         timed_stage("terraform-" + args[0])
         if args and args[0] in {"plan", "apply"}
         else nullcontext()
     ):
-        result = subprocess.run(
+        with subprocess.Popen(
             ["terraform", f"-chdir={root}", *args],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=1200,
-            check=False,
-        )
-        if result.returncode != 0:
+        ) as process:
+            try:
+                stdout, stderr = process.communicate(timeout=TERRAFORM_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                process.send_signal(signal.SIGINT)
+                try:
+                    process.communicate(timeout=TERRAFORM_INTERRUPT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                raise
+        if process.returncode != 0:
             reason = diagnostics.classify_text(
-                result.stderr[-diagnostics.MAX_BYTES :]
+                stderr[-diagnostics.MAX_BYTES :]
                 + "\n"
-                + result.stdout[-diagnostics.MAX_BYTES :]
+                + stdout[-diagnostics.MAX_BYTES :]
             )
             # Only classifier constants cross the private Terraform log boundary.
             label = (
@@ -140,7 +153,7 @@ def terraform(root: Path, *args: str) -> str:
             )
             print(f"Terraform failed: {label}", file=sys.stderr)
             raise gate.Rejected("terraform_failed")
-        return result.stdout
+        return stdout
 
 
 def current(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
