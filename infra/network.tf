@@ -7,10 +7,6 @@ resource "aws_vpc_endpoint" "s3" {
   route_table_ids   = concat(data.aws_route_tables.default.ids, [aws_route_table.tollchat_private.id])
 }
 
-data "aws_prefix_list" "s3" {
-  name = "com.amazonaws.${data.aws_region.current.region}.s3"
-}
-
 resource "aws_db_subnet_group" "main" {
   name       = "nova-toll-db"
   subnet_ids = data.aws_subnets.default.ids

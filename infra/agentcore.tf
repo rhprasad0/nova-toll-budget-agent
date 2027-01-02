@@ -1,5 +1,4 @@
 locals {
-  private_subnets = [aws_subnet.tollchat_private_a.id, aws_subnet.tollchat_private_c.id]
   private_subnets_by_az = {
     us_east_1a = aws_subnet.tollchat_private_a.id
     us_east_1c = aws_subnet.tollchat_private_c.id

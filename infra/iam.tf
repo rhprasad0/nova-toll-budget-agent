@@ -172,7 +172,6 @@ locals {
     ] : "arn:aws:events:${local.development_delivery_region}:${local.development_delivery_account_id}:rule/${rule_name}"
   ]
   development_delivery_legacy_rollup_event_rule_arn = "arn:aws:events:${local.development_delivery_region}:${local.development_delivery_account_id}:rule/tollchat-v2-agent-usage-rollup-dev"
-  development_delivery_legacy_rollup_role_arn       = "arn:aws:iam::${local.development_delivery_account_id}:role/tollchat-v2-agent-usage-rollup-dev"
   development_delivery_log_group_arns = [
     "arn:aws:logs:${local.development_delivery_region}:${local.development_delivery_account_id}:log-group:/aws/lambda/toll-v2-pricing-loader-dev",
     "arn:aws:logs:${local.development_delivery_region}:${local.development_delivery_account_id}:log-group:/aws/lambda/tollchat-v2-chat-proxy-dev",
@@ -1611,12 +1610,10 @@ locals {
   production_delivery_plan_arn = "${aws_s3_bucket.tfstate.arn}/plans/*/*/release.tfplan"
 
   production_delivery_agentcore_runtime_arn = "arn:aws:bedrock-agentcore:us-east-1:920534282028:runtime/nova_toll_v2-W6989LEw44"
-  production_delivery_agentcore_preview_arn = "${local.production_delivery_agentcore_runtime_arn}/runtime-endpoint/preview"
   production_delivery_agentcore_default_arn = "${local.production_delivery_agentcore_runtime_arn}/runtime-endpoint/DEFAULT"
   production_delivery_guardrail_arn         = "arn:aws:bedrock:us-east-1:920534282028:guardrail/k0n0rkm24p9p"
   production_delivery_api_id                = "mxey1r2rhc"
   production_delivery_api_arn               = "arn:aws:apigateway:us-east-1::/restapis/mxey1r2rhc"
-  production_delivery_waf_arn               = "arn:aws:wafv2:us-east-1:920534282028:global/webacl/tollchat-v2-public-chat/4f3f1888-76ef-4b89-9170-de501ed515d8"
   production_delivery_distribution_arn      = "arn:aws:cloudfront::920534282028:distribution/E16XVTXNFUS8T4"
   production_delivery_certificate_arn       = "arn:aws:acm:us-east-1:920534282028:certificate/a1d9cd35-9317-4f69-8146-3dbdf4d75e06"
   production_delivery_measurement_key_arn   = "arn:aws:kms:us-east-1:920534282028:key/b1d6d4b1-2370-403e-b735-f29b958703aa"
