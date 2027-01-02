@@ -45,8 +45,8 @@ CANARY_MARKER = "greenway-canary-v1"
 CANARY_PROMPT = "What is the current toll from the Leesburg Bypass entrance to Route 28 for a two-axle vehicle with E-ZPass?"
 _CREDENTIAL = re.compile(
     r"(?i)(?:authorization\s*[:=]|password\s*[:=]|api[_-]?key\s*[:=]|"
-    r"bearer\s+[A-Za-z0-9._~+/=-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|"
-    r"\b(?:sk-|gh[pousr]_)[A-Za-z0-9_-]{8,}|"
+    r"bearer\s+[\"']?[A-Za-z0-9._~+/=-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|"
+    r"\b(?:sk[-_]|gh[pousr]_)[A-Za-z0-9_-]{8,}|"
     r"github_pat_[A-Za-z0-9_-]{20,})"
 )
 _TEXT_BOUNDARY = re.compile(r"""[.!?]["')\]]*(?=\s)|\n\n""")

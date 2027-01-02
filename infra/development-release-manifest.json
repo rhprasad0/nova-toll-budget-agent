@@ -50,7 +50,7 @@
     "infra/versions.tf": "f36522386a6e5e733d6d0ed5b61cccb33ba5e08737233da00698682beae671a5",
     "v2/agent-sops/nova-toll-pricing-assistant.sop.md": "f31f3d2379b5053ae26c0c1057901f7e52df2b51e1ef09a90567ace223aa606b",
     "v2/agent/__init__.py": "9a7c5def20c27bee02ace31193aa0ab9b8548e1502db2f894fcf67d3b86a5e88",
-    "v2/agent/agentcore_entrypoint.py": "a254bf75c382235be9b5df80e6ec3cf437f0f0d89a0191053b1c356241d735b4",
+    "v2/agent/agentcore_entrypoint.py": "f8a619ca18b1d33926a90f7d75b0d3d993e1baacf1c9d4a63c03e8eaaeed01c5",
     "v2/agent/assets/LICENSE.txt": "792c48c5a849a15fdf9e37e8bcf9e6d1dd13b32b46c642a748a0a46a9919d473",
     "v2/agent/assets/chat-markdown.mjs": "76d3c21d3a0b6f2af17ec86bfcdf082284d229191f10879dd4498fcda2ca930b",
     "v2/agent/assets/chat.css": "00af8ea67002392581a591a2b2e1415582ac113741c6c276e347ace90a9201e8",
@@ -214,7 +214,7 @@
     "v2/uv.lock": "8ccc1b3c6ef1192c7fd128067298a0abf11c2a391eab1f698658544ae14b9a80"
   },
   "packages": {
-    "agentcore.zip": "b1d23b43b0b464275a711c66b04c385d3dc5ee1a6390aa710635decad0d6f9f0",
+    "agentcore.zip": "89446d64667b337f5182a8cf0be2a68b718da8159f976470e3b3490ffddba01a",
     "chat-proxy.zip": "9aeea77c40dacabf956a05a990cdfe8747bf32f47e4b5d2caf3dbd3674c66607",
     "loader.zip": "cba006042b77dac2d34b9cb0cb0a89ebb921c4647ddab5bc5206c4ed4a67b2ae",
     "markets.zip": "69e3c2c2cfd2a288a99d2028b8c7153d797010f68aff162a7b35aa7088971bc8",

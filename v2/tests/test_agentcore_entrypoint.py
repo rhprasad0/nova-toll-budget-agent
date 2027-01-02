@@ -698,6 +698,8 @@ def test_credential_in_the_message_is_blocked_before_the_model() -> None:
     "prompt",
     [
         "sk-proj-abc123DEF456ghi789",
+        "my key is sk_" + "live_" + "a1B2" * 6,
+        'Bearer "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"',
         "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
         "use bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 please",
         "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
