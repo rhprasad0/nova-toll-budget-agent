@@ -91,6 +91,21 @@ def file_issue(api: Api, repo: str, app_slug: str, alarm: dict[str, Any]) -> int
         label = RECOVERED_LABEL if recovered else REMEDIATE_LABEL
         for number in filed:
             api("POST", f"/repos/{repo}/issues/{number}/labels", {"labels": [label]})
+    else:
+        for number in filed:
+            events = api(
+                "GET", f"/repos/{repo}/issues/{number}/events?per_page=100", None
+            )
+            if not any(
+                event.get("event") == "labeled"
+                and event.get("label", {}).get("name") == LABEL
+                for event in events
+            ):
+                api(
+                    "POST",
+                    f"/repos/{repo}/issues/{number}/labels",
+                    {"labels": [LABEL]},
+                )
     if filed or recovered:
         return None
     number = api(

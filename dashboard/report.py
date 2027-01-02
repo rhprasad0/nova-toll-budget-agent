@@ -519,14 +519,14 @@ def build(connection: psycopg.Connection, range_key: str, now: datetime) -> Repo
         parts[0] += int(read)
         parts[1] += int(uncached) + int(created) + int(read)
 
-    sessions: dict[tuple[date, str], int] = {}
+    sessions: dict[tuple[date, str], int] = defaultdict(int)
     for agent_id, bucket, count in connection.execute(
         f"SELECT agent_id, {day}, count(DISTINCT session_id) FROM dashboard.usage_daily "
         "WHERE bucket_start >= %s AND bucket_start < %s AND session_id <> '' "
         "GROUP BY 1, 2",
         span,
     ):
-        sessions[(bucket, agent_label(agent_id))] = int(count)
+        sessions[(bucket, agent_label(agent_id))] += int(count)
 
     per_session: dict[str, list[Decimal]] = defaultdict(list)
     for agent_id, cents in connection.execute(

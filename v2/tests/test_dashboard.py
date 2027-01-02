@@ -563,6 +563,7 @@ def test_charts_name_the_costliest_agents_and_fold_the_rest_into_other(
     named = [a for a in ids if f"cost:name-{a}" in values]
     assert named == ids[2:]
     assert values["cost:other"] == "$3.00"
+    assert values[f"sessions:{DAY_A}:other"] == "2"
 
 
 @pytest.mark.live
@@ -571,7 +572,8 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
 ) -> None:
     fake = make_fake(page_size=2, expire_cursor_once=True)
     github = make_github()
-    ingest(database, fake, github=github)
+    first = ingest(database, fake, github=github)
+    assert (first.issues, first.pulls) == (4, 2)
 
     assert fake.requests
     spans: set[tuple[str, str]] = set()
@@ -590,7 +592,7 @@ def test_ingest_requests_are_filtered_chunked_and_survive_expired_cursor(
     agents = make_agents()
     result = ingest(database, make_fake(), agents=agents, github=github)
     assert (result.agents, result.sessions) == (4, 5)
-    assert (result.issues, result.pulls) == (4, 2)
+    assert (result.issues, result.pulls) == (0, 0)
     ingest(database, make_fake(), github=github)
     assert github.requests.count(f"/repos/{REPO}/pulls/60") == 1
     assert not any(path.endswith("/pulls/61") for path in github.requests)
@@ -645,12 +647,34 @@ def test_ingest_reads_more_issues_than_github_pages_by_number(database: str) -> 
         )
         for number in range(1, 1206)
     ]
-    result = ingest(database, make_fake(), github=FakeGitHub(REPO, issues, []))
+    github = FakeGitHub(
+        REPO, issues, [pull(7, "factory/issue-3", "2026-09-02T00:00:00Z")]
+    )
+    result = ingest(database, make_fake(), github=github)
     assert result.issues == 1205
+    first = len(github.requests)
+    changed = f"{NOW - timedelta(hours=6):%Y-%m-%dT%H:%M:%SZ}"
+    issues[2] = {**issues[2], "closed_at": changed, "updated_at": changed}
+    github = FakeGitHub(
+        REPO,
+        issues,
+        [pull(7, "factory/issue-3", "2026-09-02T00:00:00Z", changed, RYAN)],
+    )
+    ingest(database, make_fake(), github=github)
+    assert first > 10 and len(github.requests) < first
+    (listed,) = [path for path in github.requests if "/issues?" in path]
+    assert f"since={NOW - timedelta(days=1):%Y-%m-%dT%H:%M:%SZ}" in listed
     with psycopg.connect(database) as connection:
         assert connection.execute(
             "SELECT count(*) FROM dashboard.github_issue"
         ).fetchone() == (1205,)
+        assert connection.execute(
+            "SELECT count(*), max(merged_by) FROM dashboard.github_pull "
+            "WHERE merged_at IS NOT NULL"
+        ).fetchone() == (1, RYAN["login"])
+        assert connection.execute(
+            "SELECT number FROM dashboard.github_issue WHERE closed_at IS NOT NULL"
+        ).fetchall() == [(3,)]
 
 
 @pytest.mark.live
@@ -704,6 +728,25 @@ def test_rerun_replaces_revised_values_and_keeps_history_outside_window(
             "SELECT count(*) FROM dashboard.cost_daily"
         ).fetchone()
     assert count == (len(cost_rows()) + 1,)
+
+
+@pytest.mark.live
+def test_reloading_fixtures_a_week_later_moves_every_issue(database: str) -> None:
+    import psycopg
+
+    from dashboard import load_fixtures, migrate
+
+    dates = "SELECT created_at FROM dashboard.github_issue ORDER BY number"
+    with psycopg.connect(database) as connection:
+        migrate.apply(connection)
+        load_fixtures.run(connection, now=NOW)
+        before = connection.execute(dates).fetchall()
+        load_fixtures.run(connection, now=NOW + timedelta(days=7))
+        after = connection.execute(dates).fetchall()
+    assert before and all(
+        new == old + timedelta(days=7)
+        for (old,), (new,) in zip(before, after, strict=True)
+    )
 
 
 @pytest.mark.live
@@ -1168,6 +1211,7 @@ def github(monkeypatch: pytest.MonkeyPatch) -> Generator[dict[str, Any]]:
         "issues": [],
         "labels": [],
         "auth": [],
+        "label_failures": 0,
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -1192,6 +1236,15 @@ def github(monkeypatch: pytest.MonkeyPatch) -> Generator[dict[str, Any]]:
             parts = urlsplit(self.path)
             if parts.path == "/repos/o/r/installation":
                 self._reply({"id": 42})
+            elif parts.path.endswith("/events"):
+                self._reply(
+                    [
+                        {"event": "labeled", "label": {"name": name}}
+                        for path, body in state["labels"]
+                        if path == parts.path.replace("/events", "/labels")
+                        for name in body["labels"]
+                    ]
+                )
             else:
                 assert parts.path == "/repos/o/r/issues"
                 query = parse_qs(parts.query)
@@ -1208,6 +1261,11 @@ def github(monkeypatch: pytest.MonkeyPatch) -> Generator[dict[str, Any]]:
             elif self.path == "/repos/o/r/issues":
                 state["issues"].append({**body, "number": 900 + len(state["issues"])})
                 self._reply(state["issues"][-1])
+            elif state["label_failures"]:
+                state["label_failures"] -= 1
+                self.send_response(502)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
             else:
                 state["labels"].append((self.path, body))
                 self._reply([])
@@ -1265,6 +1323,32 @@ def test_an_alarm_files_one_labeled_issue_as_the_alarm_app(
 
     assert alarm_issues.handler(event(alarm()), None) == []
     assert len(github["issues"]) == 1
+
+
+def test_an_alarm_issue_whose_label_was_lost_is_labeled_by_the_retry_and_only_once(
+    github: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dashboard import alarm_issues
+
+    monkeypatch.setattr(
+        alarm_issues.boto3, "client", ssm({"/app-key": github["private_key"]})
+    )
+    monkeypatch.setenv("APP_PRIVATE_KEY_PARAMETER", "/app-key")
+    monkeypatch.setenv("APP_CLIENT_ID", "Iv23client")
+    monkeypatch.setenv("APP_SLUG", "tollchat-alarms")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    event = {"Records": [{"Sns": {"Message": json.dumps(alarm())}}]}
+    labeled = [("/repos/o/r/issues/900/labels", {"labels": ["factory"]})]
+
+    github["label_failures"] = 1
+    with pytest.raises(urllib.error.HTTPError):
+        alarm_issues.handler(event, None)
+    assert len(github["issues"]) == 1 and github["labels"] == []
+
+    assert alarm_issues.handler(event, None) == []
+    assert len(github["issues"]) == 1 and github["labels"] == labeled
+    assert alarm_issues.handler(event, None) == []
+    assert github["labels"] == labeled
 
 
 def test_a_lost_toll_poll_goes_to_the_remediation_agent_and_comes_back_when_it_clears(
