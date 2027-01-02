@@ -19,6 +19,7 @@ import {
 } from "@aws-sdk/client-dynamodb";
 
 const MAX_MESSAGE_CHARS = 8_000;
+const MAX_ESCAPED_BODY_CHARS = MAX_MESSAGE_CHARS * 6 + 512;
 const IDLE_SECONDS = 15 * 60;
 const MAX_SESSION_SECONDS = 60 * 60;
 const LEASE_SECONDS = 60;
@@ -26,7 +27,6 @@ const COOKIE = "__Host-tollchat-session";
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const PUBLIC_ORIGINS = new Set((process.env.PUBLIC_ORIGINS ?? "https://tollchat.ai,https://www.tollchat.ai")
   .split(",").filter(Boolean));
-const DRILL_MODE = "runtime_exception_v2";
 const CANARY_MARKER = "greenway-canary-v1";
 const CANARY_PROMPT = "What is the current toll from the Leesburg Bypass entrance to Route 28 for a two-axle vehicle with E-ZPass?";
 const SAFE_ERROR = {
@@ -73,7 +73,7 @@ const busy = () => json(409, {
 
 /** @param {RequestEvent} event @returns {Record<string, unknown> | null} */
 const parseBody = (event) => {
-  if (typeof event.body !== "string" || event.body.length > MAX_MESSAGE_CHARS + 512) return null;
+  if (typeof event.body !== "string" || event.body.length > MAX_ESCAPED_BODY_CHARS) return null;
   try {
     const raw = event.isBase64Encoded
       ? Buffer.from(event.body, "base64").toString("utf8")
@@ -361,10 +361,6 @@ export async function route(event, dependencies) {
       qualifier: runtimeEndpoint,
       payload: new TextEncoder().encode(JSON.stringify({
         prompt: body.message.trim(),
-          ...(validPost(event)
-          && header(event, "x-tollchat-drill") === "runtime-exception-v2"
-          ? { failure_mode: DRILL_MODE }
-          : {}),
         ...(canary ? { canary_marker: CANARY_MARKER } : {}),
       })),
     }));

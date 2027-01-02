@@ -246,17 +246,17 @@ const start = () => {
       } else {
         saveTranscript(null);
         const response = await post("/api/reset", {}).catch(() => null);
-        let expired;
+        let refused;
         if (!response?.ok) {
           const error = response ? await responseError(response) : SAFE_ERROR;
-          if (error.code !== "session_expired") {
+          if (!["session_expired", "session_busy"].includes(/** @type {string} */ (error.code))) {
             applyEvent(newTurn(transcript), SAFE_ERROR);
             return;
           }
-          expired = error;
+          refused = error;
         }
         transcript.replaceChildren();
-        if (expired) applyEvent(newTurn(transcript), { type: "error", code: /** @type {string} */ (expired.code), message: expired.message });
+        if (refused) applyEvent(newTurn(transcript), { type: "error", code: /** @type {string} */ (refused.code), message: refused.message });
       }
       setBusy(false);
       await new Promise(() => {});

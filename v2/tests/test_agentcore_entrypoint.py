@@ -694,6 +694,48 @@ def test_credential_in_the_message_is_blocked_before_the_model() -> None:
     assert agent.prompts == []
 
 
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "sk-proj-abc123DEF456ghi789",
+        "my key is sk_" + "live_" + "a1B2" * 6,
+        'Bearer "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"',
+        "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+        "use bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 please",
+        "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        "AKIAIOSFODNN7EXAMPLE",
+    ],
+)
+def test_each_credential_shape_is_blocked(prompt: str) -> None:
+    agent = FakeAgent()
+    events = collect(TollChatRuntime(lambda: agent), {"prompt": prompt})
+    assert events == [{"type": "answer", "text": BLOCKED_MESSAGE, "blocked": True}]
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Why have I-66 tolls skyrocketed this year?",
+        "Who is the bearer of the toll cost, me or my employer?",
+        "Is skateboarding allowed beside the Greenway, or is that a risk-assessment question?",
+    ],
+)
+def test_an_ordinary_question_reaches_the_model(prompt: str) -> None:
+    agent = FakeAgent()
+    events = collect(TollChatRuntime(lambda: agent), {"prompt": prompt})
+    assert agent.prompts == [prompt]
+    assert events[-1]["type"] == "answer" and events[-1]["blocked"] is False
+
+
+def test_a_request_cannot_ask_the_runtime_to_fail() -> None:
+    agent = FakeAgent()
+    events = collect(
+        TollChatRuntime(lambda: agent),
+        {"prompt": "price it", "failure_mode": "runtime_exception_v2"},
+    )
+    assert agent.prompts == ["price it"] and events[-1]["type"] == "answer"
+
+
 def test_the_chat_proxy_accepts_every_tool_label() -> None:
     proxy = Path(__file__).resolve().parent.parent / "lambdas/chat_proxy/handler.mjs"
     source = proxy.read_text(encoding="utf-8")

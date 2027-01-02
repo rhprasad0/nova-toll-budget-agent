@@ -9,8 +9,14 @@ const { firefox, chromium } = require('playwright');
   const root = path.resolve(__dirname, '../agent');
   /** @type {import('node:http').ServerResponse | undefined} */
   let stream;
+  let busyResets = 0;
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url || '/', 'http://localhost').pathname;
+    if (pathname === '/api/reset' && busyResets) {
+      busyResets--;
+      response.writeHead(409).end('{"error":{"code":"session_busy","message":"Wait for the current response to finish."}}');
+      return;
+    }
     if (pathname === '/api/reset') { response.end('{}'); return; }
     if (pathname === '/api/chat') {
       stream = response;
@@ -35,6 +41,12 @@ const { firefox, chromium } = require('playwright');
     for (const engine of [firefox, chromium]) {
       const browser = await engine.launch();
       try {
+        busyResets = 1;
+        const reloaded = await browser.newPage();
+        await reloaded.goto(`http://127.0.0.1:${address.port}`);
+        await reloaded.locator('.answer', { hasText: 'Wait for the current response to finish.' }).waitFor();
+        assert.equal(await reloaded.locator('#message').isDisabled(), false, 'a reload during an answer must leave the page usable');
+        await reloaded.close();
         for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
           for (const starter of [false, true]) {
             const page = await browser.newPage({ viewport });

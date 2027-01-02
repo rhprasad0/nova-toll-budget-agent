@@ -173,6 +173,38 @@ test("the exact marker carries one bounded canary event and rejects it otherwise
   assert.equal(await bodyText(unmarked.body), '{"type":"error","code":"agent_unavailable","message":"TollChat is temporarily unavailable. Please try again."}\n');
 });
 
+test("a request header cannot change what the runtime is sent", async () => {
+  /** @type {RuntimeInput[]} */
+  const calls = [];
+  /** @type {Dependencies["client"]} */
+  const client = { async send(command) {
+    calls.push(command.input);
+    return {
+      contentType: "text/event-stream",
+      response: chunks('data: {"type":"answer","text":"$4.25","blocked":false}\n\n'),
+    };
+  } };
+  const request = publicEvent({ message: "Price it" });
+  Object.assign(request.headers, { "x-tollchat-drill": "runtime-exception-v2" });
+  await bodyText((await route(request, dependencies(client))).body);
+  assert.equal(new TextDecoder().decode(/** @type {{payload: Uint8Array}} */ (calls[0]).payload), '{"prompt":"Price it"}');
+});
+
+test("a message at the limit is accepted however JSON escapes it", async () => {
+  const client = { async send() {
+    return {
+      contentType: "text/event-stream",
+      response: chunks('data: {"type":"answer","text":"$4.25","blocked":false}\n\n'),
+    };
+  } };
+  for (const message of ['"'.repeat(8_000), "ab\n".repeat(2_666) + "ab", "\u0001".repeat(8_000)]) {
+    const response = await route(publicEvent({ message }), dependencies(client));
+    assert.equal(response.statusCode, 200);
+    await bodyText(response.body);
+  }
+  assert.equal((await route(publicEvent({ message: "a".repeat(8_001) }), dependencies(client))).statusCode, 400);
+});
+
 test("public CloudFront origin can invoke the Function URL", async () => {
   const client = { async send() {
     return {
